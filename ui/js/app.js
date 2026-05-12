@@ -1,0 +1,825 @@
+import { api } from './api.js';
+import {
+  addChatMessage,
+  showTypingIndicator,
+  removeTypingIndicator,
+  showPipelineTracker,
+  updatePipelineStep,
+  updatePipelineTotalTime,
+  removePipelineTracker,
+  renderCodeExecutionResult,
+  parseMarkdown
+} from './components.js';
+import { renderBriefingDashboard } from './dashboards/briefing.js';
+import { renderScoutDashboard } from './dashboards/scout.js';
+import { renderReportDashboard } from './dashboards/report.js';
+import { InterestsManager } from './interests.js';
+import { initConnections } from './connections.js';
+
+// --- Session + History (GitHub-old behavior, fixed to avoid duplication) ---
+let sessionId = sessionStorage.getItem('rafiq_session_id') || Math.random().toString(36).slice(2);
+sessionStorage.setItem('rafiq_session_id', sessionId);
+const SESSIONS_KEY = 'rafiq_sessions';
+let sessions = {};
+
+const state = {
+  files: [],
+  sessionId
+};
+window.__rafiqComponents = { addChatMessage };
+const HEADER_ICONS = {
+  sun: `<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path><circle cx="12" cy="12" r="4"></circle></svg>`,
+  moon: `<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3c0 5 4 9 9 9 .27 0 .53-.01.79-.03z"></path></svg>`,
+  scout: `<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>`,
+  report: `<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>`
+};
+
+const MODEL_ICONS = {
+  gemini: HEADER_ICONS.sun,
+  grok: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"></path><path d="M8 8h8v8H8z"></path></svg>`,
+  qwen: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"></rect><path d="M9 9h6v6H9z"></path></svg>`,
+  qwen3: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l9 5-9 5-9-5 9-5z"></path><path d="M3 12l9 5 9-5"></path><path d="M3 17l9 5 9-5"></path></svg>`,
+  phi3: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="M9 9h6v6H9z"></path></svg>`,
+  gemma: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l4 8-4 12-4-12 4-8z"></path></svg>`,
+  granite4: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"></path><path d="M6 21V7l6-4 6 4v14"></path><path d="M9 21v-8h6v8"></path></svg>`
+};
+
+async function initTopModelDropdown() {
+  const modelTrigger = byId('model-select-trigger');
+  const modelOptions = byId('model-select-options');
+  const label = byId('current-model-label');
+  const icon = byId('current-model-icon');
+  if (!modelTrigger || !modelOptions || !label || !icon) return;
+
+  // Set current provider/model from status for better UX
+  try {
+    const st = await (await fetch('/api/models/status')).json();
+    const provider = st?.api_provider || 'api';
+    const model = st?.api_model || '';
+    label.textContent = provider + (model ? ` • ${model}` : '');
+    icon.innerHTML = MODEL_ICONS[provider] || HEADER_ICONS.sun;
+  } catch {
+    // ignore
+  }
+
+  modelTrigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    modelOptions.classList.toggle('hidden');
+  });
+  document.addEventListener('click', () => modelOptions.classList.add('hidden'));
+
+  try {
+    const res = await api.getModels();
+    const list = Array.isArray(res?.models) ? res.models : [];
+    modelOptions.innerHTML = list
+      .map((m) => {
+        const key = String(m);
+        const svg = MODEL_ICONS[key] || `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle></svg>`;
+        return `
+          <button class="model-option-btn" data-model="${key}" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;color:white;background:transparent;border:none;cursor:pointer;">
+            <span style="display:inline-flex;opacity:.9">${svg}</span>
+            <span>${key}</span>
+          </button>`;
+      })
+      .join('');
+
+    modelOptions.querySelectorAll('.model-option-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const m = btn.getAttribute('data-model') || '';
+        label.textContent = m || 'Model';
+        icon.innerHTML = MODEL_ICONS[m] || HEADER_ICONS.sun;
+        modelOptions.classList.add('hidden');
+      });
+    });
+  } catch (e) {
+    label.textContent = 'Models unavailable';
+  }
+}
+
+// --- Email Agent (minimal, restores old behavior) ---
+async function renderEmailList(container, items) {
+  if (!container) return;
+  if (!items?.length) {
+    container.innerHTML = `<div style="padding:18px;color:var(--text-muted);text-align:center;">No emails found.</div>`;
+    return;
+  }
+  container.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      ${items
+        .map((m) => {
+          const from = (m.from || m.sender || '').toString();
+          const subject = (m.subject || '').toString() || '(no subject)';
+          const snippet = (m.snippet || '').toString();
+          const date = (m.date || '').toString();
+          const unread = m.is_unread ? '• ' : '';
+          const id = (m.id || m.message_id || '').toString();
+          return `
+            <button class="email-item" data-id="${id}"
+              style="text-align:left;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:12px 14px;cursor:pointer;color:white;">
+              <div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:6px;opacity:.9;">
+                <span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70%;">${unread}${from}</span>
+                <span style="font-size:.8rem;color:var(--text-muted);white-space:nowrap;">${date}</span>
+              </div>
+              <div style="font-weight:700;margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${subject}</div>
+              <div style="font-size:.9rem;color:rgba(255,255,255,0.75);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${snippet}</div>
+            </button>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
+}
+
+async function initEmailAgentUI() {
+  const emailBtn = byId('email-btn');
+  const panel = byId('email-panel');
+  const overlay = byId('email-overlay');
+  const closeBtn = byId('email-close-btn');
+  const refreshBtn = byId('email-refresh-btn');
+  const body = byId('email-panel-body');
+
+  if (!emailBtn || !panel || !overlay || !body) return;
+
+  let activeTab = 'inbox';
+
+  const open = async () => {
+    panel.classList.remove('hidden');
+    overlay.classList.remove('hidden');
+    await load(activeTab);
+  };
+  const close = () => {
+    panel.classList.add('hidden');
+    overlay.classList.add('hidden');
+  };
+
+  const load = async (tab) => {
+    activeTab = tab;
+    body.innerHTML = `<div class="email-panel-skeleton">Loading…</div>`;
+    try {
+      // Keep it simple: map tabs to folders/queries.
+      if (tab === 'today') {
+        const data = await api.getEmailToday(20);
+        await renderEmailList(body, data?.emails || data || []);
+        return;
+      }
+      if (tab === 'drafts') {
+        const data = await api.getPendingDrafts();
+        await renderEmailList(body, data?.drafts || data || []);
+        return;
+      }
+      const folder = tab === 'sent' ? 'sent' : tab === 'important' ? 'important' : tab === 'blocked' ? 'blocked' : 'inbox';
+      const data = await api.listEmailMessages({ folder, limit: 25 });
+      await renderEmailList(body, data?.messages || data || []);
+    } catch (e) {
+      body.innerHTML = `<div style="padding:18px;color:var(--error);">Failed to load: ${String(e?.message || e)}</div>`;
+    }
+  };
+
+  emailBtn.addEventListener('click', open);
+  overlay.addEventListener('click', close);
+  if (closeBtn) closeBtn.addEventListener('click', close);
+  if (refreshBtn) refreshBtn.addEventListener('click', () => load(activeTab));
+
+  // Tab clicks in left nav
+  panel.querySelectorAll('[data-email-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      panel.querySelectorAll('[data-email-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+      load(btn.getAttribute('data-email-tab'));
+    });
+  });
+
+  // Click message to view details
+  panel.addEventListener('click', async (e) => {
+    const btn = e.target?.closest?.('.email-item');
+    const id = btn?.getAttribute?.('data-id');
+    if (!id) return;
+    body.innerHTML = `<div class="email-panel-skeleton">Loading…</div>`;
+    try {
+      const msg = await api.getEmailMessage(id);
+      body.innerHTML = `
+        <div style="padding:18px;">
+          <button class="email-panel-btn" id="email-back-btn" style="margin-bottom:12px;">Back</button>
+          <div style="font-weight:800;font-size:1.1rem;margin-bottom:6px;color:white;">${msg?.subject || '(no subject)'}</div>
+          <div style="color:var(--text-muted);margin-bottom:14px;">${msg?.from || msg?.sender || ''}</div>
+          <div style="white-space:pre-wrap;line-height:1.6;color:rgba(255,255,255,0.85);">${msg?.body || msg?.snippet || ''}</div>
+        </div>
+      `;
+      const back = byId('email-back-btn');
+      if (back) back.addEventListener('click', () => load(activeTab));
+    } catch (err) {
+      body.innerHTML = `<div style="padding:18px;color:var(--error);">Failed: ${String(err?.message || err)}</div>`;
+    }
+  });
+}
+
+function byId(id) {
+  return document.getElementById(id);
+}
+
+function showDashboard(title, iconKey = 'sun', subtitle = '') {
+  const dash = byId('results-dashboard');
+  const messages = byId('chat-messages');
+  if (dash) {
+    // Keep dashboard inline in chat flow (not fixed/sticky outside chat)
+    if (messages && dash.parentElement !== messages) {
+      messages.appendChild(dash);
+    }
+    // Always place dashboard at the end (after latest response)
+    if (messages) messages.appendChild(dash);
+    dash.classList.remove('hidden');
+  }
+  const greet = byId('briefing-greeting');
+  const sub = byId('briefing-subtitle');
+  const icon = byId('briefing-icon-svg');
+  const dateEl = byId('briefing-date');
+  if (greet) greet.textContent = title;
+  if (sub) sub.textContent = subtitle || '';
+  if (icon) icon.innerHTML = HEADER_ICONS[iconKey] || HEADER_ICONS.sun;
+  if (dateEl) {
+    const now = new Date();
+    dateEl.textContent = now.toLocaleString(undefined, {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+    });
+  }
+}
+
+function activateTab(targetId) {
+  document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+  document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
+  const btn = document.querySelector(`.tab-btn[data-target="${targetId}"]`);
+  const pane = byId(targetId);
+  if (btn) btn.classList.add('active');
+  if (pane) pane.classList.add('active');
+}
+
+function ensureReportTabVisible() {
+  const reportBtn = document.querySelector('.tab-btn[data-target="tab-report"]');
+  if (reportBtn) reportBtn.style.display = '';
+}
+
+function setText(id, value) {
+  const el = byId(id);
+  if (el) el.textContent = value;
+}
+
+function formatPct(v) {
+  const n = Number(v || 0);
+  if (!Number.isFinite(n)) return '0%';
+  return `${Math.max(0, Math.min(100, Math.round(n)))}%`;
+}
+
+async function refreshContextUsage() {
+  try {
+    const st = await api.getMemoryStats();
+    const usage = st?.context_usage || st?.usage || {};
+    const total = Number(usage.total_pct ?? st?.total_context_pct ?? 0);
+    setText('context-usage-badge', formatPct(total));
+    setText('ctx-system', formatPct(usage.system_prompt_pct ?? usage.system ?? 0));
+    setText('ctx-facts', formatPct(usage.facts_memory_pct ?? usage.facts ?? 0));
+    setText('ctx-events', formatPct(usage.events_memory_pct ?? usage.events ?? 0));
+    setText('ctx-prefs', formatPct(usage.preferences_pct ?? usage.preferences ?? 0));
+    setText('ctx-buffer', formatPct(usage.conversation_buffer_pct ?? usage.buffer ?? 0));
+    const free = Math.max(0, 100 - Math.round(total || 0));
+    setText('ctx-free', `${free}%`);
+  } catch {
+    setText('context-usage-badge', '0%');
+  }
+}
+
+function loadSessions() {
+  try {
+    const raw = localStorage.getItem(SESSIONS_KEY);
+    sessions = raw ? JSON.parse(raw) : {};
+    if (!sessions || typeof sessions !== 'object' || Array.isArray(sessions)) sessions = {};
+  } catch {
+    sessions = {};
+  }
+  if (!sessions[sessionId]) {
+    sessions[sessionId] = { title: 'New Chat', messages: [], timestamp: Date.now() };
+    saveSessions();
+  }
+}
+
+function saveSessions() {
+  localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
+  renderSidebarHistory();
+}
+
+function renderSidebarHistory() {
+  const list = byId('history-list');
+  if (!list) return;
+
+  const ids = Object.keys(sessions).sort((a, b) => (sessions[b]?.timestamp || 0) - (sessions[a]?.timestamp || 0));
+  if (!ids.length) {
+    list.innerHTML = '<p style="text-align: center; color: var(--text-muted); margin-top: 2rem;">No history yet</p>';
+    return;
+  }
+
+  list.innerHTML = ids
+    .map((id) => {
+      const s = sessions[id] || {};
+      const active = id === sessionId ? 'active' : '';
+      return `
+        <div class="history-item ${active}" data-id="${id}">
+          <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:80%;pointer-events:none;">
+            ${s.title || 'Chat'}
+          </span>
+          <button class="delete-history-btn" data-id="${id}" title="Delete">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" style="pointer-events:none;">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg>
+          </button>
+        </div>`;
+    })
+    .join('');
+
+  list.querySelectorAll('.history-item').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      const target = e.target;
+      if (target?.classList?.contains('delete-history-btn')) return;
+      const id = el.getAttribute('data-id');
+      if (id) loadSession(id);
+    });
+  });
+  list.querySelectorAll('.delete-history-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = btn.getAttribute('data-id');
+      if (!id) return;
+      delete sessions[id];
+      if (id === sessionId) {
+        const remaining = Object.keys(sessions);
+        sessionId = remaining[0] || Math.random().toString(36).slice(2);
+        sessionStorage.setItem('rafiq_session_id', sessionId);
+        state.sessionId = sessionId;
+        if (!sessions[sessionId]) sessions[sessionId] = { title: 'New Chat', messages: [], timestamp: Date.now() };
+      }
+      saveSessions();
+      loadSession(sessionId, { silent: true });
+    });
+  });
+}
+
+function clearChatUi() {
+  const chatHistory = byId('chat-messages');
+  if (!chatHistory) return;
+  // Keep dashboard node in place; just clear chat messages.
+  chatHistory.querySelectorAll('.chat-message').forEach((n) => n.remove());
+  removePipelineTracker();
+}
+
+function loadSession(id, { silent = false } = {}) {
+  sessionId = id;
+  sessionStorage.setItem('rafiq_session_id', sessionId);
+  state.sessionId = sessionId;
+  if (!sessions[sessionId]) sessions[sessionId] = { title: 'New Chat', messages: [], timestamp: Date.now() };
+
+  clearChatUi();
+
+  const chatHistory = byId('chat-messages');
+  const s = sessions[sessionId];
+  if (chatHistory && s?.messages?.length) {
+    s.messages.forEach((m) => {
+      addChatMessage(chatHistory, m.role, m.text || '', m.role === 'user' ? 'You' : 'Rafiq', m.files || []);
+    });
+  }
+  renderSidebarHistory();
+  const dash = byId('results-dashboard');
+  const d = s?.dashboard;
+  if (dash && d?.type && d?.state) {
+    dash.classList.remove('hidden');
+    ensureReportTabVisible();
+    const jobId = d.jobId || '';
+    if (d.type === 'briefing') {
+      renderBriefingDashboard(d.state, jobId, showDashboard);
+      activateTab('tab-tasks');
+    } else if (d.type === 'scout') {
+      renderScoutDashboard(d.state, jobId, showDashboard);
+    } else if (d.type === 'report') {
+      renderReportDashboard(d.state, jobId, showDashboard);
+    }
+  } else if (!silent && dash) {
+    dash.classList.add('hidden');
+  }
+}
+
+function recordMessage(role, text, files = []) {
+  const s = sessions[sessionId];
+  if (!s) return;
+  s.messages = Array.isArray(s.messages) ? s.messages : [];
+  s.messages.push({ role, text, files, at: Date.now() });
+  s.timestamp = Date.now();
+  if (!s.title || s.title === 'New Chat') {
+    if (role === 'user' && text?.trim()) s.title = text.trim().slice(0, 40);
+  }
+  saveSessions();
+}
+
+function recordDashboard(type, dashState, jobId = '') {
+  const s = sessions[sessionId];
+  if (!s) return;
+  s.dashboard = { type, state: dashState || {}, jobId: jobId || '' };
+  s.timestamp = Date.now();
+  saveSessions();
+}
+
+function renderFilePreview() {
+  const box = byId('input-files-preview');
+  if (!box) return;
+  if (!state.files.length) {
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML = state.files
+    .map((f, i) => `<span class="file-chip">${f.name} <button data-rm="${i}">x</button></span>`)
+    .join('');
+  box.querySelectorAll('button[data-rm]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const idx = Number(b.getAttribute('data-rm'));
+      state.files.splice(idx, 1);
+      renderFilePreview();
+    });
+  });
+}
+
+function openImageViewer(url) {
+  const modal = byId('image-viewer-modal');
+  const img = byId('viewer-img');
+  if (!modal || !img) return;
+  img.src = url;
+  modal.classList.remove('hidden');
+}
+
+function closeImageViewer() {
+  const modal = byId('image-viewer-modal');
+  const img = byId('viewer-img');
+  if (!modal || !img) return;
+  modal.classList.add('hidden');
+  img.src = '';
+}
+
+window.openImageViewer = openImageViewer;
+
+async function sendMessage() {
+  const input = byId('chat-input');
+  const messages = byId('chat-messages');
+  if (!input || !messages) return;
+
+  const text = (input.value || '').trim();
+  if (!text && state.files.length === 0) return;
+
+  // Hide previous dashboard while handling a fresh request.
+  const dash = byId('results-dashboard');
+  if (dash) dash.classList.add('hidden');
+
+  if (text) {
+    addChatMessage(messages, 'user', text, 'You', state.files);
+    recordMessage('user', text, state.files);
+  }
+  input.value = '';
+
+  const fd = new FormData();
+  fd.append('title', text);
+  fd.append('session_id', state.sessionId);
+  state.files.forEach((f) => fd.append('files', f));
+  state.files = [];
+  renderFilePreview();
+
+  showPipelineTracker(messages, 'Rafiq is thinking...');
+  const startedAt = Date.now();
+
+  try {
+    const res = await api.sendMessage(fd);
+    let finalPayload = res || {};
+
+    // /api/chat is asynchronous and usually returns { job_id, status, type } first.
+    // Wait for SSE "done" event to get the real final reply.
+    if (res?.job_id) {
+      let activeNode = null;
+      const seenNodes = new Set();
+      const timer = setInterval(() => {
+        updatePipelineTotalTime((Date.now() - startedAt) / 1000);
+      }, 100);
+
+      const nodeTimes = {};
+      const agentTimers = {}; // Map of agentKey -> setInterval ID
+      let currentNodeStart = startedAt;
+
+      finalPayload = await new Promise((resolve, reject) => {
+        api.listenToProgress(
+          res.job_id,
+          (evt) => {
+            const node = evt?.node || evt?.step || 'processing';
+            const action = evt?.current_action || evt?.step || 'Processing...';
+            const now = Date.now();
+            const totalElapsed = (now - startedAt) / 1000;
+
+            if (activeNode && activeNode !== node) {
+              // Clear previous agent timer
+              if (agentTimers[activeNode]) {
+                clearInterval(agentTimers[activeNode]);
+                delete agentTimers[activeNode];
+              }
+              const nodeElapsed = (now - currentNodeStart) / 1000;
+              updatePipelineStep(activeNode, 'done', nodeElapsed);
+              currentNodeStart = now;
+
+              // Update vertical progress line
+              const vLine = document.getElementById('vertical-progress-line');
+              if (vLine) {
+                  const total = 4; // Expected average steps
+                  const progress = Math.min((seenNodes.size / total) * 100, 100);
+                  vLine.style.height = `${progress}%`;
+              }
+            }
+            
+            if (!seenNodes.has(node)) {
+                seenNodes.add(node);
+                // Start live timer for this new agent
+                const agentStart = Date.now();
+                agentTimers[node] = setInterval(() => {
+                    const elapsed = (Date.now() - agentStart) / 1000;
+                    const timeEl = document.getElementById(`ptime-${node}`);
+                    if (timeEl) timeEl.textContent = elapsed.toFixed(1) + 's';
+                }, 100);
+            }
+            activeNode = node;
+            
+            const currentElapsed = (now - currentNodeStart) / 1000;
+            updatePipelineStep(node, 'active', currentElapsed, action);
+            updatePipelineTotalTime(totalElapsed);
+          },
+          (data) => {
+            clearInterval(timer);
+            // Clear all agent timers
+            Object.values(agentTimers).forEach(clearInterval);
+            
+            const now = Date.now();
+            const totalElapsed = (now - startedAt) / 1000;
+            const nodeElapsed = (now - currentNodeStart) / 1000;
+            
+            if (activeNode) updatePipelineStep(activeNode, 'done', nodeElapsed);
+            updatePipelineTotalTime(totalElapsed);
+            resolve(data || {});
+          },
+          (errMsg) => {
+            clearInterval(timer);
+            Object.values(agentTimers).forEach(clearInterval);
+            if (activeNode) updatePipelineStep(activeNode, 'error', (Date.now() - startedAt) / 1000, errMsg || 'Failed');
+            reject(new Error(errMsg || 'stream error'));
+          }
+        );
+      });
+    }
+
+    // Handle Pipeline transition to completed state
+    const trackerWrapper = document.querySelector('.pipeline-tracker-wrapper');
+    if (trackerWrapper) {
+        trackerWrapper.classList.remove('pipeline-tracker-wrapper');
+        trackerWrapper.classList.add('pipeline-completed-block');
+        
+        // Ensure it collapses by default after completion
+        trackerWrapper.classList.remove('expanded');
+        
+        const pill = trackerWrapper.querySelector('#pipeline-pill');
+        const statusIcon = trackerWrapper.querySelector('#pill-status-icon');
+        const statusText = trackerWrapper.querySelector('#pill-status-text');
+        const totalTime = (Date.now() - startedAt) / 1000;
+
+        if (pill) pill.classList.remove('active');
+        if (statusIcon) {
+            statusIcon.className = 'pill-icon';
+            statusIcon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+        }
+        if (statusText) statusText.textContent = `Rafiq thought process (${totalTime.toFixed(1)}s)`;
+        
+        // Hide original timer span
+        const timerSpan = trackerWrapper.querySelector('#pipeline-total-time');
+        if (timerSpan) timerSpan.style.display = 'none';
+    }
+
+    removeTypingIndicator();
+    const replyRaw = finalPayload.reply ?? finalPayload.chat_reply ?? '';
+    const reply = String(replyRaw || '').trim();
+    const attachments = Array.isArray(finalPayload.attachments) ? finalPayload.attachments : [];
+    
+    // Create AI message container (Always separate now)
+    const aiMsg = addChatMessage(messages, 'ai', reply || (finalPayload.code_execution_result ? '' : 'No response received.'), 'Rafiq', attachments);
+    recordMessage('ai', reply, attachments);
+
+    if (finalPayload.code_execution_result) {
+        const codeResultEl = renderCodeExecutionResult(finalPayload.code_execution_result);
+        // Find the inner container where content was appended
+        const contentContainer = aiMsg.querySelector('.msg-meta-badges') 
+            ? aiMsg.insertBefore(codeResultEl, aiMsg.querySelector('.msg-meta-badges'))
+            : aiMsg.appendChild(codeResultEl);
+    }
+
+    const st = finalPayload.state || {};
+    const jobId = res?.job_id || '';
+    if (st.briefing_content || st.briefing_tasks || st.briefing_news) {
+      ensureReportTabVisible();
+      renderBriefingDashboard(st, jobId, showDashboard);
+      recordDashboard('briefing', st, jobId);
+      activateTab('tab-tasks');
+    } else if (st.articles || st.scout_articles) {
+      ensureReportTabVisible();
+      renderScoutDashboard(st, jobId, showDashboard);
+      recordDashboard('scout', st, jobId);
+    } else if (st.report_path_word || st.report_path_pdf) {
+      ensureReportTabVisible();
+      renderReportDashboard(st, jobId, showDashboard);
+      recordDashboard('report', st, jobId);
+    }
+  } catch (e) {
+    removeTypingIndicator();
+    const errTxt = `Error: ${e.message || 'failed to send message'}`;
+    addChatMessage(messages, 'ai', errTxt);
+    recordMessage('ai', errTxt);
+  } finally {
+    // Keep tracker as a permanent record of the execution flow
+    // setTimeout(() => removePipelineTracker(), 1200);
+  }
+}
+
+function bindInputButton(btnId, inputId) {
+  const btn = byId(btnId);
+  const input = byId(inputId);
+  if (!btn || !input) return;
+  btn.addEventListener('click', () => input.click());
+  input.addEventListener('change', () => {
+    const files = Array.from(input.files || []);
+    if (files.length) state.files.push(...files);
+    input.value = '';
+    renderFilePreview();
+  });
+}
+
+function init() {
+  loadSessions();
+  renderSidebarHistory();
+  loadSession(sessionId, { silent: true });
+
+  const showWelcome = () => {
+    const chatHistory = byId('chat-messages');
+    const s = sessions?.[sessionId];
+    const hasMsgs = Boolean(s?.messages?.length);
+    if (chatHistory && !hasMsgs) {
+      const welcome = "Welcome — I'm Rafiq. Ask for a Daily Briefing, open the Email Agent, or request files/images from your device.";
+      addChatMessage(chatHistory, 'ai', welcome, 'Rafiq');
+      recordMessage('ai', welcome);
+    }
+  };
+
+  showWelcome();
+
+  bindInputButton('attach-btn', 'attach-input');
+  bindInputButton('image-btn', 'image-input');
+  bindInputButton('audio-btn', 'audio-input');
+
+  // Enable Interests icon/modal (was not initialized before).
+  try {
+    new InterestsManager();
+  } catch (e) {
+    console.warn('InterestsManager init failed:', e);
+  }
+
+  // Enable Connections Center inside Settings modal.
+  try {
+    initConnections(document.getElementById('connections-grid'));
+  } catch (e) {
+    console.warn('Connections init failed:', e);
+  }
+
+  const sendBtn = byId('send-btn');
+  const newChatBtn = byId('new-chat-btn');
+  const chatInput = byId('chat-input');
+  const contextBtn = byId('context-btn');
+  const contextPanel = byId('context-panel');
+  const settingsBtn = byId('main-settings-btn');
+  const settingsModal = byId('settings-modal');
+  const closeSettings = byId('close-settings');
+  const closeImage = byId('close-image-viewer');
+  const imageOverlay = byId('image-viewer-overlay');
+
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => activateTab(btn.dataset.target));
+  });
+
+  if (sendBtn) sendBtn.addEventListener('click', sendMessage);
+  if (newChatBtn) {
+    newChatBtn.addEventListener('click', () => {
+      const messages = byId('chat-messages');
+      if (messages) messages.querySelectorAll('.chat-message').forEach((n) => n.remove());
+      removePipelineTracker();
+      const dash = byId('results-dashboard');
+      if (dash) dash.classList.add('hidden');
+      sessionId = Math.random().toString(36).slice(2);
+      sessionStorage.setItem('rafiq_session_id', sessionId);
+      state.sessionId = sessionId;
+      sessions[sessionId] = { title: 'New Chat', messages: [], timestamp: Date.now() };
+      saveSessions();
+      loadSession(sessionId, { silent: true });
+      showWelcome(); // Show welcome message for new chat immediately
+    });
+  }
+  if (chatInput) {
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+  }
+  // Email Agent UI
+  try {
+    initEmailAgentUI();
+  } catch (e) {
+    console.warn('Email Agent UI init failed:', e);
+  }
+
+  if (contextBtn && contextPanel) {
+    contextBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      contextPanel.classList.toggle('show');
+      contextPanel.classList.toggle('active');
+    });
+    document.addEventListener('click', (e) => {
+      if (!contextPanel.contains(e.target) && !contextBtn.contains(e.target)) {
+        contextPanel.classList.remove('show');
+        contextPanel.classList.remove('active');
+      }
+    });
+  }
+
+  const compactNowBtn = byId('compact-now-btn');
+  const autoCompactToggle = byId('ctx-autocompact-toggle');
+  if (autoCompactToggle) {
+    const saved = localStorage.getItem('rafiq_autocompact');
+    autoCompactToggle.checked = saved == null ? true : saved === '1';
+    autoCompactToggle.addEventListener('change', () => {
+      localStorage.setItem('rafiq_autocompact', autoCompactToggle.checked ? '1' : '0');
+    });
+  }
+  if (compactNowBtn) {
+    compactNowBtn.addEventListener('click', async () => {
+      const oldTxt = compactNowBtn.textContent;
+      compactNowBtn.textContent = 'Compacting...';
+      try {
+        await api.compactMemory();
+        await refreshContextUsage();
+      } catch (_) {
+        // Keep UI responsive; no throw.
+      } finally {
+        compactNowBtn.textContent = oldTxt || 'Compact Now';
+      }
+    });
+  }
+  refreshContextUsage();
+  setInterval(refreshContextUsage, 12000);
+
+  // Fallback: open Settings modal even if settings-manager.js fails.
+  if (settingsBtn && settingsModal) {
+    settingsBtn.addEventListener('click', () => settingsModal.classList.remove('hidden'));
+  }
+  if (closeSettings && settingsModal) {
+    closeSettings.addEventListener('click', () => settingsModal.classList.add('hidden'));
+  }
+
+  // Initialize top model dropdown (models + icons)
+  initTopModelDropdown();
+
+  if (closeImage) closeImage.addEventListener('click', closeImageViewer);
+  if (imageOverlay) {
+    imageOverlay.addEventListener('click', (e) => {
+      if (e.target.id === 'image-viewer-overlay') closeImageViewer();
+    });
+  }
+
+  // Hooks used by dynamic cards in components.js
+  window.triggerIntent = (intent) => {
+    const input = byId('chat-input');
+    if (!input) return;
+    input.value = intent;
+    sendMessage();
+  };
+  window.selectTarget = (target) => {
+    const input = byId('chat-input');
+    if (!input) return;
+    input.value = target;
+  };
+  window.runEDA = (target) => {
+    const input = byId('chat-input');
+    if (!input) return;
+    input.value = `run eda on ${target}`;
+    sendMessage();
+  };
+}
+
+document.addEventListener('DOMContentLoaded', init);

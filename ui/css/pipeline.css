@@ -1,0 +1,219 @@
+/* ── The Ultimate Professional Nizam Pipeline (Glowing) ── */
+:root {
+    --n-bg: #151926;
+    --n-header: #1c2136;
+    --n-row: #222842;
+    --n-accent: #3b82f6;
+    --n-purple: #a855f7;
+    --n-pink: #ec4899;
+    --n-done: #10b981;
+    --n-border: rgba(255, 255, 255, 0.1);
+}
+
+.pipeline-tracker-wrapper, .pipeline-completed-block {
+    width: 100%;
+    margin: 20px 0;
+    background: var(--n-bg);
+    border-radius: 14px;
+    border: 1px solid var(--n-border);
+    overflow: hidden;
+    box-shadow: 0 25px 70px rgba(0, 0, 0, 0.6);
+    display: flex !important;
+    flex-direction: column !important;
+}
+
+/* ── Header Block ── */
+.pipeline-header-block {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    padding: 16px 20px !important;
+    background: #1c2136 !important; /* Force solid color */
+    gap: 16px !important;
+    border-bottom: 1px solid var(--n-border) !important;
+    cursor: pointer;
+    min-height: 60px !important;
+    position: relative;
+    z-index: 10;
+}
+
+.header-toggle-btn {
+    width: 34px;
+    height: 34px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.header-toggle-btn svg { width: 16px; height: 16px; color: #fff; transition: transform 0.4s ease; }
+.pipeline-tracker-wrapper.expanded .header-toggle-btn svg { transform: rotate(180deg); }
+
+.header-main-info {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 14px !important;
+    flex: 1 !important;
+}
+
+.header-icon-glow {
+    width: 24px;
+    height: 24px;
+    color: var(--n-done);
+    filter: drop-shadow(0 0 8px var(--n-done));
+    display: flex;
+    align-items: center;
+}
+
+.header-title { font-size: 1rem; font-weight: 800; color: #fff; letter-spacing: -0.01em; }
+.header-timer { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: rgba(255, 255, 255, 0.4); margin-left: auto; }
+
+/* ── Dropdown Panel ── */
+.pipeline-dropdown {
+    max-height: 0;
+    overflow: hidden;
+    transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pipeline-tracker-wrapper.expanded .pipeline-dropdown {
+    max-height: 1800px;
+}
+
+.pipeline-steps { display: flex !important; flex-direction: column !important; }
+
+/* ── Step Row (Numbered Block) ── */
+.pipeline-step {
+    display: flex !important;
+    flex-direction: column !important;
+    background: var(--n-row) !important;
+    border-bottom: 1px solid var(--n-border) !important;
+}
+
+.step-block-header {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    padding: 12px 18px !important;
+    gap: 16px !important;
+    cursor: pointer;
+    transition: background 0.3s ease;
+}
+
+.step-block-header:hover { background: rgba(255, 255, 255, 0.03); }
+
+.step-arrow-icon { width: 12px; height: 12px; color: rgba(255, 255, 255, 0.3); transition: transform 0.4s ease; }
+.pipeline-step.row-expanded .step-arrow-icon { transform: rotate(90deg); }
+
+.step-number-circle {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    font-weight: 900;
+    flex-shrink: 0;
+    transition: all 0.4s ease;
+}
+
+/* Glowing Step Numbers */
+.pipeline-step:nth-child(2) .step-number-circle { 
+    background: rgba(59, 130, 246, 0.15); 
+    border: 2px solid var(--n-accent); 
+    color: var(--n-accent);
+    box-shadow: 0 0 12px rgba(59, 130, 246, 0.3);
+}
+.pipeline-step:nth-child(3) .step-number-circle { 
+    background: rgba(168, 85, 247, 0.15); 
+    border: 2px solid var(--n-purple); 
+    color: var(--n-purple);
+    box-shadow: 0 0 12px rgba(168, 85, 247, 0.3);
+}
+.pipeline-step:nth-child(4) .step-number-circle { 
+    background: rgba(236, 72, 153, 0.15); 
+    border: 2px solid var(--n-pink); 
+    color: var(--n-pink);
+    box-shadow: 0 0 12px rgba(236, 72, 153, 0.3);
+}
+
+.step-agent-icon {
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.4);
+    transition: all 0.4s ease;
+    filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.1));
+}
+
+.pipeline-step.active .step-agent-icon {
+    color: var(--n-accent);
+    filter: drop-shadow(0 0 8px var(--n-accent));
+    transform: scale(1.1);
+}
+
+.pipeline-step.done .step-agent-icon {
+    color: var(--n-done);
+    filter: drop-shadow(0 0 8px var(--n-done));
+}
+
+.step-block-title { font-size: 0.95rem; font-weight: 700; color: #fff; flex: 1; }
+.step-block-timer { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: rgba(255, 255, 255, 0.3); }
+
+/* Active/Done Glows */
+.pipeline-step.active .step-block-title { color: var(--n-accent); text-shadow: 0 0 8px rgba(59, 130, 246, 0.4); }
+.pipeline-step.done .step-number-circle { border-color: var(--n-done) !important; color: var(--n-done) !important; background: rgba(16, 185, 129, 0.15) !important; box-shadow: 0 0 12px rgba(16, 185, 129, 0.3); }
+
+/* ── Body Content ── */
+.step-block-body {
+    max-height: 0;
+    overflow: hidden;
+    transition: all 0.5s ease;
+    padding: 0 18px 0 64px;
+}
+
+.pipeline-step.row-expanded .step-block-body { max-height: 500px; padding-bottom: 18px; }
+
+.sub-step-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 14px;
+    position: relative;
+}
+
+.sub-step-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    margin-top: 6px;
+    flex-shrink: 0;
+}
+
+.sub-step-item.active .sub-step-dot { 
+    background: var(--n-accent); 
+    box-shadow: 0 0 12px var(--n-accent); 
+}
+.sub-step-item.done .sub-step-dot { background: var(--n-done); box-shadow: 0 0 8px var(--n-done); }
+
+.sub-step-text { font-size: 0.9rem; color: rgba(255, 255, 255, 0.55); line-height: 1.5; }
+.sub-step-item.active .sub-step-text { color: var(--n-accent); font-weight: 700; }
+
+.tool-tag {
+    font-size: 0.75rem;
+    padding: 3px 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    color: rgba(255, 255, 255, 0.5);
+    border: 1px solid var(--n-border);
+    margin-top: 6px;
+    width: fit-content;
+}
+
+.sub-step-item.active .tool-tag { border-color: var(--n-accent); color: var(--n-accent); }
