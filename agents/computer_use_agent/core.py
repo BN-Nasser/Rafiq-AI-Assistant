@@ -1,0 +1,210 @@
+import logging
+import os
+import re
+import base64
+import asyncio
+from pathlib import Path
+from typing import List, Dict, Any, Optional
+
+from .tools.planner import ComputerUsePlanner
+from .tools.verifier import ComputerUseVerifier
+from .tools import screen, mouse_keyboard, app_launcher, shell, file_manager, browser
+
+logger = logging.getLogger(__name__)
+
+class ComputerUseCore:
+    """
+    Pure business logic for Computer Use Agent.
+    Handles task planning, execution loop, verification, and fast-path shell queries.
+    """
+
+    def __init__(self):
+        self.planner = ComputerUsePlanner()
+        self.verifier = ComputerUseVerifier()
+
+    async def execute_task_loop(self, user_input: str, on_step_callback: Any = None) -> List[Dict[str, Any]]:
+        """Main loop: Dynamic Plan -> Execute -> Observe -> Continue."""
+        task_context = f"Initial Task: {user_input}\n"
+        results = []
+        
+        # Start with initial plan
+        plan = self.planner.plan_task(user_input)
+        
+        for i in range(7): # Max 7 steps
+            if i >= len(plan):
+                # If we finished the plan but might need more, could ask planner here.
+                # For now, just break if plan is done.
+                break
+
+            step = plan[i]
+            # Safety stop on repeated failures
+            failures = sum(1 for r in results if not r.get("verified"))
+            if failures >= 3:
+                results.append({"step": "ABORTED", "description": "Too many failures", "verified": False})
+                break
+
+            action = step.get("action")
+            params = step.get("params", {})
+            description = step.get("description", "")
+            
+            # DYNAMIC RE-PLANNING: Instead of keywords, we ask the LLM to refine the step 
+            # based on the real-time context gathered so far.
+            from utils.llm import chat
+            refine_prompt = (
+                f"Context so far:\n{task_context}\n\n"
+                f"Next planned step: {description}\n"
+                f"Original Params: {params}\n\n"
+                "Refine the parameters for this step based on the gathered context. "
+                "Ensure any placeholders or instructions are replaced with the actual values or data found in the context. "
+                "Return the refined JSON parameters ONLY."
+            )
+            refined_str = chat(refine_prompt, system="Task Refiner", agent_name="CU_Refiner").strip("` ").strip()
+            try:
+                import json
+                new_params = json.loads(refined_str)
+                if isinstance(new_params, dict):
+                    params = new_params
+            except:
+                pass # Use original if refinement fails
+
+            if on_step_callback:
+                on_step_callback(i+1, description, "running")
+
+            # 1. Execute
+            res = await self.execute_tool(action, params)
+            
+            # 2. Update Context with result
+            task_context += f"\nStep {i+1} ({description}) Result:\n{str(res)[:1000]}\n"
+            
+            # 3. Verify
+            # (Simplified verification for now to save time)
+            success = "Error" not in str(res) and "Failed" not in str(res)
+            
+            step_res = {
+                "step": i + 1,
+                "description": description,
+                "result": res,
+                "verified": success,
+                "context_updated": True
+            }
+            
+            results.append(step_res)
+            if on_step_callback:
+                on_step_callback(i+1, description, "done" if success else "failed")
+                
+        # Final Attachment Capture: If any step produced an attachment, bubble it up.
+        final_attachment = None
+        for r in results:
+            res_val = r.get("result")
+            # 1. Check if result is a dict with attachment
+            if isinstance(res_val, dict) and res_val.get("attachment"):
+                cand = res_val.get("attachment")
+                if isinstance(cand, str) and os.path.isfile(cand):
+                    if os.path.getsize(cand) > 0:
+                        final_attachment = cand
+                        logging.info(f"ATTACHMENT DETECTED: {final_attachment}")
+                        break
+                    logging.warning(f"Skipping zero-byte attachment from tool result: {cand}")
+            # 2. Check if result is a string containing a path to a supported file
+            elif isinstance(res_val, str):
+                import re
+                # Improved regex to support spaces in paths
+                m = re.search(r"(/[^\n]+\.(png|jpg|jpeg|webp|gif|zip|pdf|docx|txt|py))", res_val)
+                if m:
+                    path = m.group(1).strip()
+                    if os.path.isfile(path):
+                        if os.path.getsize(path) > 0:
+                            final_attachment = path
+                            logging.info(f"ATTACHMENT DETECTED: {final_attachment}")
+                            break
+                        logging.warning(f"Skipping zero-byte path in shell output: {path}")
+
+        return {"steps": results, "attachment": final_attachment}
+
+    async def run_shell_only(self, user_input: str) -> Dict[str, Any]:
+        """Fast-path for system queries (Disk, RAM, CPU, File search)."""
+        text_l = (user_input or "").lower()
+        
+        # Trigger Detection (Preserved in Arabic as they are triggers)
+        image_intent = any(k in text_l for k in ["صورة", "صور", "image", "photo", "picture"])
+        file_intent = any(k in text_l for k in ["ملف", "ملفات", "file", "document", "doc", "pdf"])
+        partition_intent = any(k in text_l for k in ["partition", "partitions", "بارتشن", "البارتشن", "تقسيم", "disk", "disks", "drive", "الهارد", "القرص", "الأقراص", "الديسك"])
+        local_hint = any(k in text_l for k in ["جهازي", "الجهاز", "my device", "my computer", "from my pc"])
+        fetch_hint = any(k in text_l for k in ["هات", "جيب", "ابحث", "دور", "find", "search", "get", "show"])
+        named_hint = any(k in text_l for k in ["اسمها", "name", "named", "اسم"])
+
+        cmd = None
+        # Logic to determine shell command (Simplified for core)
+        if image_intent and partition_intent:
+            # (Regex extraction for partition names...)
+            cmd = "lsblk -rno NAME,FSTYPE,SIZE,TYPE,MOUNTPOINT,LABEL" 
+        elif partition_intent:
+            cmd = "lsblk -rno NAME,FSTYPE,SIZE,TYPE,MOUNTPOINT,LABEL"
+        elif any(k in text_l for k in ["ram", "memory"]):
+            cmd = "free -h"
+        elif any(k in text_l for k in ["cpu", "processor"]):
+            cmd = "lscpu"
+        
+        # If no specific cmd, ask LLM
+        if not cmd:
+            from utils.llm import chat
+            prompt = f"Generate a safe, read-only shell command for: {user_input}. Return ONLY the command."
+            cmd = chat(prompt, system="Shell generator", agent_name="ShellHelper").strip("` ").strip()
+
+        # Execute
+        output = shell.run_shell(cmd)
+        
+        # Format English Response
+        reply = f"Command executed: `{cmd}`\nResult: {str(output)[:500]}"
+        
+        # Attachment logic (simplified)
+        attachment = None
+        file_match = re.search(r"(/[^\n]+\.(png|jpg|jpeg|webp|gif|zip|pdf|docx|txt|py))", output)
+        if file_match:
+            path = file_match.group(1).strip()
+            if os.path.isfile(path) and os.path.getsize(path) > 0:
+                attachment = path
+
+        return {
+            "chat_reply": reply,
+            "attachment": attachment,
+            "output": output
+        }
+
+    async def execute_tool(self, action: str, params: Dict[str, Any]):
+        """Dispatcher for low-level OS tools."""
+        try:
+            if action == "open_app":
+                return await asyncio.to_thread(app_launcher.open_app, params.get("app_name"))
+            elif action == "click":
+                return await asyncio.to_thread(mouse_keyboard.click, params.get("x"), params.get("y"))
+            elif action == "type_text":
+                return await asyncio.to_thread(mouse_keyboard.type_text, params.get("text"))
+            elif action == "run_shell":
+                return await asyncio.to_thread(shell.run_shell, params.get("command"), sandbox=params.get("sandbox", False))
+            elif action == "list_files":
+                return await asyncio.to_thread(file_manager.list_files, params.get("directory", "."))
+            elif action == "web_browser":
+                return await asyncio.to_thread(
+                    browser.run_browser,
+                    action=params.get("browser_action", "navigate"),
+                    url=params.get("url"),
+                    selector=params.get("selector"),
+                    text=params.get("text")
+                )
+            elif action == "send_attachment":
+                return await self.send_last_attachment(params.get("file_path", ""))
+            return f"Unknown action: {action}"
+        except Exception as e:
+            return f"Error: {e}"
+
+    async def send_last_attachment(self, memory_context: str) -> Dict[str, Any]:
+        # Support spaces and newlines in paths
+        m = re.search(r"(/(?:home|media|mnt)/[^\n]+\.(png|jpg|jpeg|webp|gif|zip|pdf|docx|txt|py))", memory_context)
+        path = m.group(1).strip() if m else None
+        if path and os.path.exists(path):
+            return {
+                "chat_reply": f"Located file on disk: {path}",
+                "attachment": path,
+            }
+        return {"chat_reply": "No recent attachment found."}

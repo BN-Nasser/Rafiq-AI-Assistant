@@ -1,0 +1,26 @@
+{
+  "model_config": {
+    "mode": "local_only",
+    "local_model": "",
+    "api_model": "",
+    "api_provider": "",
+    "api_key": "",
+    "task_routing": {
+      "chat": "local",
+      "router": "local",
+      "memory": "local",
+      "scout_synthesis": "local",
+      "report": "local",
+      "dynamic_planner": "local"
+    },
+    "email": {
+      "user": "",
+      "pass": ""
+    }
+  },
+  "channels": {
+    "telegram": false,
+    "whatsapp": false,
+    "email": false
+  }
+}

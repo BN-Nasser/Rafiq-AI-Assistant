@@ -1,0 +1,83 @@
+from typing import Dict, Any
+
+# Dictionary defining all system blocks and their agent sequences.
+# This serves as the single source of truth for the Router and Pipeline.
+BLOCKS: Dict[str, Dict[str, Any]] = {
+    "daily_briefing": {
+        "agents": ["briefing"],
+        "conditional": {}
+    },
+    "topic_report": {
+        "agents": ["scout"],
+        "conditional": {}
+    },
+    "deep_report": {
+        "agents": ["file", "scout", "web_search", "report"],
+        "conditional": {"file": "if_has_files"}
+    },
+    "file_intelligence": {
+        "agents": ["file", "scout", "report"],
+        "conditional": {
+            "scout": "if_intent_in:web_report,risk",
+            "report": "if_intent_in:report"
+        }
+    },
+    "email_management": {
+        "agents": ["memory_recall", "email", "memory_store"],
+        "conditional": {
+            "email": "always"
+        },
+        "requires_confirmation": True,
+        "enabled": True
+    },
+    "meeting": {
+        "agents": ["meeting"], 
+        "conditional": {}
+    },
+    "chat": {
+        "agents": ["needs_search_router", "web_search", "chat"],
+        "conditional": {"web_search": "if_needs_search"}
+    },
+    "dynamic": {
+        "agents": ["dynamic_planner"], 
+        "conditional": {}
+    },
+    "computer_use": {
+        "agents": ["memory_recall", "computer_use", "memory_store"],
+        "conditional": {},
+        "requires_confirmation": True,
+        "enabled": True
+    },
+    "code_execution": {
+        "agents": ["memory_recall", "code", "memory_store"],
+        "conditional": {},
+        "requires_sandbox": True,
+        "enabled": True
+    },
+    "github": {
+        "agents": ["github", "memory_store"],
+        "conditional": {},
+        "enabled": True
+    },
+    "task_execution": {
+        "agents": ["code"],
+        "conditional": {}
+    },
+    "task_approve": {
+        "agents": ["code"],
+        "conditional": {}
+    },
+    "task_edit": {
+        "agents": ["code"],
+        "conditional": {}
+    }
+}
+
+TASK_AGGREGATOR_BLOCK = {
+  "name": "task_aggregator",
+  "display_name": "Task Aggregator",
+  "description": "Pulls tasks from Notion, calendar, and code repos",
+  "color": "#7C3AED",
+  "icon": "check-square"
+}
+

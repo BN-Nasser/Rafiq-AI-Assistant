@@ -1,0 +1,1 @@
+This is a sample text file for testing the FileAgent. It contains information about Rafiq AI Assistant. Rafiq is designed to help users with file management, memory, and scouting for news. Key features: 1. File Parsing 2. Memory Storage 3. Research Scouting. End of sample.
