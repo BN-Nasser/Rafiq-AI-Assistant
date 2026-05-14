@@ -9,42 +9,76 @@
     <link rel="alternate icon" type="image/png" href="assets/icon.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800;900&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="css/chat.css?v=228">
     <link rel="stylesheet" href="css/interests.css?v=228">
     <link rel="stylesheet" href="css/pipeline.css?v=228">
     <link rel="stylesheet" href="css/task-planner.css?v=228">
     <link rel="stylesheet" href="css/control-center.css?v=228">
+    <link rel="stylesheet" href="css/calendar.css?v=228">
     <link rel="stylesheet" href="css/styles.css?v=228">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/monokai-sublime.min.css">
+    <link rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/monokai-sublime.min.css">
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
     <script src="js/control-center.js?v=228" defer></script>
+    <script src="js/calendar.js?v=301" defer></script>
     <script>hljs.configure({ ignoreUnescapedHTML: true });</script>
 </head>
 
 <body>
+    <!-- Hidden SVG for global gradients -->
+    <svg style="position: absolute; width: 0; height: 0;" aria-hidden="true">
+        <defs>
+            <linearGradient id="logo-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#fff">
+                    <animate attributeName="stop-color" values="#fff; #7c4dff; #fff" dur="3s"
+                        repeatCount="indefinite" />
+                </stop>
+                <stop offset="100%" stop-color="#7c4dff">
+                    <animate attributeName="stop-color" values="#7c4dff; #fff; #7c4dff" dur="3s"
+                        repeatCount="indefinite" />
+                </stop>
+            </linearGradient>
+        </defs>
+    </svg>
+
     <div class="app-container">
         <!-- Premium Sidebar (Kimi Inspired) -->
         <aside class="sidebar">
             <div class="sidebar-top">
                 <div class="logo-container">
-                    <img src="assets/icon.svg?v=204" alt="Rafiq" class="sidebar-logo">
+                    <div class="glowing-logo"
+                        style="width: 300px; height: 200px; -webkit-mask-image: url('assets/icon.svg'); mask-image: url('assets/icon.svg'); -webkit-mask-size: contain; mask-size: contain; -webkit-mask-position: center; mask-position: center;">
+                    </div>
                 </div>
                 <button id="new-chat-btn" class="new-chat-btn">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+                        stroke-width="2.5">
+                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
                     New Chat
                 </button>
             </div>
-            
+
             <nav class="sidebar-nav">
                 <div class="nav-section">
                     <div class="nav-item active" id="all-chats-btn">
-                        <svg viewBox="0 0 24 24" class="nav-icon"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                        <svg viewBox="0 0 24 24" class="nav-icon">
+                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                        </svg>
                         All Chats
                     </div>
                     <div class="nav-item" id="main-settings-btn">
-                        <svg viewBox="0 0 24 24" class="nav-icon"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                        <svg viewBox="0 0 24 24" class="nav-icon">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path
+                                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z">
+                            </path>
+                        </svg>
                         Control Center
                     </div>
                 </div>
@@ -64,6 +98,9 @@
             <div id="chat-messages" class="chat-messages">
                 <!-- Welcome State -->
                 <div class="landing-state" id="landing-state">
+                    <div class="glowing-logo"
+                        style="width: 500px; height: 500px; margin-bottom: 0; -webkit-mask-image: url('assets/falcon.svg'); mask-image: url('assets/falcon.svg'); -webkit-mask-size: contain; mask-size: contain; -webkit-mask-position: center; mask-position: center;">
+                    </div>
                     <h1 class="landing-logo">RAFIQ</h1>
                     <p class="landing-subtitle">Autonomous Personal Intelligence Engine</p>
                     <div class="landing-welcome-text">
@@ -77,38 +114,74 @@
                 <div id="input-files-preview" class="input-top-row"></div>
                 <div class="input-box-container professional-box">
                     <div class="input-top-area">
-                        <textarea id="chat-input" class="chat-textarea" placeholder="Ask Rafiq... How can I help you today?" rows="1"></textarea>
+                        <textarea id="chat-input" class="chat-textarea"
+                            placeholder="Ask Rafiq... How can I help you today?" rows="1"></textarea>
                         <button id="send-btn" class="send-btn-modern">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                <line x1="12" y1="19" x2="12" y2="5"></line>
+                                <polyline points="5 12 12 5 19 12"></polyline>
+                            </svg>
                         </button>
                     </div>
                     <div class="input-toolbar">
                         <div class="toolbar-left">
                             <button id="attach-btn" class="action-icon-btn" title="Attach Files">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path
+                                        d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48">
+                                    </path>
+                                </svg>
                             </button>
                             <button id="email-btn" class="action-icon-btn" title="Email Agent">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="16" x="2" y="4" rx="3" ry="3"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <rect width="20" height="16" x="2" y="4" rx="3" ry="3" />
+                                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                                </svg>
                                 <span id="email-badge" class="interests-badge hidden">0</span>
                             </button>
                             <button id="image-btn" class="action-icon-btn" title="Add Images">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                                    <polyline points="21 15 16 10 5 21"></polyline>
+                                </svg>
+                            </button>
+                            <button id="calendar-trigger-btn" class="action-icon-btn" title="Calendar Dashboard">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                                </svg>
                             </button>
                             <button id="interests-btn" class="action-icon-btn" title="Interests">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a4.5 4.5 0 0 0 0 9 4.5 4.5 0 0 0 0-9z"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <circle cx="12" cy="12" r="10" />
+                                    <path d="M12 2a4.5 4.5 0 0 0 0 9 4.5 4.5 0 0 0 0-9z" />
+                                    <path d="M12 8v8" />
+                                    <path d="M8 12h8" />
+                                </svg>
                                 <span id="interests-count" class="interests-badge hidden">0</span>
                             </button>
                         </div>
                         <div class="toolbar-right">
                             <button id="context-btn" class="action-icon-btn context-usage-btn" title="Context">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-1.54Z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-1.54Z"/></svg>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path
+                                        d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-1.54Z" />
+                                    <path
+                                        d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-1.54Z" />
+                                </svg>
                                 <span id="context-usage-badge" class="context-badge">0%</span>
                             </button>
                             <div id="model-select-container" class="custom-dropdown-container">
                                 <div id="model-select-trigger" class="custom-dropdown-trigger">
                                     <div class="trigger-icon" id="current-model-icon"></div>
                                     <span id="current-model-label">Loading...</span>
-                                    <svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                                    <svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="2">
+                                        <polyline points="6 9 12 15 18 9"></polyline>
+                                    </svg>
                                 </div>
                                 <div id="model-select-options" class="custom-dropdown-options hidden"></div>
                             </div>
@@ -123,7 +196,8 @@
     <div id="settings-modal" class="modal hidden">
         <div class="rafiq-control-center">
             <div class="cc-sidebar">
-                <div class="cc-header"><img src="assets/icon.svg?v=204" alt="Rafiq" style="width: 24px;"> Control Center</div>
+                <div class="cc-header"><img src="assets/icon.svg?v=204" alt="Rafiq" style="width: 24px;"> Control Center
+                </div>
                 <div class="cc-nav">
                     <div class="cc-nav-item active" data-tab="s-connections">Connections</div>
                     <div class="cc-nav-item" data-tab="s-intelligence">Intelligence</div>
@@ -134,12 +208,24 @@
                 </div>
             </div>
             <div class="cc-main">
-                <div id="s-connections" class="cc-tab-pane active"><div id="connections-grid" class="cc-grid"></div></div>
-                <div id="s-intelligence" class="cc-tab-pane hidden"><div id="intelligence-grid" class="cc-grid"></div></div>
-                <div id="s-memory" class="cc-tab-pane hidden"><div id="memory-grid" class="cc-grid"></div></div>
-                <div id="s-personality" class="cc-tab-pane hidden"><div id="personality-grid" class="cc-grid"></div></div>
-                <div id="s-projects" class="cc-tab-pane hidden"><div id="kanban-container"></div></div>
-                <div id="s-gamification" class="cc-tab-pane hidden"><div id="gamification-grid" class="cc-grid"></div></div>
+                <div id="s-connections" class="cc-tab-pane active">
+                    <div id="connections-grid" class="cc-grid"></div>
+                </div>
+                <div id="s-intelligence" class="cc-tab-pane hidden">
+                    <div id="intelligence-grid" class="cc-grid"></div>
+                </div>
+                <div id="s-memory" class="cc-tab-pane hidden">
+                    <div id="memory-grid" class="cc-grid"></div>
+                </div>
+                <div id="s-personality" class="cc-tab-pane hidden">
+                    <div id="personality-grid" class="cc-grid"></div>
+                </div>
+                <div id="s-projects" class="cc-tab-pane hidden">
+                    <div id="kanban-container"></div>
+                </div>
+                <div id="s-gamification" class="cc-tab-pane hidden">
+                    <div id="gamification-grid" class="cc-grid"></div>
+                </div>
             </div>
             <div class="cc-close" id="close-settings">✕</div>
         </div>
@@ -147,8 +233,10 @@
 
     <!-- Connection Config Modal -->
     <div id="conn-modal" class="modal hidden" style="z-index: 11000;">
-        <div class="cc-card" style="width: 400px; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 50px rgba(0,0,0,0.9); border: 1px solid var(--cc-accent);">
-            <div id="conn-modal-header" class="cc-card-title" style="font-size: 1.2rem; margin-bottom: 20px;">Connect Service</div>
+        <div class="cc-card"
+            style="width: 400px; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 50px rgba(0,0,0,0.9); border: 1px solid var(--cc-accent);">
+            <div id="conn-modal-header" class="cc-card-title" style="font-size: 1.2rem; margin-bottom: 20px;">Connect
+                Service</div>
             <div id="conn-modal-body">
                 <!-- Fields injected here -->
             </div>
@@ -188,7 +276,8 @@
                     </div>
                 </div>
                 <button class="close-btn" id="close-interests">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"
+                        stroke-linecap="round" stroke-linejoin="round">
                         <line x1="18" y1="6" x2="6" y2="18"></line>
                         <line x1="6" y1="6" x2="18" y2="18"></line>
                     </svg>
@@ -236,8 +325,10 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <div style="font-size: 0.75rem; color: var(--text-muted); max-width: 60%; display: flex; align-items: center; gap: 6px;">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;">
+                <div
+                    style="font-size: 0.75rem; color: var(--text-muted); max-width: 60%; display: flex; align-items: center; gap: 6px;">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                        style="flex-shrink:0;">
                         <circle cx="12" cy="12" r="10"></circle>
                         <line x1="12" y1="16" x2="12" y2="12"></line>
                         <line x1="12" y1="8" x2="12.01" y2="8"></line>
@@ -266,19 +357,33 @@
 
         <div class="dashboard-tabs" id="dashboard-tabs">
             <button class="tab-btn active" data-target="tab-tasks">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="9 11 12 14 22 4"></polyline>
+                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                </svg>
                 Tasks Suite
             </button>
             <button class="tab-btn" data-target="tab-news">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11a9 9 0 0 1 9 9"></path><path d="M4 4a16 16 0 0 1 16 16"></path><circle cx="5" cy="19" r="1"></circle></svg>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M4 11a9 9 0 0 1 9 9"></path>
+                    <path d="M4 4a16 16 0 0 1 16 16"></path>
+                    <circle cx="5" cy="19" r="1"></circle>
+                </svg>
                 News Analysis
             </button>
             <button class="tab-btn" data-target="tab-gmail">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="16" x="2" y="4" rx="2" ry="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect width="20" height="16" x="2" y="4" rx="2" ry="2" />
+                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                </svg>
                 Important Emails
             </button>
             <button class="tab-btn" data-target="tab-report" style="display: none;">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
                 Download Report
             </button>
         </div>
@@ -300,5 +405,111 @@
     <script type="module" src="js/app.js?v=228"></script>
     <script src="js/model-settings.js?v=228"></script>
     <script src="js/settings-manager.js?v=228"></script>
+    <!-- Professional Calendar Dashboard Modal -->
+    <div id="calendar-modal" class="modal hidden">
+        <div class="calendar-dashboard animate-in">
+            <!-- Sidebar: Today's Summary -->
+            <div class="calendar-sidebar">
+                <div class="calendar-sidebar-header">
+                    <h2 id="calendar-today-day">Today</h2>
+                    <p id="calendar-today-date"></p>
+                </div>
+                <div id="calendar-daily-events" class="calendar-events-list">
+                    <!-- Events for the selected/current day -->
+                </div>
+                <button id="add-event-btn" class="add-event-fab">
+                    <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+                        <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+                    </svg>
+                    <span>New Event</span>
+                </button>
+            </div>
+
+            <!-- Main Calendar Grid -->
+            <div class="calendar-main">
+                <div class="calendar-header">
+                    <div class="calendar-month-selector">
+                        <button id="prev-month" class="cal-nav-btn">
+                            <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+                                <path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z" />
+                            </svg>
+                        </button>
+                        <h1 id="current-month-year">May 2026</h1>
+                        <button id="next-month" class="cal-nav-btn">
+                            <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+                                <path d="M8.59 16.59L10 18l6-6-6-6-1.41 1.41L13.17 12z" />
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="calendar-top-actions">
+                        <button id="close-calendar-btn" class="close-calendar">&times;</button>
+                    </div>
+                </div>
+
+                <div class="calendar-grid-header">
+                    <span>SUN</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span>
+                </div>
+                <div id="calendar-grid" class="calendar-grid">
+                    <!-- Days injected here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Professional Day Detail Modal -->
+    <div id="day-detail-modal" class="modal hidden overlay-modal">
+        <div class="day-detail-card animate-scale">
+            <div class="day-detail-header">
+                <div class="header-info">
+                    <h3 id="detail-day-name">Thursday</h3>
+                    <p id="detail-full-date">May 14, 2026</p>
+                </div>
+                <button class="close-detail-btn">&times;</button>
+            </div>
+            <div class="day-detail-body">
+                <div id="day-events-container" class="detail-events-list">
+                    <!-- Events for this specific day -->
+                </div>
+                <div class="day-actions">
+                    <button class="btn-primary-grad quick-add-btn">Quick Add Task</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Professional Add Event Modal -->
+    <div id="add-event-modal" class="modal hidden overlay-modal">
+        <div class="add-event-form-card animate-scale">
+            <div class="form-header">
+                <h3>Create New Event</h3>
+                <button class="close-form-btn">&times;</button>
+            </div>
+            <div class="form-body">
+                <div class="form-group">
+                    <label>Event Title</label>
+                    <input type="text" id="event-title" placeholder="What's happening?">
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Date</label>
+                        <input type="date" id="event-date">
+                    </div>
+                    <div class="form-group">
+                        <label>Time</label>
+                        <input type="time" id="event-time">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <textarea id="event-desc" placeholder="Add some details..."></textarea>
+                </div>
+                <div class="form-footer">
+                    <button id="cancel-event-btn" class="btn-secondary">Cancel</button>
+                    <button id="save-event-btn" class="btn-primary-grad">Schedule Event</button>
+                </div>
+            </div>
+        </div>
+    </div>
 </body>
+
 </html>

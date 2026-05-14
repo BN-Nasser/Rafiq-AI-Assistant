@@ -127,22 +127,33 @@ body {
     justify-content: center;
     width: 100%;
     background: #0f0f0f;
-    padding: 20px 5px;
+    padding: 25px 10px;
+}
+
+.glowing-logo {
+    width: 120px;
+    height: 120px;
+    background: linear-gradient(to right,
+            rgba(255, 255, 255, 0.6) 20%,
+            #7c4dff 40%,
+            #7c4dff 60%,
+            rgba(255, 255, 255, 0.6) 80%);
+    background-size: 200% auto;
+    -webkit-mask-size: 100% 300%;
+    mask-size: 100% 300%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center top;
+    mask-position: center top;
+    animation: shimmer 6s ease-in-out infinite;
+    filter: drop-shadow(0 0 15px rgba(124, 77, 255, 0.4));
 }
 
 .sidebar-logo {
     width: 100%;
     max-width: 270px;
     height: auto;
-    filter: brightness(0) invert(1);
-    opacity: 1;
-    transition: all 0.3s ease;
-}
-
-.sidebar-logo:hover {
-    opacity: 1;
-    filter: none;
-    /* Show original color on hover if desired */
+    /* Legacy img support - hide if we use glowing-logo div */
 }
 
 .new-chat-btn {
@@ -311,19 +322,20 @@ body {
     font-size: 8rem;
     font-weight: 900;
     letter-spacing: 0.3em;
-    margin-bottom: 12px;
+    margin-top: -40px;
+    margin-bottom: 5px;
     background: linear-gradient(to right,
-            #fff 20%,
+            rgba(255, 255, 255, 0.6) 20%,
             #7c4dff 40%,
             #7c4dff 60%,
-            #fff 80%);
+            rgba(255, 255, 255, 0.6) 80%);
     background-size: 200% auto;
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
-    animation: shimmer 3s linear infinite;
-    text-shadow: 0 0 50px rgba(124, 77, 255, 0.3);
-    filter: drop-shadow(0 0 20px rgba(124, 77, 255, 0.2));
+    animation: shimmer 6s ease-in-out infinite;
+    text-shadow: 0 0 30px rgba(124, 77, 255, 0.2);
+    filter: drop-shadow(0 0 10px rgba(124, 77, 255, 0.1));
 }
 
 @keyframes shimmer {
@@ -335,7 +347,7 @@ body {
 .landing-subtitle {
     font-size: 1.1rem;
     color: rgba(255, 255, 255, 0.3);
-    margin-bottom: 40px;
+    margin-bottom: 20px;
 }
 
 .landing-welcome-text {
