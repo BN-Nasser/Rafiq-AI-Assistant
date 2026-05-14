@@ -372,6 +372,14 @@ function clearChatUi() {
   // Keep dashboard node in place; just clear chat messages.
   chatHistory.querySelectorAll('.chat-message').forEach((n) => n.remove());
   removePipelineTracker();
+  
+  // Clear attached files and preview
+  state.files = [];
+  renderFilePreview();
+  
+  // Reset input height
+  const chatInput = byId('chat-input');
+  if (chatInput) chatInput.style.height = 'auto';
 }
 
 function loadSession(id, { silent = false } = {}) {
@@ -434,13 +442,36 @@ function renderFilePreview() {
   if (!box) return;
   if (!state.files.length) {
     box.innerHTML = '';
+    box.style.padding = '0';
     return;
   }
+  
+  box.style.padding = '10px 0';
   box.innerHTML = state.files
-    .map((f, i) => `<span class="file-chip">${f.name} <button data-rm="${i}">x</button></span>`)
+    .map((f, i) => {
+      const isImg = f.type && f.type.startsWith('image/');
+      if (isImg) {
+        const url = URL.createObjectURL(f);
+        return `
+          <div class="file-preview-card" style="position:relative; display:inline-block; margin-right:12px; animation: scaleIn 0.3s ease;">
+            <img src="${url}" style="width:60px; height:60px; object-fit:cover; border-radius:12px; border:2px solid var(--primary-blue); box-shadow: 0 4px 12px rgba(0,0,0,0.3);">
+            <button data-rm="${i}" style="position:absolute; top:-8px; right:-8px; width:20px; height:20px; border-radius:50%; background:#ef4444; color:white; border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:12px; box-shadow:0 2px 6px rgba(0,0,0,0.4);">×</button>
+          </div>
+        `;
+      }
+      return `
+        <div class="file-preview-card" style="position:relative; display:inline-flex; align-items:center; gap:8px; padding:8px 12px; background:rgba(99, 102, 241, 0.15); border:1px solid rgba(99, 102, 241, 0.3); border-radius:10px; margin-right:12px; animation: scaleIn 0.3s ease;">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--primary-blue)" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+          <span style="font-size:0.85rem; color:white; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${f.name}</span>
+          <button data-rm="${i}" style="margin-left:4px; color:rgba(255,255,255,0.5); background:none; border:none; cursor:pointer; font-size:14px;">×</button>
+        </div>
+      `;
+    })
     .join('');
+
   box.querySelectorAll('button[data-rm]').forEach((b) => {
-    b.addEventListener('click', () => {
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
       const idx = Number(b.getAttribute('data-rm'));
       state.files.splice(idx, 1);
       renderFilePreview();
@@ -706,14 +737,45 @@ function init() {
       showWelcome(); // Show welcome message for new chat immediately
     });
   }
+  const adjustInputHeight = () => {
+    if (!chatInput) return;
+    chatInput.style.height = 'auto';
+    chatInput.style.height = (chatInput.scrollHeight) + 'px';
+  };
+
   if (chatInput) {
+    chatInput.addEventListener('input', adjustInputHeight);
     chatInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         sendMessage();
+        chatInput.style.height = 'auto';
       }
     });
+    // Add Paste support
+    chatInput.addEventListener('paste', (e) => {
+        const clipboardData = e.clipboardData || window.clipboardData;
+        const items = clipboardData.items;
+        let hasFiles = false;
+
+        for (const item of items) {
+            if (item.kind === 'file') {
+                const blob = item.getAsFile();
+                if (blob) {
+                    state.files.push(blob);
+                    renderFilePreview();
+                    hasFiles = true;
+                }
+            }
+        }
+
+        // If files were pasted, prevent the default behavior (pasting file paths as text)
+        if (hasFiles) {
+            e.preventDefault();
+        }
+    });
   }
+
   // Email Agent UI
   try {
     initEmailAgentUI();
@@ -784,17 +846,20 @@ function init() {
     const input = byId('chat-input');
     if (!input) return;
     input.value = intent;
+    adjustInputHeight();
     sendMessage();
   };
   window.selectTarget = (target) => {
     const input = byId('chat-input');
     if (!input) return;
     input.value = target;
+    adjustInputHeight();
   };
   window.runEDA = (target) => {
     const input = byId('chat-input');
     if (!input) return;
     input.value = `run eda on ${target}`;
+    adjustInputHeight();
     sendMessage();
   };
 }
