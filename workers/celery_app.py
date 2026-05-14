@@ -10,6 +10,20 @@ celery_app = Celery(
     include=["workers.tasks"]
 )
 
+from celery.schedules import crontab
+
+celery_app.conf.beat_schedule = {
+    "subconscious-hourly": {
+        "task": "workers.tasks.subconscious_loop",
+        "schedule": crontab(minute=0),
+    },
+    "morning-digest": {
+        "task": "workers.tasks.morning_digest",
+        "schedule": crontab(hour=7, minute=0),
+        "args": ("default_user",)
+    },
+}
+
 celery_app.conf.update(
     task_serializer="json",
     result_serializer="json",
@@ -18,5 +32,5 @@ celery_app.conf.update(
     task_track_started=True,
     task_acks_late=True,
     worker_prefetch_multiplier=1,
-    result_expires=86400,  # 24 hours
+    result_expires=86400,
 )

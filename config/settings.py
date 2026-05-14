@@ -48,6 +48,11 @@ def _load_provider_env(provider: str) -> None:
 
     env_path = os.path.join(BASE_DIR, ENV_FILES[provider])
     load_dotenv(dotenv_path=env_path, override=True)
+    
+    # Load shared services env
+    services_env = os.path.join(BASE_DIR, "envs/services.env")
+    if os.path.exists(services_env):
+        load_dotenv(dotenv_path=services_env, override=True)
 
 
     MODEL_PROVIDER = provider

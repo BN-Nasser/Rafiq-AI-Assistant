@@ -1,4 +1,5 @@
 import { api } from './api.js';
+window.api = api;
 import {
   addChatMessage,
   showTypingIndicator,
@@ -316,30 +317,49 @@ function showDashboard(title, iconKey = 'sun', subtitle = '') {
   const dash = byId('results-dashboard');
   const messages = byId('chat-messages');
   if (dash) {
-    // Keep dashboard inline in chat flow (not fixed/sticky outside chat)
-    if (messages && dash.parentElement !== messages) {
-      messages.appendChild(dash);
-    }
-    // Always place dashboard at the end (after latest response)
-    if (messages) messages.appendChild(dash);
+    // Force visible and remove any hidden state
     dash.classList.remove('hidden');
+    dash.style.display = 'flex';
+    
+    // Ensure tabs and body are also visible
+    const tabs = byId('dashboard-tabs');
+    const body = document.querySelector('.dashboard-body');
+    if (tabs) {
+        tabs.classList.remove('hidden');
+        tabs.style.display = 'flex';
+    }
+    if (body) {
+        body.classList.remove('hidden');
+        body.style.display = 'block';
+    }
+    
+    // Move to end of messages to ensure it's the latest thing seen
+    if (messages) {
+        messages.appendChild(dash);
+        setTimeout(() => dash.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+    }
   }
+  
   const greet = byId('briefing-greeting');
   const sub = byId('briefing-subtitle');
   const icon = byId('briefing-icon-svg');
   const dateEl = byId('briefing-date');
+  
   if (greet) greet.textContent = title;
   if (sub) sub.textContent = subtitle || '';
-  if (icon) icon.innerHTML = HEADER_ICONS[iconKey] || HEADER_ICONS.sun;
+  if (icon) {
+    icon.innerHTML = HEADER_ICONS[iconKey] || HEADER_ICONS.sun;
+    // Add glowing effect based on icon
+    icon.className = `briefing-icon-glow ${iconKey}-glow`;
+  }
+  
   if (dateEl) {
     const now = new Date();
     dateEl.textContent = now.toLocaleString(undefined, {
       weekday: 'long',
       year: 'numeric',
       month: 'long',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit'
+      day: 'numeric'
     });
   }
 }
@@ -771,14 +791,7 @@ function init() {
   loadSession(sessionId, { silent: true });
 
   const showWelcome = () => {
-    const chatHistory = byId('chat-messages');
-    const s = sessions?.[sessionId];
-    const hasMsgs = Boolean(s?.messages?.length);
-    if (chatHistory && !hasMsgs) {
-      const welcome = "Hi, I'm Rafiq, your AI companion. I can help with Daily Briefings, Emails, and managing your files. What's on your mind?";
-      addChatMessage(chatHistory, 'ai', welcome, 'Rafiq');
-      recordMessage('ai', welcome);
-    }
+    // Welcome message is now handled via HTML/CSS in landing-state
   };
 
   showWelcome();
@@ -830,6 +843,8 @@ function init() {
       sessions[sessionId] = { title: 'New Chat', messages: [], timestamp: Date.now() };
       saveSessions();
       loadSession(sessionId, { silent: true });
+      const landing = byId('landing-state');
+      if (landing) landing.style.display = 'flex';
       showWelcome(); // Show welcome message for new chat immediately
     });
   }
@@ -919,9 +934,14 @@ function init() {
   refreshContextUsage();
   setInterval(refreshContextUsage, 12000);
 
-  // Fallback: open Settings modal even if settings-manager.js fails.
+  // Modern Control Center initialization
   if (settingsBtn && settingsModal) {
-    settingsBtn.addEventListener('click', () => settingsModal.classList.remove('hidden'));
+    settingsBtn.addEventListener('click', () => {
+      settingsModal.classList.remove('hidden');
+      if (window.controlCenter) {
+        window.controlCenter.renderActiveTab();
+      }
+    });
   }
   if (closeSettings && settingsModal) {
     closeSettings.addEventListener('click', () => settingsModal.classList.add('hidden'));

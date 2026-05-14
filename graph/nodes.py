@@ -60,6 +60,27 @@ async def memory_store_node(state: GraphState):
     asyncio.create_task(_bg_run(dict(state)))
     return {"current_action": "Memory archiving in background."}
 
+async def skill_retrieval_node(state: GraphState):
+    from agents.skill_agent.skill_manager import skill_manager
+    task = state.get("user_input", "")
+    skills = skill_manager.find_relevant_skills(task)
+    if skills:
+        context = "\n\n## Relevant Skills from Past Tasks:\n"
+        for s in skills:
+            context += s["content"][:500] + "\n---\n"
+        state["context"] = state.get("context", "") + context
+    return state
+
+async def skill_extraction_node(state: GraphState):
+    from agents.skill_agent.skill_manager import skill_manager
+    if state.get("task_successful"):
+        skill_manager.extract_skill(
+            task_description=state.get("user_input", ""),
+            solution_steps=state.get("steps_taken", []),
+            code_used=state.get("code_written", "")
+        )
+    return state
+
 
 # ── Chat Flow Nodes ───────────────────────────────────────────────────────────
 
@@ -619,3 +640,76 @@ async def scout_report_node(state: GraphState):
         "report_data": report.get("data") or report.get("report_data"),
         "current_action": "Report generated.",
     }
+
+
+# ── New Extended Capability Nodes ───────────────────────────────────────────
+
+async def spotify_node(state: GraphState):
+    state["current_step"] = "spotify"
+    state["current_action"] = "Managing Spotify playback..."
+    from services.multimedia.spotify import spotify_controller
+    user_input = state.get("user_input", "").lower()
+    
+    if "play" in user_input:
+        await spotify_controller.play()
+        reply = "🎵 Playing your Spotify music."
+    elif "pause" in user_input or "stop" in user_input:
+        await spotify_controller.pause()
+        reply = "⏸️ Spotify paused."
+    else:
+        track = await spotify_controller.get_current_track()
+        if track and "item" in track:
+            reply = f"🎶 Currently playing: {track['item']['name']} by {track['item']['artists'][0]['name']}"
+        else:
+            reply = "I couldn't find any active Spotify playback."
+            
+    return {**state, "chat_reply": reply, "current_action": "Spotify action complete."}
+
+
+async def wallet_node(state: GraphState):
+    state["current_step"] = "wallet"
+    state["current_action"] = "Processing wallet request..."
+    from services.wallet.manager import wallet_manager
+    user_input = state.get("user_input", "")
+    
+    # Simple logic for balance vs simulation
+    if "simulate" in user_input.lower():
+        res = await wallet_manager.simulate_transaction("0xTestAddress", 0.1)
+        reply = f"🛡️ Transaction simulation successful! Estimated Gas: {res['estimated_gas']}"
+    else:
+        # Placeholder address or extract from input
+        reply = "💰 Your AI Wallet is connected. Please specify an address or transaction type."
+        
+    return {**state, "chat_reply": reply, "current_action": "Wallet operation complete."}
+
+
+async def swe_node(state: GraphState):
+    state["current_step"] = "swe_runner"
+    state["current_action"] = "Running autonomous SWE loop..."
+    from agents.swe_agent.core import swe_runner
+    user_input = state.get("user_input", "")
+    
+    res = await swe_runner.fix_issue("./", user_input)
+    reply = f"🏗️ **Autonomous SWE Runner started!**\n\nPlan: {res['plan']}\nSteps: {', '.join(res['steps'])}"
+    return {**state, "chat_reply": reply, "current_action": "SWE loop initiated."}
+
+
+async def mcp_node(state: GraphState):
+    state["current_step"] = "mcp"
+    state["current_action"] = "Connecting via MCP..."
+    from services.mcp.server import mcp_server
+    tools = mcp_server.list_tools()
+    reply = f"🔗 **MCP Gateway Active.**\nAvailable tools: {', '.join([t['name'] for t in tools]) if tools else 'None yet.'}"
+    return {**state, "chat_reply": reply, "current_action": "MCP check complete."}
+
+
+async def gamification_node(state: GraphState):
+    state["current_step"] = "gamification"
+    state["current_action"] = "Retrieving your achievements..."
+    from services.gamification.engine import gamification_engine
+    state_data = gamification_engine.state
+    
+    achievements = "\n".join([f"- 🏆 **{a['name']}**: {a['description']}" for a in state_data["achievements"]])
+    reply = f"⭐ **Rafiq Level {state_data['level']}** (XP: {state_data['xp']})\n\n**Unlocked Achievements:**\n{achievements or 'No achievements yet. Keep working!'}"
+    
+    return {**state, "chat_reply": reply, "current_action": "Achievements displayed."}

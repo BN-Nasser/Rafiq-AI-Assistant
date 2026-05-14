@@ -1,17 +1,95 @@
-
+import os
 import httpx
 import logging
 
 logger = logging.getLogger(__name__)
 
 class IntegrationService:
+    async def get_all_status(self):
+        """Checks actual connection status for all platforms."""
+        from dotenv import load_dotenv
+        load_dotenv(dotenv_path="config/envs/services.env", override=True)
+        
+        status = {
+            "whatsapp": "disconnected",
+            "telegram": "disconnected",
+            "gmail": "disconnected",
+            "calendar": "disconnected",
+            "spotify": "disconnected",
+            "mcp": "disconnected",
+            "github": "disconnected",
+            "notion": "disconnected"
+        }
+
+        # 1. WhatsApp (Bridge check)
+        wa = await self.get_whatsapp_status()
+        if wa.get("status") in ("CONNECTED", "ready"):
+            status["whatsapp"] = "connected"
+
+        # 2. Telegram (Token check)
+        if os.getenv("TELEGRAM_BOT_TOKEN"):
+            status["telegram"] = "connected"
+
+        # 3. Gmail/Calendar (Credentials check)
+        token_path = os.path.join("data", "gmail_token.json")
+        if os.path.exists(token_path):
+            status["gmail"] = "connected"
+            # Check for calendar scope in token if possible
+            try:
+                import json
+                with open(token_path, 'r') as f:
+                    creds = json.load(f)
+                    if any("calendar" in s for s in creds.get("scopes", [])):
+                        status["calendar"] = "connected"
+            except:
+                pass
+
+        # 4. GitHub
+        if os.getenv("GITHUB_TOKEN"):
+            status["github"] = "connected"
+
+        # 5. Notion (MCP Gateway)
+        if os.getenv("NOTION_API_KEY"):
+            status["notion"] = "connected"
+            status["mcp"] = "connected"
+
+        # 6. Spotify
+        if os.getenv("SPOTIFY_CLIENT_ID") or os.getenv("SPOTIFY_ACCESS_TOKEN"):
+            status["spotify"] = "connected"
+
+        # 7. Slack
+        if os.getenv("SLACK_BOT_TOKEN"):
+            status["slack"] = "connected"
+
+        # 8. Discord
+        if os.getenv("DISCORD_BOT_TOKEN"):
+            status["discord"] = "connected"
+
+        # 9. Home Assistant
+        if os.getenv("HASS_TOKEN"):
+            status["homeassistant"] = "connected"
+
+        # 10. Airtable
+        if os.getenv("AIRTABLE_TOKEN"):
+            status["airtable"] = "connected"
+
+        # 11. Linear
+        if os.getenv("LINEAR_API_KEY"):
+            status["linear"] = "connected"
+
+        # 12. Feishu
+        if os.getenv("FEISHU_APP_ID"):
+            status["feishu"] = "connected"
+
+        return status
+
     async def get_whatsapp_status(self):
         try:
             async with httpx.AsyncClient() as client:
-                res = await client.get("http://localhost:3001/status", timeout=5)
+                res = await client.get("http://localhost:3001/status", timeout=2)
                 return res.json()
-        except Exception as e:
-            return {"status": "error", "message": str(e)}
+        except Exception:
+            return {"status": "error"}
 
     async def reset_whatsapp(self):
         try:

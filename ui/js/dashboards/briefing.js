@@ -10,9 +10,45 @@ export function renderBriefingDashboard(state, jobId, showDashboard) {
     else if (hour >= 12 && hour < 17) { greeting = "Good Afternoon!"; iconKey = "sun"; }
 
     showDashboard(greeting, iconKey, "Your personalized daily briefing from Rafiq");
-    
+
+    // Add summary line for interests and counts
+    const headerTextGroup = document.querySelector('.header-text-group');
+    if (headerTextGroup) {
+        // Remove old summary if exists
+        const oldSummary = headerTextGroup.querySelector('.briefing-summary-line');
+        if (oldSummary) oldSummary.remove();
+
+        const summary = document.createElement('div');
+        summary.className = 'briefing-summary-line';
+
+        const interests = state.interests || [];
+        const count = state.articles_count || state.news_count || (state.briefing_news ? state.briefing_news.length : 0);
+
+        summary.innerHTML = `
+            <div class="summary-item">
+                <span class="summary-label">Interests:</span>
+                <div class="interests-pills">
+                    ${interests.length > 0 ? interests.map(i => `<span class="interest-pill-sm">${i}</span>`).join('') : '<span class="interest-pill-sm">General AI</span>'}
+                </div>
+            </div>
+            <div class="summary-item">
+                <span class="summary-label">Analysis:</span>
+                <span class="summary-value">${count} articles processed</span>
+            </div>
+        `;
+        headerTextGroup.appendChild(summary);
+    }
+
     const tabsContainer = document.getElementById('dashboard-tabs');
-    if (tabsContainer) tabsContainer.classList.remove('hidden');
+    if (tabsContainer) {
+        tabsContainer.classList.remove('hidden');
+        tabsContainer.style.display = 'flex';
+    }
+
+    const dashboardBody = document.querySelector('.dashboard-body');
+    if (dashboardBody) {
+        dashboardBody.style.display = 'block';
+    }
 
     const tasksTab = document.getElementById('tab-tasks');
     if (tasksTab) {
@@ -46,6 +82,6 @@ export function renderBriefingDashboard(state, jobId, showDashboard) {
         }
     }
 
-    const tabBtn = document.querySelector('.briefing-tabs [data-target="tab-tasks"]');
+    const tabBtn = document.querySelector('#dashboard-tabs [data-target="tab-tasks"]');
     if (tabBtn) tabBtn.click();
 }

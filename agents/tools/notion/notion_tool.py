@@ -106,3 +106,29 @@ class NotionTool:
                           "in_progress"):
             return "in_progress"
         return "pending"
+
+    def search_objects(self, config: dict, query: str = "") -> list:
+        """
+        Searches all Notion objects (pages/databases) shared with the integration.
+        """
+        notion_cfg = config.get("integrations", {}).get("notion", {})
+        api_key = notion_cfg.get("api_key", "")
+        if not api_key:
+            return []
+
+        try:
+            result = subprocess.run(
+                [
+                    "node",
+                    self.BRIDGE_PATH,
+                    "--api-key", api_key,
+                    "--search", query
+                ],
+                capture_output=True,
+                text=True,
+                timeout=15
+            )
+            return json.loads(result.stdout)
+        except Exception as e:
+            logger.error(f"Notion search failed: {e}")
+            return []

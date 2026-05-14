@@ -22,16 +22,16 @@ class GitHubTool:
         } if self.token else {}
         self.base_url = "https://api.github.com"
 
-    def get_repos(self, username: str,
-                  limit: int = 10) -> list:
-        """Fetches user repositories."""
+    def get_repos(self, limit: int = 10) -> list:
+        """Fetches repositories (including private if token allows)."""
         try:
             import requests
+            # Use /user/repos for authenticated access (includes private)
+            url = f"{self.base_url}/user/repos" if self.token else f"{self.base_url}/users/MO-NASSER9/repos"
             resp = requests.get(
-                f"{self.base_url}/users/{username}/repos",
+                url,
                 headers=self.headers,
-                params={"sort": "updated",
-                        "per_page": limit},
+                params={"sort": "updated", "per_page": limit, "affiliation": "owner"},
                 timeout=10
             )
             resp.raise_for_status()

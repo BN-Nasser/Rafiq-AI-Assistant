@@ -101,29 +101,42 @@ export function renderCodeBlock(code, lang) {
     copyBtn.style.display = 'flex';
     copyBtn.style.alignItems = 'center';
     copyBtn.style.gap = '6px';
+    copyBtn.onclick = () => copyToClipboard(code, copyBtn);
     
-    copyBtn.onclick = () => {
-        navigator.clipboard.writeText(code);
-        const original = copyBtn.innerHTML;
-        copyBtn.innerHTML = 'Copied!';
-        setTimeout(() => copyBtn.innerHTML = original, 2000);
-    };
+    const runBtn = createElement('button', 'code-run-btn');
+    runBtn.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg> Run`;
+    runBtn.style.background = 'rgba(255,255,255,0.05)';
+    runBtn.style.border = '1px solid rgba(255,255,255,0.1)';
+    runBtn.style.color = '#fff';
+    runBtn.style.padding = '4px 12px';
+    runBtn.style.borderRadius = '20px';
+    runBtn.style.fontSize = '0.8rem';
+    runBtn.style.cursor = 'pointer';
+    runBtn.style.display = 'flex';
+    runBtn.style.alignItems = 'center';
+    runBtn.style.gap = '6px';
+    runBtn.onclick = () => window.dispatchEvent(new CustomEvent('run-code', { detail: { code, lang } }));
+
+    rightSide.appendChild(copyBtn);
+    rightSide.appendChild(runBtn);
     
-    header.appendChild(langSpan);
-    header.appendChild(copyBtn);
+    header.appendChild(leftSide);
+    header.appendChild(rightSide);
     
     const body = createElement('div', 'code-cell-body');
-    body.style.padding = '16px';
-    body.style.background = '#0f172a';
+    body.style.padding = '20px';
+    body.style.background = '#0d0d0d';
     
     const pre = createElement('pre');
     pre.style.margin = '0';
+    pre.style.padding = '0';
     
     const codeEl = createElement('code', `hljs language-${lang || 'plaintext'}`);
     codeEl.id = id;
-    codeEl.style.fontFamily = '"JetBrains Mono", "Fira Code", monospace';
-    codeEl.style.fontSize = '0.95rem';
-    codeEl.style.lineHeight = '1.5';
+    codeEl.style.fontFamily = '"Fira Code", monospace';
+    codeEl.style.fontSize = '0.85rem';
+    codeEl.style.lineHeight = '1.7';
+    codeEl.style.color = '#f8f8f2';
     
     let highlighted = code.replace(/</g, '&lt;').replace(/>/g, '&gt;');
     if (typeof hljs !== 'undefined') {
@@ -221,7 +234,10 @@ export function addChatMessage(container, role, text, agentName = 'Rafiq', files
             } else {
                 filesHtml += `
                     <div class="msg-attach-file" style="display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.05); padding: 10px 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); font-size: 0.95rem; color: white;">
-                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#818cf8" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#818cf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                            <polyline points="14 2 14 8 20 8"></polyline>
+                        </svg>
                         <span style="max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${name}</span>
                     </div>`;
             }
@@ -247,7 +263,12 @@ export function addChatMessage(container, role, text, agentName = 'Rafiq', files
 
         if (responseTime !== null) {
             const timeBadge = createElement('div', 'response-time-badge');
-            timeBadge.innerHTML = `⏱️ ${responseTime.toFixed(1)}s`;
+            timeBadge.innerHTML = `
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right:4px;">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                </svg>
+                ${responseTime.toFixed(1)}s`;
             metaDiv.appendChild(timeBadge);
         }
 
@@ -281,6 +302,9 @@ export function addChatMessage(container, role, text, agentName = 'Rafiq', files
 
         msgDiv.appendChild(metaDiv);
     }
+
+    const landing = document.getElementById('landing-state');
+    if (landing && role === 'user') landing.style.display = 'none';
 
     container.appendChild(msgDiv);
     container.scrollTop = container.scrollHeight;
@@ -358,17 +382,17 @@ const AGENT_ICONS = {
 
 export function showPipelineTracker(container, blockName = "Rafiq is thinking...") {
     const wrapper = createElement('div', 'pipeline-tracker-wrapper expanded');
-    wrapper.style.cssText = "width: 100%; margin: 15px 0; background: #151926; border-radius: 14px; border: 1px solid rgba(255,255,255,0.1); overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,0.5);";
+    wrapper.style.cssText = "width: 100%; display: flex; flex-direction: column; margin: 20px 0; background: var(--n-bg); border: 1px solid var(--n-border); border-radius: 12px; overflow: hidden; min-height: 60px;";
     
     wrapper.innerHTML = `
-        <div class="pipeline-header-block pipeline-pill" style="display: flex; align-items: center; gap: 16px; padding: 16px 20px; background: #1c2136; border-bottom: 1px solid rgba(255,255,255,0.1); cursor: pointer; min-height: 60px;">
-            <div class="header-toggle-btn" style="flex-shrink: 0; width: 34px; height: 34px; background: rgba(255,255,255,0.08); border-radius: 8px; display: flex; align-items: center; justify-content: center;">
+        <div class="pipeline-header-block pipeline-pill">
+            <div class="header-toggle-btn">
                 <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" style="width: 16px; height: 16px;">
                     <polyline points="18 15 12 9 6 15"></polyline>
                 </svg>
             </div>
-            <div class="header-main-info" style="display: flex; align-items: center; gap: 14px; flex: 1;">
-                <div class="pill-status-icon" style="flex-shrink: 0; width: 24px; height: 24px; color: #10b981;">
+            <div class="header-main-info">
+                <div class="pill-status-icon" style="flex-shrink: 0; width: 24px; height: 24px; color: var(--n-done);">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path><circle cx="12" cy="12" r="4"></circle></svg>
                 </div>
                 <span class="pill-status-text" style="flex: 1; font-size: 1rem; font-weight: 800; color: #fff;">${blockName}</span>
@@ -376,7 +400,7 @@ export function showPipelineTracker(container, blockName = "Rafiq is thinking...
             </div>
         </div>
         <div class="pipeline-dropdown" style="max-height: 2000px; overflow: hidden; transition: all 0.5s ease;">
-            <div class="pipeline-steps-container" style="display: flex; flex-direction: column;">
+            <div class="pipeline-steps-container">
                 <!-- Rows added dynamically -->
             </div>
         </div>
@@ -414,16 +438,16 @@ export function showPipelineTracker(container, blockName = "Rafiq is thinking...
             const stepNum = stepsContainer.querySelectorAll('.pipeline-step').length + 1;
 
             row.innerHTML = `
-                <div class="step-block-header" style="display: flex; align-items: center; gap: 16px;">
-                    <div class="step-arrow-icon" style="flex-shrink: 0;">
+                <div class="step-block-header">
+                    <div class="step-arrow-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
                             <polyline points="9 18 15 12 9 6"></polyline>
                         </svg>
                     </div>
-                    <div class="step-number-circle" style="flex-shrink: 0;">${stepNum}</div>
-                    <div class="step-agent-icon" style="flex-shrink: 0;">${iconHtml}</div>
-                    <div class="step-block-title" style="flex: 1;">${meta.label}</div>
-                    <div class="step-block-timer" style="margin-left: auto;">0.0s</div>
+                    <div class="step-number-circle">${stepNum}</div>
+                    <div class="step-agent-icon">${iconHtml}</div>
+                    <div class="step-block-title">${meta.label}</div>
+                    <div class="step-block-timer">0.0s</div>
                 </div>
                 <div class="step-block-body">
                     <div class="sub-list"></div>
@@ -566,27 +590,27 @@ export function renderDownloads(container, wordPath, pdfPath) {
     const grid = createElement('div', 'downloads-grid');
     
     if (wordPath) {
-        const wordCard = createElement('div', 'download-card fade-in');
+        const wordCard = createElement('div', 'download-card word-glow-card fade-in');
         wordCard.innerHTML = `
-            <div class="download-icon" style="color:var(--primary-blue);">
+            <div class="download-icon glowing-word">
                 <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
             </div>
             <h3>Word Document</h3>
-            <p>Editable format</p>
-            <a href="${wordPath}" class="download-btn" target="_blank" download>Download DOCX</a>
+            <p>Strategic Report Analysis</p>
+            <a href="${wordPath}" class="download-btn-block" target="_blank" download>Download DOCX</a>
         `;
         grid.appendChild(wordCard);
     }
     
     if (pdfPath) {
-        const pdfCard = createElement('div', 'download-card fade-in');
+        const pdfCard = createElement('div', 'download-card pdf-glow-card fade-in');
         pdfCard.innerHTML = `
-            <div class="download-icon" style="color:var(--error);">
+            <div class="download-icon glowing-pdf">
                 <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><path d="M10 9H8v6h2c1.1 0 2-.9 2-2v-2c0-1.1-.9-2-2-2z"></path></svg>
             </div>
             <h3>PDF Document</h3>
-            <p>Print-ready format</p>
-            <a href="${pdfPath}" class="download-btn" style="background:var(--error);" target="_blank" download>Download PDF</a>
+            <p>Intelligence Briefing (Print-Ready)</p>
+            <a href="${pdfPath}" class="download-btn-block pdf-btn" target="_blank" download>Download PDF</a>
         `;
         grid.appendChild(pdfCard);
     }
@@ -701,7 +725,11 @@ export function renderTasksSuite(container, tasks) {
         if (task.agent_insight) {
             insightHtml = `
                 <div style="margin-top:auto; padding:10px; background:rgba(99,102,241,0.05); border-radius:10px; border:1px solid rgba(99,102,241,0.1); font-size:0.8rem; color:#818cf8; display:flex; gap:8px;">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0; margin-top:2px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0; margin-top:2px;">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="16" x2="12" y2="12"></line>
+                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                    </svg>
                     <span>${task.agent_insight}</span>
                 </div>
             `;

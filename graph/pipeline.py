@@ -6,24 +6,30 @@ from graph.nodes import (
     memory_op_node, github_node, dynamic_node, computer_use_node, code_node,
     task_aggregator_node,
     scout_setup_node, scout_search_node, scout_filter_node, scout_report_node,
+    skill_retrieval_node, skill_extraction_node,
+    spotify_node, wallet_node, swe_node, mcp_node, gamification_node
 )
 
 
 def route_after_router(state: GraphState) -> str:
     block = state.get("selected_block")
     BLOCK_TO_NODE = {
-        "daily_briefing":    "briefing",
-        "email":             "email",
-        "meeting":           "meeting",
-        "file_intelligence": "file",
-        "dynamic":           "dynamic",
-        "computer_use":      "computer_use",
-        "code_execution":    "code",
-        "task_execution":    "code",
-        "task_approve":      "code",
-        "task_edit":         "code",
-        "github":            "github",
         "chat":              "chat",
+        "briefing":          "briefing",
+        "daily_briefing":    "task_aggregator",
+        "email":             "email",
+        "scout":             "scout_setup",
+        "file_analysis":     "file",
+        "meeting_notes":     "meeting",
+        "dynamic_agent":     "dynamic",
+        "computer_use":      "computer_use",
+        "code_generation":   "code",
+        "github":            "github",
+        "spotify":           "spotify",
+        "wallet":            "wallet",
+        "swe_runner":        "swe_runner",
+        "mcp":               "mcp",
+        "gamification":      "gamification",
     }
     if block == "deep_report":
         return "file" if state.get("uploaded_files") else "scout_setup"
@@ -63,10 +69,18 @@ def build_pipeline():
     g.add_node("scout_search",    scout_search_node)
     g.add_node("scout_filter",    scout_filter_node)
     g.add_node("scout_report",    scout_report_node)
+    g.add_node("skill_retrieval", skill_retrieval_node)
+    g.add_node("skill_extraction", skill_extraction_node)
     g.add_node("memory_store",    memory_store_node)
+    g.add_node("spotify",         spotify_node)
+    g.add_node("wallet",          wallet_node)
+    g.add_node("swe_runner",      swe_node)
+    g.add_node("mcp",             mcp_node)
+    g.add_node("gamification",    gamification_node)
 
     g.set_entry_point("memory_recall")
-    g.add_edge("memory_recall", "router")
+    g.add_edge("memory_recall", "skill_retrieval")
+    g.add_edge("skill_retrieval", "router")
 
     g.add_conditional_edges("router", route_after_router, {
         "briefing":        "briefing",
@@ -80,30 +94,36 @@ def build_pipeline():
         "code":            "code",
         "github":          "github",
         "chat":            "chat",
-        "done":            "memory_store",
+        "spotify":         "spotify",
+        "wallet":          "wallet",
+        "swe_runner":      "swe_runner",
+        "mcp":             "mcp",
+        "gamification":    "gamification",
+        "done":            "skill_extraction",
     })
 
     g.add_edge("scout_setup",     "scout_search")
     g.add_edge("scout_search",    "scout_filter")
     g.add_edge("scout_filter",    "scout_report")
-    g.add_edge("scout_report",    "memory_store")
 
     g.add_edge("task_aggregator", "briefing")
-    g.add_edge("briefing",        "memory_store")
 
     g.add_conditional_edges("email", route_after_email, {
         "scout_setup": "scout_setup",
-        "done":        "memory_store",
+        "done":        "skill_extraction",
     })
     g.add_conditional_edges("file", route_after_file, {
         "scout_setup": "scout_setup",
         "memory_op":   "memory_op",
-        "done":        "memory_store",
+        "done":        "skill_extraction",
     })
 
-    for node in ("chat", "meeting", "memory_op", "dynamic", "computer_use", "code", "github"):
-        g.add_edge(node, "memory_store")
+    for node in ("chat", "meeting", "memory_op", "dynamic", "computer_use", "code", "github", "spotify", "wallet", "swe_runner", "mcp", "gamification"):
+        g.add_edge(node, "skill_extraction")
 
+    g.add_edge("scout_report",    "skill_extraction")
+    g.add_edge("briefing",        "skill_extraction")
+    g.add_edge("skill_extraction", "memory_store")
     g.add_edge("memory_store", END)
 
     return g.compile()

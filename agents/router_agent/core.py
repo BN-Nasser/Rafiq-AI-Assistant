@@ -7,8 +7,8 @@ from utils.capabilities import get_system_capabilities
 VALID_BLOCKS = {
     "chat", "daily_briefing", "topic_report", "deep_report",
     "file_intelligence", "email", "meeting", "computer_use",
-    "code_execution", "github", "dynamic", "task_execution",
-    "task_approve", "task_edit",
+    "code_execution", "github", "task_execution",
+    "spotify", "wallet", "swe_runner", "mcp", "gamification",
 }
 
 logger = logging.getLogger(__name__)
@@ -108,9 +108,6 @@ def _apply_overrides(decision, standard, state, source) -> tuple[RouteDecision, 
 
 
 def _validate_capabilities(decision, caps, reasoning) -> tuple[RouteDecision, str]:
-    if decision.block == "daily_briefing" and not (caps.get("notion") or caps.get("calendar")):
-        decision.block = "chat"
-        reasoning = "briefing requires notion/calendar"
     return decision, reasoning
 
 

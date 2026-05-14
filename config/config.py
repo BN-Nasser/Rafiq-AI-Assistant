@@ -99,9 +99,12 @@ def _read_profile_env(name: str) -> dict:
     }
 
 
-def load_model_profile(name: str) -> None:
+def load_model_profile(name: str, force: bool = False) -> None:
     """Sets the active model profile and updates config.json + ModelRouter."""
     global ACTIVE_PROFILE
+    if name == ACTIVE_PROFILE and not force:
+        return
+    
     available = get_available_models()
     if name not in available:
         raise ValueError(f"Model profile '{name}' not found. Available: {available}")
