@@ -82,3 +82,6 @@ tmp/
 # Docker Volumes
 mysql_data/
 chroma_data/
+
+# External agents/submodules
+external/
