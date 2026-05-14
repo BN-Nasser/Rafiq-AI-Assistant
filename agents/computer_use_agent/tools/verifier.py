@@ -12,8 +12,10 @@ class ComputerUseVerifier:
     """
     def verify_action(self, action_description, before_state, after_state, action=None, params=None):
         screen_unavailable = (
-            "[Screen capture unavailable]" in str(before_state)
-            or "[Screen capture unavailable]" in str(after_state)
+            "[Screen capture" in str(before_state)
+            or "[Screen capture" in str(after_state)
+            or "[Screen analysis error" in str(before_state)
+            or "[Screen analysis error" in str(after_state)
         )
 
         if screen_unavailable:

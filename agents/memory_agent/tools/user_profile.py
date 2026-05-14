@@ -86,13 +86,11 @@ class UserProfile:
 
         # --- Name detection ---
         name_patterns = [
-            r'(?:my name is|i am called|call me)\s+'
-            r'([A-Za-z][A-Za-z\s]{1,30})',
+            r'(?:my name is|i am called|call me)\s+([A-Za-z][A-Za-z\s]{1,30})',
             r'(?:اسمي|أنا)\s+([\u0600-\u06FF\w]+)',
         ]
         full_name_patterns = [
-            r'(?:my full name is|full name:)\s+'
-            r'([A-Za-z][A-Za-z\s]{4,40})',
+            r'(?:my full name is|full name:)\s+([A-Za-z][A-Za-z\s]{4,40})',
             r'اسمي\s+([\u0600-\u06FF\w\s]{5,30})',
         ]
 
@@ -122,10 +120,8 @@ class UserProfile:
 
         # --- Nickname detection ---
         nickname_patterns = [
-            r'(?:call me|nickname is|my nickname is|prefer to be called)\s+'
-            r'([A-Za-z\u0600-\u06FF][A-Za-z\u0600-\u06FF\s]{1,20})',
-            r'(?:نادني|ناديني|لقبي|اسمي المستعار|كلمني بـ|كلمني ب)\s+'
-            r'([\u0600-\u06FF\w\s]{1,20})',
+            r'(?:call me|nickname is|my nickname is|prefer to be called)\s+([A-Za-z\u0600-\u06FF][A-Za-z\u0600-\u06FF\s]{1,20})',
+            r'(?:نادني|ناديني|لقبي|اسمي المستعار|كلمني بـ|كلمني ب)\s+([\u0600-\u06FF\w\s]{1,20})',
         ]
         for pattern in nickname_patterns:
             m = re.search(pattern, text,
@@ -152,10 +148,8 @@ class UserProfile:
 
         # --- Occupation detection ---
         occupation_patterns = [
-            r'(?:i work as|i am a|my job is|i work in)\s+'
-            r'(.{5,50})(?:\.|,|$)',
-            r'(?:أعمل|وظيفتي)\s+(?:في|ك|كـ)?\s*(.{3,40})'
-            r'(?:\.|,|$)',
+            r'(?:i work as|i am a|my job is|i work in)\s+(.{5,50})(?:\.|,|$)',
+            r'(?:أعمل|وظيفتي)\s+(?:في|ك|كـ)?\s*(.{3,40})(?:\.|,|$)',
         ]
         if not profile.get("occupation"):
             for pattern in occupation_patterns:

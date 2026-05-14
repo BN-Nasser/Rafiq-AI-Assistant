@@ -22,21 +22,19 @@ class ComputerUseAgent:
                 "current_step": "computer_use_wait_confirmation"
             }
 
-        # 2. Fast Path Overrides
-        if intent_detail == "send_last_attachment":
-            return await self.core.send_last_attachment(state.get("memory_context", ""))
-
-        # Check for system info or file search (fast path)
-        system_info_keywords = ["partition", "disk", "drive", "ram", "memory", "cpu", "wifi", "network"]
-        if any(k in text_l for k in system_info_keywords) or ("find" in text_l or "search" in text_l):
+        # 2. Triage Task (Simple vs Complex) via LLM
+        triage = await self.core.triage_task(user_input)
+        
+        if triage == "SIMPLE":
             res = await self.core.run_shell_only(user_input)
             return {**res, "current_step": "computer_use_done"}
 
-        # 3. Main Loop (Plan -> Execute -> Verify)
+        # 3. Main Loop (Plan -> Execute -> Verify) for COMPLEX tasks
         # Check screenshot deps
         from .tools.screen import _check_screenshot_deps
         screen_ok, _ = _check_screenshot_deps()
         if not screen_ok:
+            # Fallback to shell if screen is unavailable
             res = await self.core.run_shell_only(user_input)
             return {**res, "current_step": "computer_use_done"}
 

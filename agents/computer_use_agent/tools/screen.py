@@ -84,9 +84,36 @@ def get_screenshot_base64():
 
 def analyze_screen_state(llm_client, instruction):
     """
-    Sends the current screenshot to a multimodal LLM to describe the state.
-    Returns a safe fallback if screenshot is not available.
+    Analyzes the current screenshot using DeepDoc OCR.
     """
-    # Vision models are not yet fully implemented for Rafiq.
-    # We return the unavailable tag to prevent the Verifier from wasting 15s per step on an LLM call.
-    return f"[Screen capture unavailable] Task: {instruction}"
+    try:
+        import numpy as np
+        from agents.file_agent.libs.deepdoc.vision import OCR
+        
+        screenshot = take_screenshot()
+        if screenshot is None:
+            return f"[Screen capture failed] Task: {instruction}"
+            
+        # Convert PIL Image to OpenCV format (BGR)
+        img = np.array(screenshot)
+        img = img[:, :, ::-1].copy()
+        
+        ocr = OCR()
+        results = ocr(img)
+        
+        if not results:
+            return f"Task: {instruction}\nScreen state: No text detected."
+            
+        # Format results (limit to first 50 to avoid token bloat)
+        lines = [f"Task: {instruction}", "Screen Content (OCR):"]
+        for i, (box, (text, score)) in enumerate(results):
+            if i >= 50:
+                lines.append(f"... and {len(results) - 50} more items.")
+                break
+            lines.append(f"- {text.strip()}")
+            
+        return "\n".join(lines)
+        
+    except Exception as e:
+        logger.error(f"DeepDoc analysis failed: {e}")
+        return f"[Screen analysis error: {str(e)}] Task: {instruction}"
