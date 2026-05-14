@@ -347,5 +347,10 @@ export const api = {
     async authenticateGoogle() {
         const res = await fetch(`${API_BASE}/integrations/google/login`, { method: 'POST' });
         return res.json();
+    },
+    
+    async getCalendarEvents() {
+        const res = await fetch(`${API_BASE}/integrations/calendar/events`);
+        return res.json();
     }
 };

@@ -32,26 +32,50 @@ class CalendarTool:
             logger.error(f"Failed to build Calendar service: {e}")
             return None
 
-    def get_upcoming_events(self, limit: int = 10) -> list:
-        """Fetches upcoming events from primary calendar."""
+    def get_upcoming_events(self, limit: int = 100) -> list:
+        """Fetches events from all available calendars for the current month."""
         service = self._get_service()
         if not service:
             return []
             
         try:
-            now = datetime.now(timezone.utc).isoformat()
-            events_result = service.events().list(
-                calendarId='primary', 
-                timeMin=now,
-                maxResults=limit, 
-                singleEvents=True,
-                orderBy='startTime'
-            ).execute()
+            # 1. Get all calendars
+            calendar_list = service.calendarList().list().execute()
+            items = calendar_list.get('items', [])
+            logger.info(f"CalendarTool: Found {len(items)} total calendars")
             
-            events = events_result.get('items', [])
-            return [self._normalize(e) for e in events]
+            all_events = []
+            now = datetime.now(timezone.utc)
+            start_of_month = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
+            
+            # 2. Fetch events from each calendar
+            for cal in items:
+                try:
+                    cal_id = cal['id']
+                    cal_name = cal.get('summary', 'Unknown')
+                    
+                    logger.info(f"CalendarTool: Fetching from '{cal_name}' ({cal_id})")
+                    
+                    events_result = service.events().list(
+                        calendarId=cal_id, 
+                        timeMin=start_of_month,
+                        maxResults=limit, 
+                        singleEvents=True,
+                        orderBy='startTime'
+                    ).execute()
+                    
+                    events = events_result.get('items', [])
+                    logger.info(f"CalendarTool: Got {len(events)} events from '{cal_name}'")
+                    all_events.extend([self._normalize(e) for e in events])
+                except Exception as cal_err:
+                    logger.warning(f"Could not fetch from calendar {cal.get('summary')}: {cal_err}")
+            
+            # Sort and return
+            all_events.sort(key=lambda x: x.get('start', {}).get('dateTime') or x.get('start', {}).get('date') or '')
+            logger.info(f"CalendarTool: Total merged events: {len(all_events)}")
+            return all_events
         except Exception as e:
-            logger.error(f"Failed to fetch events: {e}")
+            logger.error(f"Failed to fetch events from all calendars: {e}")
             return []
 
     def _normalize(self, e: dict) -> dict:

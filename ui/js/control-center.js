@@ -36,6 +36,18 @@ class ControlCenter {
                 status: 'limited' 
             },
             { 
+                id: 'drive', name: 'Google Drive', category: 'Storage', 
+                desc: 'Access, upload, and search your cloud files.', 
+                icon: `<svg viewBox="0 0 24 24" width="32" height="32"><path fill="#FFC107" d="M8.6 3l11.2 19.3-3.7 6.4L5 9.4z"/><path fill="#2196F3" d="M12 3L23.2 22.3h-7.5L4.5 3z"/><path fill="#4CAF50" d="M15.4 16h11.2l-3.7 6.3H4.2z"/></svg>`, 
+                status: 'connected' 
+            },
+            { 
+                id: 'docs', name: 'Google Docs & Sheets', category: 'Productivity', 
+                desc: 'Create and edit documents and spreadsheets.', 
+                icon: `<svg viewBox="0 0 24 24" width="32" height="32"><path fill="#4285F4" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z"/><path fill="white" d="M14 2v6h6l-6-6z"/></svg>`, 
+                status: 'connected' 
+            },
+            { 
                 id: 'spotify', name: 'Spotify', category: 'Entertainment', 
                 desc: 'Control playback and discover music while you work.', 
                 icon: `<svg viewBox="0 0 24 24" fill="#1DB954"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.503 17.306c-.216.354-.675.467-1.028.249-2.862-1.748-6.465-2.144-10.707-1.176-.404.092-.812-.163-.904-.567-.092-.404.163-.812.567-.904 4.647-1.064 8.623-.615 11.823 1.337.353.217.465.676.249 1.031zm1.47-3.253c-.272.441-.849.581-1.29.31-3.277-2.013-8.272-2.597-12.147-1.42-.497.151-1.024-.13-1.175-.627-.15-.497.13-1.024.627-1.175 4.433-1.346 9.939-.691 13.675 1.601.441.272.581.849.31 1.29zm.126-3.414c-3.929-2.333-10.407-2.548-14.183-1.402-.603.183-1.24-.162-1.423-.765-.183-.603.162-1.24.765-1.423 4.336-1.317 11.493-1.067 16.002 1.61.542.322.721 1.018.4 1.56-.322.542-1.018.721-1.561.4z"/></svg>`, 

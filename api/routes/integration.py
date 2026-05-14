@@ -40,3 +40,7 @@ async def api_integrations_save_config(update: ConfigUpdate):
 @router.get("/google/login")
 async def api_integrations_google_login():
     return RedirectResponse(url="/api/gmail/auth")
+
+@router.get("/calendar/events")
+async def api_integrations_calendar_events():
+    return await integ_svc.get_calendar_events()
