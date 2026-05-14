@@ -12,7 +12,7 @@ import json
 from typing import Dict, List, Any, Callable, Optional
 from graph.state import GraphState
 from graph.agent_types.base import BaseAgent
-from graph.sse_protocol import RUNNING, DONE, ERROR
+from graph.agent_types.base import RUNNING, DONE, ERROR
 from utils.model_router import ModelRouter
 
 logger = logging.getLogger("Rafiq.LLMOrchestrator")

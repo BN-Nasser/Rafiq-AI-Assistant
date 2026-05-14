@@ -163,37 +163,13 @@ Return ONLY valid JSON with no extra text."""
         
         confidence = float(data.get("confidence", 0))
         
-        # Professional smart fallback logic
-        text_l = user_input.lower()
-        
-        # Smart routing based on confidence
-        # The normal path for questions is `chat`; the chat block can still decide to web search.
-        if not has_files:
-            if confidence < 0.4 and data.get("block") not in ["daily_briefing", "file_intelligence"]:
-                # Low confidence: prefer chat and ask clarifying questions
-                data["block"] = "chat"
-                data["reason"] = f"Low confidence ({confidence:.2f}) - defaulting to chat for clarification"
-            elif "?" in text_l and data.get("block") == "deep_report":
-                # Prevent accidental escalation to deep_report for normal Q&A
-                data["block"] = "chat"
-                data["reason"] = "General question - using chat (optional search inside chat block)"
-        else:
-            # If we HAVE files, and the confidence is low, still prefer file_intelligence
-            if confidence < 0.4 and data["block"] != "file_intelligence":
-                 data["block"] = "file_intelligence"
-                 data["reason"] = "Low confidence but file attached - prioritizing file analysis"
-            
-            # If block is file_intelligence, ensure intent is 'menu' unless specified
-            if data["block"] == "file_intelligence" and data["intent_detail"] == "null":
-                data["intent_detail"] = "menu"
-        
         # Normalize intent_detail to stable vocabulary
         data["intent_detail"] = _normalize_intent_detail(data.get("block", "chat"), data.get("intent_detail"))
         return data
     except Exception as e:
         from utils.llm import log
         log("RouterAgent", f"Routing failed: {e}", "WARNING")
-        # Professional fallback: use chat for safety (deep_report is expensive and UI-heavy)
+        # Professional fallback: use chat for safety
         return {
             "block": "chat",
             "intent_detail": "fallback",

@@ -1,52 +1,91 @@
 from typing import TypedDict, Optional, List, Dict, Any
 
+
 class GraphState(TypedDict):
-    # Core input
+
+    # --- input ---
     user_input: str
     session_id: Optional[str]
     user_id: Optional[str]
-    
-    # Files (References only, NO raw bytes)
+    channel: Optional[str]
+    sender_id: Optional[str]
+
+    # --- files ---
     file_paths: Optional[List[str]]
     file_kinds: Optional[List[str]]
     file_meta: Optional[Dict[str, Any]]
-    uploaded_files: Optional[List[Any]]              # e.g. WhatsApp/Telegram media refs; must persist for router
-    has_files: Optional[bool]                        # explicit flag from channel ingress
-    
-    # Session Tracking
-    channel: Optional[str]                     # "web"|"whatsapp"|"telegram"|"api"
-    sender_id: Optional[str]
+    uploaded_files: Optional[List[Any]]
+    has_files: Optional[bool]
+
+    # --- session ---
     active_file_session: Optional[bool]
-    file_session_step: Optional[str]           # "menu"|"target"|"features"|"running"|"done"
-    
-    # Intent / Router
+    file_session_step: Optional[str]
+    pending_task_plan: Optional[str]
+
+    # --- router ---
     intent: Optional[str]
     intent_detail: Optional[str]
-    chat_reply: Optional[str]
-    attachment: Optional[str]                  # local file path for channel send (e.g. computer_use zip)
-    voice_reply_path: Optional[str]            # TTS audio path when voice reply is generated
+    selected_block: Optional[str]
+    selected_feature: Optional[str]
     route_confidence: Optional[float]
-    route_source: Optional[str]                # "rules"|"llm"|"session"
-    
-    # Memory & Preferences
-    memory_context: Optional[str]              # Unified context for System Prompt
-    user_preferences: Optional[Dict[str, Any]] # Key-value user preferences
-    report_language: Optional[str]             # "arabic"|"english"|"both"
-    report_level: Optional[str]                # "simple"|"corporate"|"banking"
-    
-    # File Analysis (EDA & PDF)
-    analysis_result: Optional[Dict[str, Any]]
-    ui_component: Optional[str]
-    
-    # Research / Scout
-    search_results: Optional[List[Dict[str, Any]]]
-    articles: Optional[List[Dict[str, Any]]]
+    route_source: Optional[str]
+    route_reasoning: Optional[str]
+    router_thinking: Optional[str]
+    router_confidence: Optional[float]
+    auto_searched: Optional[bool]
+
+    # --- memory ---
+    memory_context: Optional[str | Dict[str, Any]]
+    memory_results: Optional[List[Dict[str, Any]]]
+    user_profile: Optional[Dict[str, Any]]
+    user_preferences: Optional[Dict[str, Any]]
+    document_context: Optional[str]
+    indexed_documents: Optional[List[str]]
+
+    # --- response ---
+    chat_reply: Optional[str]
+    attachment: Optional[str]
+    voice_reply_path: Optional[str]
+
+    # --- report ---
+    report_language: Optional[str]
+    report_level: Optional[str]
+    report_content: Optional[str]
+    report_data: Optional[Dict[str, Any]]
+    report_path_word: Optional[str]
+    report_path_pdf: Optional[str]
+    report_template: Optional[str]
+
+    # --- briefing ---
+    briefing_content: Optional[str]
+    briefing_greeting: Optional[str]
+    briefing_tasks: Optional[str]
+    briefing_tasks_structured: Optional[List[Dict[str, Any]]]
+    briefing_news: Optional[List[Dict[str, Any]]]
+    briefing_emails: Optional[List[Dict[str, Any]]]
+    briefing_report_word: Optional[str]
+    briefing_report_pdf: Optional[str]
+
+    # --- scout ---
     scout_field: Optional[str]
     sub_fields: Optional[List[str]]
     queries: Optional[List[str]]
     topic_query_map: Optional[List[Dict[str, str]]]
-    
-    # Computer Use & Code
+    search_results: Optional[List[Dict[str, Any]]]
+    articles: Optional[List[Dict[str, Any]]]
+    scout_topics: Optional[List[str]]
+    scout_max_articles: Optional[int]
+    scout_articles_per_topic: Optional[Dict[str, List[Dict[str, Any]]]]
+    scout_combined_articles: Optional[List[Dict[str, Any]]]
+    scout_report_word: Optional[str]
+    scout_report_pdf: Optional[str]
+    scout_report_title: Optional[str]
+
+    # --- file analysis ---
+    analysis_result: Optional[Dict[str, Any]]
+    ui_component: Optional[str]
+
+    # --- code & computer ---
     computer_use_result: Optional[Dict[str, Any]]
     code_execution_result: Optional[Dict[str, Any]]
     requires_confirmation: Optional[bool]
@@ -57,78 +96,33 @@ class GraphState(TypedDict):
     code_attempts: Optional[int]
     computer_use_failures: Optional[int]
     computer_use_aborted: Optional[bool]
-    
-    # Task Execution
-    pending_task_plan: Optional[str]        # filepath of pending MD
+
+    # --- task ---
     task_execution_result: Optional[Dict[str, Any]]
-    task_plan_channel: Optional[str]        # where plan was created
+    task_plan_channel: Optional[str]
     task_stats: Optional[Dict[str, Any]]
     task_execution_log: Optional[List[Dict[str, Any]]]
     active_task_file: Optional[str]
-    
-    # Report
-    report_content: Optional[str]
-    report_data: Optional[Dict[str, Any]]
-    report_path_word: Optional[str]
-    report_path_pdf: Optional[str]
-    report_template: Optional[str]
-    
-    # Briefing
-    briefing_content: Optional[str]
-    briefing_greeting: Optional[str]
-    briefing_tasks: Optional[str]
-    briefing_tasks_structured: Optional[List[Dict[str, Any]]]
-    briefing_news: Optional[List[Dict[str, Any]]]
-    briefing_emails: Optional[List[Dict[str, Any]]]
-    briefing_report_word: Optional[str]
-    briefing_report_pdf: Optional[str]
-    
-    # Scout Orchestration (Topic Report)
-    scout_topics: Optional[List[str]]
-    scout_max_articles: Optional[int]
-    scout_articles_per_topic: Optional[Dict[str, List[Dict[str, Any]]]]
-    scout_combined_articles: Optional[List[Dict[str, Any]]]
-    scout_report_word: Optional[str]
-    scout_report_pdf: Optional[str]
-    scout_report_title: Optional[str]
-    
-    # Email
+
+    # --- email & meeting ---
     email_results: Optional[List[Dict[str, Any]]]
     email_drafts: Optional[List[Dict[str, Any]]]
-    
-    # Meeting
     meeting_minutes: Optional[Dict[str, Any]]
     meeting_export_paths: Optional[Dict[str, Any]]
-    
-    # Memory
-    memory_context: Optional[str] | Optional[Dict[str, Any]]
-    memory_results: Optional[List[Dict[str, Any]]]
-    user_profile: Optional[Dict[str, Any]]
-    document_context: Optional[str]
-    indexed_documents: Optional[List[str]]
-    
-    # Pipeline Control
+
+    # --- pipeline control ---
     current_step: Optional[str]
+    current_node: Optional[str]
+    current_action: Optional[str]
     errors: Optional[List[str]]
     active_agents: Optional[List[str]]
     selected_model: Optional[str]
-    selected_block: Optional[str]
-    
-    # Agent Chaining
-    agent_queue: Optional[List[str]]
-    current_agent: Optional[str]
-    
-    # Router Intelligence
-    router_thinking: Optional[str]
-    router_confidence: Optional[float]
-    auto_searched: Optional[bool]
-    max_results: Optional[int]
-    
-    # Live Status
-    current_action: Optional[str]
-    
-    # Unified Pipeline Status (New)
     active_pipeline: Optional[List[str]]
     pipeline_log: Optional[List[Dict[str, Any]]]
-    current_node: Optional[str]
     pipeline_started_at: Optional[float]
+    capabilities: Optional[Dict[str, Any]]
+
+    # --- agent chaining ---
+    agent_queue: Optional[List[str]]
+    current_agent: Optional[str]
+    max_results: Optional[int]

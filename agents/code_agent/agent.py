@@ -3,7 +3,7 @@ import os
 import time
 from typing import Dict, Any
 from graph.state import GraphState
-from graph.sse_protocol import build_agent_event, RUNNING, DONE, ERROR
+from graph.agent_types.base import build_agent_event, RUNNING, DONE, ERROR
 from agents.code_agent.core import CodeCore
 
 logger = logging.getLogger(__name__)

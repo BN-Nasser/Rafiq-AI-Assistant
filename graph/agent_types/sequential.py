@@ -11,7 +11,7 @@ import logging
 from typing import List, Callable, Dict, Optional
 from graph.state import GraphState
 from graph.agent_types.base import BaseAgent
-from graph.sse_protocol import RUNNING, DONE, ERROR
+from graph.agent_types.base import RUNNING, DONE, ERROR
 
 logger = logging.getLogger("Rafiq.SequentialAgent")
 
