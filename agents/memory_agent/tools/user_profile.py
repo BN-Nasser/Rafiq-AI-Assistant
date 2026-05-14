@@ -40,11 +40,18 @@ class UserProfile:
         
         db = SessionLocal()
         try:
+            # 1. Try specific user_id
             profile = db.query(ProfileModel).filter(ProfileModel.user_id == user_id).first()
+            
+            # 2. Fallback: If "default" not found, get the first available profile (for single-user mode)
+            if not profile and user_id == "default":
+                profile = db.query(ProfileModel).first()
+
             if profile:
                 merged = dict(self.PROFILE_SCHEMA)
                 merged.update(profile.profile_data)
                 return merged
+            
             return dict(self.PROFILE_SCHEMA)
         except Exception as e:
             print(f"DB Load failed: {e}. Falling back to schema.")

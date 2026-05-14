@@ -27,6 +27,11 @@ async def memory_recall_node(state: GraphState) -> dict:
         state["pipeline_log"].append(event)
         state["current_node"] = MEMORY
         state["current_action"] = action
+        
+        # Real-time SSE broadcast
+        emitter = state.get("emitter")
+        if emitter and callable(emitter):
+            emitter(event)
 
     try:
         emit(RUNNING, "Recalling context...")
@@ -83,6 +88,11 @@ async def memory_store_node(state: GraphState) -> dict:
         state["pipeline_log"].append(event)
         state["current_node"] = MEMORY
         state["current_action"] = action
+
+        # Real-time SSE broadcast
+        emitter = state.get("emitter")
+        if emitter and callable(emitter):
+            emitter(event)
 
     try:
         emit(RUNNING, "Archiving conversation...")

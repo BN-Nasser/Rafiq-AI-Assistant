@@ -126,3 +126,6 @@ class GraphState(TypedDict):
     agent_queue: Optional[List[str]]
     current_agent: Optional[str]
     max_results: Optional[int]
+
+    # --- sse emitter ---
+    emitter: Optional[Any]

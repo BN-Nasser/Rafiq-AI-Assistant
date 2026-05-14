@@ -474,7 +474,6 @@ async function sendMessage() {
   const text = (input.value || '').trim();
   if (!text && state.files.length === 0) return;
 
-  // Hide previous dashboard while handling a fresh request.
   const dash = byId('results-dashboard');
   if (dash) dash.classList.add('hidden');
 
@@ -491,24 +490,23 @@ async function sendMessage() {
   state.files = [];
   renderFilePreview();
 
-  showPipelineTracker(messages, 'Rafiq is thinking...');
+  // Create AI message placeholder immediately so we can attach the pipeline to it
+  const aiMsg = addChatMessage(messages, 'ai', '', 'Rafiq');
+  const tracker = showPipelineTracker(aiMsg, 'Rafiq thought process');
   const startedAt = Date.now();
 
   try {
     const res = await api.sendMessage(fd);
     let finalPayload = res || {};
 
-    // /api/chat is asynchronous and usually returns { job_id, status, type } first.
-    // Wait for SSE "done" event to get the real final reply.
     if (res?.job_id) {
       let activeNode = null;
       const seenNodes = new Set();
       const timer = setInterval(() => {
-        updatePipelineTotalTime((Date.now() - startedAt) / 1000);
+        tracker.updateTotalTime((Date.now() - startedAt) / 1000);
       }, 100);
 
-      const nodeTimes = {};
-      const agentTimers = {}; // Map of agentKey -> setInterval ID
+      const agentTimers = {}; 
       let currentNodeStart = startedAt;
 
       finalPayload = await new Promise((resolve, reject) => {
@@ -521,105 +519,92 @@ async function sendMessage() {
             const totalElapsed = (now - startedAt) / 1000;
 
             if (activeNode && activeNode !== node) {
-              // Clear previous agent timer
               if (agentTimers[activeNode]) {
                 clearInterval(agentTimers[activeNode]);
                 delete agentTimers[activeNode];
               }
               const nodeElapsed = (now - currentNodeStart) / 1000;
-              updatePipelineStep(activeNode, 'done', nodeElapsed);
+              tracker.updateStep(activeNode, 'done', nodeElapsed);
               currentNodeStart = now;
-
-              // Update vertical progress line
-              const vLine = document.getElementById('vertical-progress-line');
-              if (vLine) {
-                  const total = 4; // Expected average steps
-                  const progress = Math.min((seenNodes.size / total) * 100, 100);
-                  vLine.style.height = `${progress}%`;
-              }
             }
             
             if (!seenNodes.has(node)) {
                 seenNodes.add(node);
-                // Start live timer for this new agent
                 const agentStart = Date.now();
                 agentTimers[node] = setInterval(() => {
                     const elapsed = (Date.now() - agentStart) / 1000;
-                    const timeEl = document.getElementById(`ptime-${node}`);
+                    const stepEl = tracker.wrapper.querySelector(`[data-agent="${node}"]`);
+                    const timeEl = stepEl ? stepEl.querySelector('.step-block-timer') : null;
                     if (timeEl) timeEl.textContent = elapsed.toFixed(1) + 's';
                 }, 100);
             }
             activeNode = node;
             
             const currentElapsed = (now - currentNodeStart) / 1000;
-            updatePipelineStep(node, 'active', currentElapsed, action);
-            updatePipelineTotalTime(totalElapsed);
+            tracker.updateStep(node, 'active', currentElapsed, action);
+            tracker.updateTotalTime(totalElapsed);
           },
           (data) => {
             clearInterval(timer);
-            // Clear all agent timers
             Object.values(agentTimers).forEach(clearInterval);
             
             const now = Date.now();
             const totalElapsed = (now - startedAt) / 1000;
             const nodeElapsed = (now - currentNodeStart) / 1000;
             
-            if (activeNode) updatePipelineStep(activeNode, 'done', nodeElapsed);
-            updatePipelineTotalTime(totalElapsed);
+            if (activeNode) tracker.updateStep(activeNode, 'done', nodeElapsed);
+            tracker.updateTotalTime(totalElapsed);
             resolve(data || {});
           },
           (errMsg) => {
             clearInterval(timer);
             Object.values(agentTimers).forEach(clearInterval);
-            if (activeNode) updatePipelineStep(activeNode, 'error', (Date.now() - startedAt) / 1000, errMsg || 'Failed');
+            if (activeNode) tracker.updateStep(activeNode, 'error', (Date.now() - startedAt) / 1000, errMsg || 'Failed');
             reject(new Error(errMsg || 'stream error'));
           }
         );
       });
     }
 
-    // Handle Pipeline transition to completed state
-    const trackerWrapper = document.querySelector('.pipeline-tracker-wrapper');
-    if (trackerWrapper) {
-        trackerWrapper.classList.remove('pipeline-tracker-wrapper');
-        trackerWrapper.classList.add('pipeline-completed-block');
-        
-        // Ensure it collapses by default after completion
-        trackerWrapper.classList.remove('expanded');
-        
-        const pill = trackerWrapper.querySelector('#pipeline-pill');
-        const statusIcon = trackerWrapper.querySelector('#pill-status-icon');
-        const statusText = trackerWrapper.querySelector('#pill-status-text');
-        const totalTime = (Date.now() - startedAt) / 1000;
-
-        if (pill) pill.classList.remove('active');
-        if (statusIcon) {
-            statusIcon.className = 'pill-icon';
-            statusIcon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
-        }
-        if (statusText) statusText.textContent = `Rafiq thought process (${totalTime.toFixed(1)}s)`;
-        
-        // Hide original timer span
-        const timerSpan = trackerWrapper.querySelector('#pipeline-total-time');
-        if (timerSpan) timerSpan.style.display = 'none';
-    }
-
     removeTypingIndicator();
-    const replyRaw = finalPayload.reply ?? finalPayload.chat_reply ?? '';
-    const reply = String(replyRaw || '').trim();
-    const attachments = Array.isArray(finalPayload.attachments) ? finalPayload.attachments : [];
+
+    const reply = String(finalPayload.reply || finalPayload.chat_reply || '').trim();
+    const attachments = finalPayload.attachments || [];
+
+    // Update the placeholder message with the final content
+    const contentDiv = aiMsg.querySelector('.message-content');
+    if (contentDiv) {
+        contentDiv.innerHTML = parseMarkdown(reply || (finalPayload.code_execution_result ? '' : 'No response received.'));
+        // Highlight code if any
+        contentDiv.querySelectorAll('pre code').forEach((block) => {
+            hljs.highlightElement(block);
+        });
+    }
     
-    // Create AI message container (Always separate now)
-    const aiMsg = addChatMessage(messages, 'ai', reply || (finalPayload.code_execution_result ? '' : 'No response received.'), 'Rafiq', attachments);
     recordMessage('ai', reply, attachments);
 
     if (finalPayload.code_execution_result) {
         const codeResultEl = renderCodeExecutionResult(finalPayload.code_execution_result);
-        // Find the inner container where content was appended
-        const contentContainer = aiMsg.querySelector('.msg-meta-badges') 
-            ? aiMsg.insertBefore(codeResultEl, aiMsg.querySelector('.msg-meta-badges'))
-            : aiMsg.appendChild(codeResultEl);
+        aiMsg.appendChild(codeResultEl);
     }
+
+    // Automatically collapse pipeline after finishing
+    setTimeout(() => {
+        const dropdown = tracker.wrapper.querySelector('.pipeline-dropdown');
+        const arrow = tracker.wrapper.querySelector('.header-toggle-btn svg');
+        if (dropdown) dropdown.style.maxHeight = "0px";
+        if (arrow) arrow.style.transform = "rotate(0deg)";
+        tracker.wrapper.classList.remove('expanded');
+        
+        // Finalize visual state
+        const statusIcon = tracker.wrapper.querySelector('.pill-status-icon');
+        const statusText = tracker.wrapper.querySelector('.pill-status-text');
+        if (statusIcon) {
+            statusIcon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+        }
+        const totalTime = (Date.now() - startedAt) / 1000;
+        if (statusText) statusText.textContent = `Rafiq thought process (${totalTime.toFixed(1)}s)`;
+    }, 2000);
 
     const st = finalPayload.state || {};
     const jobId = res?.job_id || '';
@@ -640,13 +625,12 @@ async function sendMessage() {
   } catch (e) {
     removeTypingIndicator();
     const errTxt = `Error: ${e.message || 'failed to send message'}`;
-    addChatMessage(messages, 'ai', errTxt);
+    const contentDiv = aiMsg.querySelector('.message-content');
+    if (contentDiv) contentDiv.textContent = errTxt;
     recordMessage('ai', errTxt);
-  } finally {
-    // Keep tracker as a permanent record of the execution flow
-    // setTimeout(() => removePipelineTracker(), 1200);
   }
 }
+
 
 function bindInputButton(btnId, inputId) {
   const btn = byId(btnId);

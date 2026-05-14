@@ -23,8 +23,9 @@ def build_agent_event(agent: str, status: str, action: str, elapsed: float = 0, 
     return {
         "type": "agent_event",
         "step": agent,
+        "node": agent, # Added for frontend compatibility
         "status": status,
-        "action": action,
+        "current_action": action, # Renamed to match app.js
         "elapsed": round(elapsed, 2),
         "error": error,
         "ts": time.time(),
@@ -45,3 +46,8 @@ class BaseAgent(ABC):
         state["pipeline_log"].append(event)
         state["current_node"] = step
         state["current_action"] = action
+        
+        # Real-time SSE broadcast
+        emitter = state.get("emitter")
+        if emitter and callable(emitter):
+            emitter(event)
