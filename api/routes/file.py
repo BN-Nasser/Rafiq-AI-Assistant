@@ -1,4 +1,4 @@
-
+import uuid
 from fastapi import APIRouter, Form
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
@@ -23,7 +23,15 @@ async def api_file_analyze(
     message: str = Form(""),
     intent_detail: str = Form("menu")
 ):
-    return file_svc.analyze(file_path, intent_detail)
+    from workers.tasks import analyze_file_task
+    task_id = str(uuid.uuid4())
+    analyze_file_task.delay(task_id, file_path)
+    
+    return {
+        "status": "queued",
+        "task_id": task_id,
+        "message": "Analysis started in background."
+    }
 
 @router.post("/eda/run")
 async def api_file_eda_run(req: EDARequest):

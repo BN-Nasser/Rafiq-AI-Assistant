@@ -85,3 +85,7 @@ tmp/
 *.pt
 *.pth
 *.safetensors
+
+# Docker Volumes
+mysql_data/
+chroma_data/

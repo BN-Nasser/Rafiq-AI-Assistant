@@ -34,41 +34,46 @@ class UserProfile:
         "last_updated": ""
     }
 
-    def load(self) -> dict:
-        if not os.path.exists(self.PROFILE_FILE):
-            return dict(self.PROFILE_SCHEMA)
+    def load(self, user_id: str = "default") -> dict:
+        from database.connection import SessionLocal
+        from database.models import UserProfile as ProfileModel
+        
+        db = SessionLocal()
         try:
-            with open(self.PROFILE_FILE, 'r',
-                      encoding='utf-8') as f:
-                data = json.load(f)
+            profile = db.query(ProfileModel).filter(ProfileModel.user_id == user_id).first()
+            if profile:
                 merged = dict(self.PROFILE_SCHEMA)
-                merged.update(data)
+                merged.update(profile.profile_data)
                 return merged
-        except Exception:
             return dict(self.PROFILE_SCHEMA)
-
-    def save(self, profile: dict):
-        import tempfile
-        os.makedirs(
-            os.path.dirname(self.PROFILE_FILE),
-            exist_ok=True
-        )
-        profile["last_updated"] = \
-            datetime.now().isoformat()
-        fd, tmp_path = tempfile.mkstemp(
-            dir=os.path.dirname(self.PROFILE_FILE),
-            suffix=".tmp"
-        )
-        try:
-            with os.fdopen(fd, 'w',
-                           encoding='utf-8') as f:
-                json.dump(profile, f,
-                          ensure_ascii=False, indent=2)
-            os.replace(tmp_path, self.PROFILE_FILE)
         except Exception as e:
-            if os.path.exists(tmp_path):
-                os.remove(tmp_path)
+            print(f"DB Load failed: {e}. Falling back to schema.")
+            return dict(self.PROFILE_SCHEMA)
+        finally:
+            db.close()
+
+    def save(self, profile: dict, user_id: str = "default"):
+        from database.connection import SessionLocal
+        from database.models import UserProfile as ProfileModel
+        from datetime import datetime
+        
+        profile["last_updated"] = datetime.now().isoformat()
+        
+        db = SessionLocal()
+        try:
+            db_profile = db.query(ProfileModel).filter(ProfileModel.user_id == user_id).first()
+            if db_profile:
+                db_profile.profile_data = profile
+            else:
+                db_profile = ProfileModel(user_id=user_id, profile_data=profile)
+                db.add(db_profile)
+            db.commit()
+        except Exception as e:
+            db.rollback()
+            print(f"DB Save failed: {e}")
             raise e
+        finally:
+            db.close()
 
     def update_field(self, key: str, value):
         profile = self.load()
