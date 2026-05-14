@@ -12,39 +12,58 @@ export function renderCodeExecutionResult(resultObj) {
     }
     
     const outputDiv = createElement('div', 'execution-output-block');
-    outputDiv.style.background = 'rgba(10, 10, 15, 0.8)';
-    outputDiv.style.padding = '12px';
+    outputDiv.style.background = '#0d1117';
+    outputDiv.style.padding = '16px';
     outputDiv.style.borderTop = '1px solid rgba(255,255,255,0.1)';
     
     const isError = resultObj.status === 'failed' || resultObj.error;
-    const outputText = resultObj.error || resultObj.output || 'Execution finished with no output.';
+    let outputText = resultObj.error || resultObj.output || 'Execution finished with no output.';
     
     const outputHeader = createElement('div', 'output-header');
-    outputHeader.style.fontSize = '0.85rem';
-    outputHeader.style.fontWeight = '600';
-    outputHeader.style.marginBottom = '8px';
+    outputHeader.style.fontSize = '0.75rem';
+    outputHeader.style.fontWeight = '700';
+    outputHeader.style.textTransform = 'uppercase';
+    outputHeader.style.letterSpacing = '1px';
+    outputHeader.style.marginBottom = '12px';
     outputHeader.style.display = 'flex';
     outputHeader.style.alignItems = 'center';
-    outputHeader.style.gap = '6px';
+    outputHeader.style.gap = '8px';
     
     if (isError) {
-        outputHeader.style.color = '#ef4444';
-        outputHeader.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg> Execution Error`;
+        outputHeader.style.color = '#ff6b6b';
+        outputHeader.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg> Runtime Error`;
     } else {
-        outputHeader.style.color = '#10b981';
-        outputHeader.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg> Execution Output`;
+        outputHeader.style.color = '#4ade80';
+        outputHeader.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg> Terminal Output`;
     }
     
     const outputBody = createElement('pre', 'output-body');
-    outputBody.textContent = outputText;
     outputBody.style.margin = '0';
-    outputBody.style.fontFamily = 'monospace';
-    outputBody.style.fontSize = '0.85rem';
+    outputBody.style.fontFamily = '"JetBrains Mono", "Fira Code", monospace';
+    outputBody.style.fontSize = '0.9rem';
     outputBody.style.whiteSpace = 'pre-wrap';
+    outputBody.style.lineHeight = '1.6';
+
+    // Try to highlight output if it looks like JSON
+    let finalHtml = outputText.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    if (typeof hljs !== 'undefined') {
+        try {
+            const trimmed = outputText.trim();
+            if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+                const jsonResult = hljs.highlight('json', outputText);
+                finalHtml = jsonResult.value;
+            }
+        } catch(e) { /* fallback */ }
+    }
+    
+    outputBody.innerHTML = finalHtml;
+    
     if (isError) {
         outputBody.style.color = '#fca5a5';
+        outputDiv.style.borderLeft = '4px solid #ef4444';
     } else {
-        outputBody.style.color = '#e2e8f0';
+        outputBody.style.color = '#d1d5db';
+        outputDiv.style.borderLeft = '4px solid #10b981';
     }
     
     outputDiv.appendChild(outputHeader);
@@ -59,38 +78,71 @@ export function renderCodeBlock(code, lang) {
     const id = 'code-' + Math.random().toString(36).substr(2, 9);
     
     const header = createElement('div', 'code-cell-header');
+    header.style.background = 'rgba(30, 41, 59, 0.7)';
+    header.style.padding = '8px 16px';
+    header.style.display = 'flex';
+    header.style.justifyContent = 'space-between';
+    header.style.alignItems = 'center';
+    header.style.borderBottom = '1px solid rgba(255,255,255,0.05)';
     
-    const langSpan = createElement('span', 'code-lang', lang || 'text');
+    const langSpan = createElement('span', 'code-lang', (lang || 'code').toUpperCase());
+    langSpan.style.fontSize = '0.7rem';
+    langSpan.style.fontWeight = '800';
+    langSpan.style.color = 'rgba(255,255,255,0.5)';
+    langSpan.style.letterSpacing = '1px';
     
     const copyBtn = createElement('button', 'code-copy-btn');
-    copyBtn.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg> Copy`;
-    copyBtn.onclick = () => window.copyCode(id, copyBtn);
+    copyBtn.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg> Copy`;
+    copyBtn.style.background = 'transparent';
+    copyBtn.style.border = 'none';
+    copyBtn.style.color = 'rgba(255,255,255,0.6)';
+    copyBtn.style.fontSize = '0.75rem';
+    copyBtn.style.cursor = 'pointer';
+    copyBtn.style.display = 'flex';
+    copyBtn.style.alignItems = 'center';
+    copyBtn.style.gap = '6px';
+    
+    copyBtn.onclick = () => {
+        navigator.clipboard.writeText(code);
+        const original = copyBtn.innerHTML;
+        copyBtn.innerHTML = 'Copied!';
+        setTimeout(() => copyBtn.innerHTML = original, 2000);
+    };
     
     header.appendChild(langSpan);
     header.appendChild(copyBtn);
     
     const body = createElement('div', 'code-cell-body');
+    body.style.padding = '16px';
+    body.style.background = '#0f172a';
+    
     const pre = createElement('pre');
+    pre.style.margin = '0';
+    
     const codeEl = createElement('code', `hljs language-${lang || 'plaintext'}`);
     codeEl.id = id;
+    codeEl.style.fontFamily = '"JetBrains Mono", "Fira Code", monospace';
+    codeEl.style.fontSize = '0.95rem';
+    codeEl.style.lineHeight = '1.5';
     
     let highlighted = code.replace(/</g, '&lt;').replace(/>/g, '&gt;');
     if (typeof hljs !== 'undefined') {
-        const validLang = hljs.getLanguage(lang) ? lang : 'plaintext';
-        highlighted = hljs.highlight(validLang, code).value;
+        try {
+            const validLang = hljs.getLanguage(lang) ? lang : null;
+            if (validLang) {
+                highlighted = hljs.highlight(lang, code).value;
+            } else {
+                highlighted = hljs.highlightAuto(code).value;
+            }
+        } catch(e) { /* fallback */ }
     }
+    
     codeEl.innerHTML = highlighted;
     pre.appendChild(codeEl);
     body.appendChild(pre);
     
-    const rawDiv = createElement('div');
-    rawDiv.style.display = 'none';
-    rawDiv.id = id + '-raw';
-    rawDiv.textContent = code;
-    
     container.appendChild(header);
     container.appendChild(body);
-    container.appendChild(rawDiv);
     
     return container;
 }
