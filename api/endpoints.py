@@ -8,7 +8,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-from agents.file_agent.agent import analyze_file
+from agents.file_agent.core import analyze_file
 from agents.file_agent.tools.eda_engine import run_eda
 
 router = APIRouter()

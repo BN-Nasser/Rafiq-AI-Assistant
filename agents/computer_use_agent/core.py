@@ -22,6 +22,21 @@ class ComputerUseCore:
         self.planner = ComputerUsePlanner()
         self.verifier = ComputerUseVerifier()
 
+    async def triage_task(self, user_input: str) -> str:
+        """Uses LLM to decide if task is SIMPLE or COMPLEX."""
+        from utils.llm import chat
+        prompt = f"""Analyze the following user task for a computer use agent:
+Task: "{user_input}"
+
+Decide if this task is:
+1. SIMPLE: Can be done in a single shell command or a direct system query (e.g., checking RAM, CPU, disk, system info, searching for a file, listing directory).
+2. COMPLEX: Requires multiple steps, GUI interaction (mouse/keyboard), browser navigation, app installation, or complex planning.
+
+Respond with EXACTLY one word: SIMPLE or COMPLEX."""
+        
+        response = chat(prompt, system="Task Triager", agent_name="CU_Triager").strip().upper()
+        return "SIMPLE" if "SIMPLE" in response else "COMPLEX"
+
     async def execute_task_loop(self, user_input: str, on_step_callback: Any = None) -> List[Dict[str, Any]]:
         """Main loop: Dynamic Plan -> Execute -> Observe -> Continue."""
         task_context = f"Initial Task: {user_input}\n"
@@ -122,34 +137,11 @@ class ComputerUseCore:
         return {"steps": results, "attachment": final_attachment}
 
     async def run_shell_only(self, user_input: str) -> Dict[str, Any]:
-        """Fast-path for system queries (Disk, RAM, CPU, File search)."""
-        text_l = (user_input or "").lower()
+        """Fast-path for system queries via LLM-generated shell commands."""
+        from utils.llm import chat
         
-        # Trigger Detection (Preserved in Arabic as they are triggers)
-        image_intent = any(k in text_l for k in ["صورة", "صور", "image", "photo", "picture"])
-        file_intent = any(k in text_l for k in ["ملف", "ملفات", "file", "document", "doc", "pdf"])
-        partition_intent = any(k in text_l for k in ["partition", "partitions", "بارتشن", "البارتشن", "تقسيم", "disk", "disks", "drive", "الهارد", "القرص", "الأقراص", "الديسك"])
-        local_hint = any(k in text_l for k in ["جهازي", "الجهاز", "my device", "my computer", "from my pc"])
-        fetch_hint = any(k in text_l for k in ["هات", "جيب", "ابحث", "دور", "find", "search", "get", "show"])
-        named_hint = any(k in text_l for k in ["اسمها", "name", "named", "اسم"])
-
-        cmd = None
-        # Logic to determine shell command (Simplified for core)
-        if image_intent and partition_intent:
-            # (Regex extraction for partition names...)
-            cmd = "lsblk -rno NAME,FSTYPE,SIZE,TYPE,MOUNTPOINT,LABEL" 
-        elif partition_intent:
-            cmd = "lsblk -rno NAME,FSTYPE,SIZE,TYPE,MOUNTPOINT,LABEL"
-        elif any(k in text_l for k in ["ram", "memory"]):
-            cmd = "free -h"
-        elif any(k in text_l for k in ["cpu", "processor"]):
-            cmd = "lscpu"
-        
-        # If no specific cmd, ask LLM
-        if not cmd:
-            from utils.llm import chat
-            prompt = f"Generate a safe, read-only shell command for: {user_input}. Return ONLY the command."
-            cmd = chat(prompt, system="Shell generator", agent_name="ShellHelper").strip("` ").strip()
+        prompt = f"Generate a safe, read-only shell command for: {user_input}. Return ONLY the command."
+        cmd = chat(prompt, system="Shell generator", agent_name="ShellHelper").strip("` ").strip()
 
         # Execute
         output = shell.run_shell(cmd)
