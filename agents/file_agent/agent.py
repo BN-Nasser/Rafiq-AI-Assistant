@@ -6,7 +6,7 @@ from typing import Optional
 
 from graph.state import GraphState
 from agents.file_agent.core import FileCore
-from graph.sse_protocol import AgentEventEmitter, FILE_INTEL
+from graph.agent_types.base import FILE_INTEL
 
 _IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
 
@@ -52,12 +52,26 @@ def _try_vision_image_analysis(file_path: str, user_input: str) -> Optional[str]
 
 def run(state: GraphState) -> dict:
     """File Intelligence Agent Node."""
-    with AgentEventEmitter(FILE_INTEL, state, "Initializing file intelligence...") as emitter:
+    import time
+    from graph.agent_types.base import build_agent_event, RUNNING, DONE, ERROR, FILE_INTEL
+    
+    start_time = time.time()
+    def emit(status, action, error=None):
+        elapsed = time.time() - start_time
+        event = build_agent_event(FILE_INTEL, status, action, elapsed, error)
+        if not state.get("pipeline_log"): state["pipeline_log"] = []
+        state["pipeline_log"].append(event)
+        state["current_node"] = FILE_INTEL
+        state["current_action"] = action
+
+    try:
+        emit(RUNNING, "Initializing file intelligence...")
         files = state.get("files", []) or state.get("uploaded_files", [])
         intent_detail = state.get("intent_detail", "menu")
         
         if not files:
-            emitter.update("No files found to analyze.")
+            emit(RUNNING, "No files found to analyze.")
+            emit(DONE, "Completed.")
             return {
                 "current_step": "file_analysis", 
                 "chat_reply": "I couldn't find any files to analyze. Please upload a file first."
@@ -66,7 +80,8 @@ def run(state: GraphState) -> dict:
         file_path = files[0] if isinstance(files, list) else files
 
         if not isinstance(file_path, str):
-            emitter.update("Unsupported file reference (expected a path).")
+            emit(RUNNING, "Unsupported file reference (expected a path).")
+            emit(DONE, "Completed.")
             return {
                 "current_step": "file_analysis",
                 "chat_reply": "لم أتمكن من قراءة المرفق. جرّب إعادة إرسال الصورة أو رفع الملف من الواجهة.",
@@ -74,7 +89,8 @@ def run(state: GraphState) -> dict:
 
         vision_reply = _try_vision_image_analysis(file_path, state.get("user_input", ""))
         if vision_reply:
-            emitter.update("Image analysis complete.")
+            emit(RUNNING, "Image analysis complete.")
+            emit(DONE, "Completed.")
             return {
                 "file_kind": "image",
                 "file_meta": {"path": file_path, "kind": "image"},
@@ -84,15 +100,16 @@ def run(state: GraphState) -> dict:
                 "current_step": "file_analysis",
             }
 
-        emitter.update(f"Analyzing file: {os.path.basename(file_path)}...")
+        emit(RUNNING, f"Analyzing file: {os.path.basename(file_path)}...")
         core = FileCore()
         res = core.analyze_file(file_path, intent_detail)
         
-        emitter.update("Extracting metadata and insights...")
+        emit(RUNNING, "Extracting metadata and insights...")
         reply = "The file has been received and is being analyzed."
         if res.error:
             reply = f"An error occurred during analysis: {res.error}"
             
+        emit(DONE, "Completed.")
         return {
             "file_kind": res.meta.kind if res.meta else "none",
             "file_meta": res.meta.__dict__ if res.meta else {},
@@ -104,3 +121,6 @@ def run(state: GraphState) -> dict:
             "chat_reply": reply,
             "current_step": "file_analysis"
         }
+    except Exception as e:
+        emit(ERROR, f"Error: {str(e)}", error=str(e))
+        raise e

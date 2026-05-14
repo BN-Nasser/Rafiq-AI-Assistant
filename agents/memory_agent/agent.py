@@ -2,7 +2,7 @@ import logging
 import threading
 from datetime import datetime
 from graph.state import GraphState
-from graph.sse_protocol import AgentEventEmitter, MEMORY
+from graph.agent_types.base import MEMORY
 from agents.memory_agent.core import MemoryCore
 
 logger = logging.getLogger(__name__)
@@ -16,11 +16,24 @@ def get_memory_manager():
 
 async def memory_recall_node(state: GraphState) -> dict:
     """Entry point for the memory recall node."""
-    with AgentEventEmitter(MEMORY, state, "Recalling context...") as emitter:
+    import time
+    from graph.agent_types.base import build_agent_event, RUNNING, DONE, ERROR, MEMORY
+    
+    start_time = time.time()
+    def emit(status, action, error=None):
+        elapsed = time.time() - start_time
+        event = build_agent_event(MEMORY, status, action, elapsed, error)
+        if not state.get("pipeline_log"): state["pipeline_log"] = []
+        state["pipeline_log"].append(event)
+        state["current_node"] = MEMORY
+        state["current_action"] = action
+
+    try:
+        emit(RUNNING, "Recalling context...")
         user_input = state.get("user_input", "")
         session_id = state.get("session_id")
         
-        emitter.update("Loading profile and history...")
+        emit(RUNNING, "Loading profile and history...")
         has_files = bool(state.get("uploaded_files") or state.get("file_paths"))
         block = state.get("selected_block", "chat")
         intent = state.get("intent_detail", "qa")
@@ -51,11 +64,28 @@ async def memory_recall_node(state: GraphState) -> dict:
             updates["uploaded_files"] = restored_files
             updates["has_files"] = True
             
+        emit(DONE, "Context recalled.")
         return updates
+    except Exception as e:
+        emit(ERROR, f"Error: {str(e)}", error=str(e))
+        raise e
 
 async def memory_store_node(state: GraphState) -> dict:
     """Entry point for the memory store node."""
-    with AgentEventEmitter(MEMORY, state, "Archiving conversation...") as emitter:
+    import time
+    from graph.agent_types.base import build_agent_event, RUNNING, DONE, ERROR, MEMORY
+    
+    start_time = time.time()
+    def emit(status, action, error=None):
+        elapsed = time.time() - start_time
+        event = build_agent_event(MEMORY, status, action, elapsed, error)
+        if not state.get("pipeline_log"): state["pipeline_log"] = []
+        state["pipeline_log"].append(event)
+        state["current_node"] = MEMORY
+        state["current_action"] = action
+
+    try:
+        emit(RUNNING, "Archiving conversation...")
         user_input = state.get("user_input", "")
         session_id = state.get("session_id")
         chat_reply = str(state.get("chat_reply", ""))
@@ -72,7 +102,11 @@ async def memory_store_node(state: GraphState) -> dict:
                 _core_instance.log_event("file_analyzed", f"Analyzed file: {file_paths[0]}", {"file_path": file_paths[0]})
                 _core_instance.index_documents(file_paths)
                 
+        emit(DONE, "Conversation archived.")
         return {"current_step": "memory_store"}
+    except Exception as e:
+        emit(ERROR, f"Error: {str(e)}", error=str(e))
+        raise e
 
 async def run(state: GraphState) -> dict:
     """Generic memory operation node."""

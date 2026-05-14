@@ -128,7 +128,7 @@ class TaskNotifier:
                 f"— {status}"
             )
             # Use existing SSE mechanism
-            from graph.sse_protocol import emit_event
+            from graph.agent_types.base import emit_event
             emit_event(
                 job_id=task.get("job_id", "task_runner"),
                 step="task_runner",

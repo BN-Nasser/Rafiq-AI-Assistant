@@ -3,7 +3,7 @@ import logging
 from typing import List, Dict, Any, Optional
 from graph.state import GraphState
 from graph.agent_types.base import BaseAgent
-from graph.sse_protocol import SCOUT, REPORT, RUNNING, DONE, ERROR
+from graph.agent_types.base import SCOUT, REPORT, RUNNING, DONE, ERROR
 from agents.scout_agent.core import ScoutCore
 
 logger = logging.getLogger(__name__)

@@ -2,7 +2,7 @@ import time
 import logging
 from typing import Dict, Any
 from graph.state import GraphState
-from graph.sse_protocol import build_agent_event, RUNNING, DONE
+from graph.agent_types.base import build_agent_event, RUNNING, DONE
 from agents.briefing_agent.core import BriefingCore
 
 logger = logging.getLogger("Rafiq.BriefingAgent")

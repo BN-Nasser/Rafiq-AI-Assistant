@@ -314,25 +314,37 @@ async def email_node(state: GraphState):
 
 
 async def report_node(state: GraphState):
-    state["current_step"] = "report"
-    state["current_action"] = "Drafting final report..."
-    from agents.tools.report.report_tool import ReportTool
-    from graph.sse_protocol import AgentEventEmitter, REPORT
+    import time
+    from graph.agent_types.base import build_agent_event, RUNNING, DONE, ERROR, REPORT
+    
+    start_time = time.time()
+    def emit(status, action, error=None):
+        elapsed = time.time() - start_time
+        event = build_agent_event(REPORT, status, action, elapsed, error)
+        if not state.get("pipeline_log"): state["pipeline_log"] = []
+        state["pipeline_log"].append(event)
+        state["current_node"] = REPORT
+        state["current_action"] = action
 
-    with AgentEventEmitter(REPORT, state, "Initializing Report formatting...") as emitter:
+    try:
+        emit(RUNNING, "Initializing Report formatting...")
+        from agents.tools.report.report_tool import ReportTool
+
         if state.get("report_path_pdf") and state.get("report_data"):
-            emitter.update("Consolidating existing report data...")
+            emit(RUNNING, "Consolidating existing report data...")
+            emit(DONE, "Report prepared.")
             return {
                 "current_step": "report",
                 "active_agents": ["Report Agent"],
                 "current_action": "Report prepared."
             }
             
-        emitter.update("Finalizing report layout and formatting...")
+        emit(RUNNING, "Finalizing report layout and formatting...")
         service = ReportTool()
         
         if not state.get("report_data") and not state.get("user_input"):
-            emitter.update("Warning: Missing data for report.")
+            emit(RUNNING, "Warning: Missing data for report.")
+            emit(DONE, "Report prepared.")
             return {
                 "chat_reply": "⚠️ I couldn't find enough information to generate a factual report. Please try a different topic.",
                 "current_step": "report",
@@ -363,6 +375,7 @@ async def report_node(state: GraphState):
         if result.get("pdf"):
             reply += f"[⬇️ Download PDF](/api/download/{state.get('session_id', 'latest')}/pdf)\\n"
 
+        emit(DONE, "Report prepared.")
         return {
             "report_path_word": result.get("word", ""),
             "report_path_pdf": result.get("pdf", ""),
@@ -373,6 +386,9 @@ async def report_node(state: GraphState):
             "active_agents": ["Report Agent"],
             "current_action": "Report prepared."
         }
+    except Exception as e:
+        emit(ERROR, f"Error: {str(e)}", error=str(e))
+        raise e
 
 
 async def file_node(state: GraphState):
