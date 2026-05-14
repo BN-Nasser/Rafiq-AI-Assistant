@@ -451,22 +451,30 @@ async def run_pipeline_task(job_id: str, state: dict):
     jobs[job_id]["events"] = []
     
     try:
-        # Initial event to show immediate activity
-        jobs[job_id]["events"].append({
-            "event": "progress",
-            "data": json.dumps({
-                "step": "memory_recall",
-                "node": "memory_recall",
-                "current_action": "Recalling context and checking personal memory...",
-                "timestamp": time.time()
+        # Define real-time emitter for agent events
+        def sse_emitter(agent_event: dict):
+            print(f"[SSE Emitter] Queuing event: {agent_event.get('step')} - {agent_event.get('current_action')}")
+            jobs[job_id]["events"].append({
+                "event": "progress",
+                "data": json.dumps(agent_event)
             })
-        })
+
+        # Initial event to show immediate activity
+        initial_event = {
+            "step": "memory_recall",
+            "node": "memory_recall",
+            "status": "running",
+            "current_action": "Recalling context and checking personal memory...",
+            "timestamp": time.time()
+        }
+        sse_emitter(initial_event)
         
         config = {"configurable": {"thread_id": job_id}}
         final_state = state.copy()
+        final_state["emitter"] = sse_emitter # Inject the bridge
         
         # Iterate over the graph stream to capture intermediate state updates
-        async for chunk in pipeline.astream(state, config):
+        async for chunk in pipeline.astream(final_state, config):
             current_node = list(chunk.keys())[0]
             node_state = chunk[current_node]
             final_state.update(node_state)

@@ -177,7 +177,7 @@ export function addChatMessage(container, role, text, agentName = 'Rafiq', files
         filesHtml += `</div>`;
     }
 
-    const contentContainer = createElement('div');
+    const contentContainer = createElement('div', 'message-content');
     if (filesHtml) {
         const filesDiv = createElement('div');
         filesDiv.innerHTML = filesHtml;
@@ -305,185 +305,174 @@ const AGENT_ICONS = {
 };
 
 export function showPipelineTracker(container, blockName = "Rafiq is thinking...") {
-    removePipelineTracker();
-
     const wrapper = createElement('div', 'pipeline-tracker-wrapper expanded');
-    wrapper.style.cssText = "width: 100%; margin: 20px 0; background: #151926; border-radius: 14px; border: 1px solid rgba(255,255,255,0.1); overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,0.5);";
+    wrapper.style.cssText = "width: 100%; margin: 15px 0; background: #151926; border-radius: 14px; border: 1px solid rgba(255,255,255,0.1); overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,0.5);";
     
     wrapper.innerHTML = `
-        <div class="pipeline-header-block" id="pipeline-pill" style="display: flex; align-items: center; gap: 16px; padding: 16px 20px; background: #1c2136; border-bottom: 1px solid rgba(255,255,255,0.1); cursor: pointer; min-height: 60px;">
+        <div class="pipeline-header-block pipeline-pill" style="display: flex; align-items: center; gap: 16px; padding: 16px 20px; background: #1c2136; border-bottom: 1px solid rgba(255,255,255,0.1); cursor: pointer; min-height: 60px;">
             <div class="header-toggle-btn" style="flex-shrink: 0; width: 34px; height: 34px; background: rgba(255,255,255,0.08); border-radius: 8px; display: flex; align-items: center; justify-content: center;">
                 <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" style="width: 16px; height: 16px;">
                     <polyline points="18 15 12 9 6 15"></polyline>
                 </svg>
             </div>
             <div class="header-main-info" style="display: flex; align-items: center; gap: 14px; flex: 1;">
-                <div class="header-icon-glow" id="pill-status-icon" style="flex-shrink: 0; width: 24px; height: 24px; color: #10b981;">
+                <div class="pill-status-icon" style="flex-shrink: 0; width: 24px; height: 24px; color: #10b981;">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path><circle cx="12" cy="12" r="4"></circle></svg>
                 </div>
-                <span class="header-title" id="pill-status-text" style="flex: 1; font-size: 1rem; font-weight: 800; color: #fff;">${blockName}</span>
-                <span class="header-timer" id="pipeline-total-time" style="margin-left: auto; font-family: monospace; font-size: 0.8rem; color: rgba(255,255,255,0.4);">0.0s</span>
+                <span class="pill-status-text" style="flex: 1; font-size: 1rem; font-weight: 800; color: #fff;">${blockName}</span>
+                <span class="pipeline-total-time" style="margin-left: auto; font-family: monospace; font-size: 0.8rem; color: rgba(255,255,255,0.4);">0.0s</span>
             </div>
         </div>
-        <div class="pipeline-dropdown" id="pipeline-dropdown" style="max-height: 2000px; overflow: hidden; transition: all 0.5s ease;">
-            <div class="pipeline-steps" id="pipeline-steps-container" style="display: flex; flex-direction: column;">
+        <div class="pipeline-dropdown" style="max-height: 2000px; overflow: hidden; transition: all 0.5s ease;">
+            <div class="pipeline-steps-container" style="display: flex; flex-direction: column;">
                 <!-- Rows added dynamically -->
             </div>
         </div>
     `;
 
-    // Toggle logic (Ultra-Robust JS-based)
     const togglePipeline = (e) => {
         if (e) e.stopPropagation();
-        const dropdown = wrapper.querySelector('#pipeline-dropdown');
+        const dropdown = wrapper.querySelector('.pipeline-dropdown');
         const arrow = wrapper.querySelector('.header-toggle-btn svg');
         const isExpanded = wrapper.classList.toggle('expanded');
         
-        if (dropdown) {
-            dropdown.style.maxHeight = isExpanded ? "2000px" : "0px";
-        }
-        if (arrow) {
-            arrow.style.transform = isExpanded ? "rotate(180deg)" : "rotate(0deg)";
-        }
+        if (dropdown) dropdown.style.maxHeight = isExpanded ? "2000px" : "0px";
+        if (arrow) arrow.style.transform = isExpanded ? "rotate(180deg)" : "rotate(0deg)";
     };
 
-    const pill = wrapper.querySelector('#pipeline-pill');
-    const toggleBtn = wrapper.querySelector('.header-toggle-btn');
-    
-    if (pill) pill.addEventListener('click', togglePipeline);
-    if (toggleBtn) toggleBtn.addEventListener('click', togglePipeline);
+    wrapper.querySelector('.pipeline-pill').addEventListener('click', togglePipeline);
+    wrapper.querySelector('.header-toggle-btn').addEventListener('click', togglePipeline);
 
     container.appendChild(wrapper);
     container.scrollTop = container.scrollHeight;
-    return wrapper;
-}
 
-/**
- * Adds a new agent row to the pipeline container.
- */
-export function addAgentRow(agentKey, label = null, icon = null) {
-    const container = document.getElementById('pipeline-steps-container');
-    if (!container) return;
+    // Tracker Instance Methods
+    const instance = {
+        wrapper: wrapper,
+        addStep: (agentKey, label, icon) => {
+            const stepsContainer = wrapper.querySelector('.pipeline-steps-container');
+            if (wrapper.querySelector(`[data-agent="${agentKey}"]`)) return;
 
-    if (document.getElementById(`pstep-${agentKey}`)) return;
+            const meta = AGENT_META[agentKey] || { label: label || agentKey, icon: icon || SVG_ICONS.execute };
+            const row = document.createElement('div');
+            row.className = 'pipeline-step waiting';
+            row.setAttribute('data-agent', agentKey);
 
-    const meta = AGENT_META[agentKey] || { label: label || agentKey, icon: icon || SVG_ICONS.execute };
-    const row = document.createElement('div');
-    row.className = 'pipeline-step waiting';
-    row.id = `pstep-${agentKey}`;
-    row.setAttribute('data-agent', agentKey);
+            const iconHtml = AGENT_ICONS[agentKey] || AGENT_ICONS.default;
+            const stepNum = stepsContainer.querySelectorAll('.pipeline-step').length + 1;
 
-    const iconHtml = AGENT_ICONS[agentKey] || AGENT_ICONS.default;
-
-    const stepNum = container.querySelectorAll('.pipeline-step').length + 1;
-    row.innerHTML = `
-        <div class="step-block-header" id="pheader-${agentKey}" style="display: flex; align-items: center; gap: 16px;">
-            <div class="step-arrow-icon" style="flex-shrink: 0;">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                </svg>
-            </div>
-            <div class="step-number-circle" id="pnum-${agentKey}" style="flex-shrink: 0;">${stepNum}</div>
-            <div class="step-agent-icon" id="picon-${agentKey}" style="flex-shrink: 0;">${iconHtml}</div>
-            <div class="step-block-title" style="flex: 1;">${meta.label}</div>
-            <div class="step-block-timer" id="ptime-${agentKey}" style="margin-left: auto;">0.0s</div>
-        </div>
-        <div class="step-block-body" id="pdetails-${agentKey}">
-            <div class="sub-list" id="psublist-${agentKey}"></div>
-        </div>
-    `;
-
-    const header = row.querySelector(`#pheader-${agentKey}`);
-    header.addEventListener('click', (e) => {
-        e.stopPropagation();
-        row.classList.toggle('row-expanded');
-    });
-    
-    container.appendChild(row);
-    return row;
-}
-
-/**
- * Updates an agent's status in the tracker.
- */
-export function updatePipelineStep(agentKey, status, elapsedSec = null, currentAction = null) {
-    const stepEl = document.getElementById(`pstep-${agentKey}`);
-
-    if (!stepEl) {
-        // Auto-add if missing
-        addAgentRow(agentKey);
-        return updatePipelineStep(agentKey, status, elapsedSec, currentAction);
-    }
-
-    stepEl.classList.remove('waiting', 'active', 'done', 'error');
-    stepEl.classList.add(status);
-
-    const subList = document.getElementById(`psublist-${agentKey}`);
-    const timeEl = document.getElementById(`ptime-${agentKey}`);
-
-    if (status === 'active') {
-        stepEl.classList.add('row-expanded');
-        if (subList && currentAction) {
-            // Detect tool usage (e.g., Web Search, Memory, etc.)
-            let displayAction = currentAction;
-            let toolTag = '';
-            
-            if (currentAction.toLowerCase().includes('search')) {
-                toolTag = `<span class="tool-tag"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align: middle; margin-right: 4px;"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> Web Search</span>`;
-            } else if (currentAction.toLowerCase().includes('memory') || currentAction.toLowerCase().includes('recall')) {
-                toolTag = `<span class="tool-tag"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align: middle; margin-right: 4px;"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.73-2.73 2.5 2.5 0 0 1-2.27-2.27 2.5 2.5 0 0 1-.04-4.94A2.5 2.5 0 0 1 4.5 7.5a2.5 2.5 0 0 1 5-5.5zM14.5 2a2.5 2.5 0 0 0-2.5 2.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.73-2.73 2.5 2.5 0 0 0 2.27-2.27 2.5 2.5 0 0 0 .04-4.94 2.5 2.5 0 0 0-2.5-2.5 2.5 2.5 0 0 0-5-5.5z"/></svg> Memory</span>`;
-            }
-
-            const existing = Array.from(subList.querySelectorAll('.sub-step-text'))
-                                .some(el => el.textContent.trim() === displayAction);
-            
-            if (!existing) {
-                const item = document.createElement('div');
-                item.className = 'sub-step-item active';
-                item.innerHTML = `
-                    <div class="sub-step-line-connector"></div>
-                    <span class="sub-step-dot"></span>
-                    <div class="sub-step-content">
-                        <span class="sub-step-text">${displayAction}</span>
-                        ${toolTag}
+            row.innerHTML = `
+                <div class="step-block-header" style="display: flex; align-items: center; gap: 16px;">
+                    <div class="step-arrow-icon" style="flex-shrink: 0;">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                            <polyline points="9 18 15 12 9 6"></polyline>
+                        </svg>
                     </div>
-                `;
-                
-                subList.querySelectorAll('.sub-step-item.active').forEach(el => {
-                    el.classList.remove('active');
-                    el.classList.add('done');
-                });
-                
-                subList.appendChild(item);
-                item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            }
-        }
-    } else if (status === 'done') {
-        setTimeout(() => { stepEl.classList.remove('row-expanded'); }, 3000);
-        if (subList) {
-            subList.querySelectorAll('.sub-step-item.active').forEach(el => {
-                el.classList.remove('active');
-                el.classList.add('done');
-            });
-        }
-        if (timeEl && elapsedSec !== null) timeEl.textContent = elapsedSec.toFixed(1) + 's';
-    } else if (status === 'error') {
-        if (subtextEl) subtextEl.textContent = 'Error: ' + (currentAction || 'failed');
-    }
-}
+                    <div class="step-number-circle" style="flex-shrink: 0;">${stepNum}</div>
+                    <div class="step-agent-icon" style="flex-shrink: 0;">${iconHtml}</div>
+                    <div class="step-block-title" style="flex: 1;">${meta.label}</div>
+                    <div class="step-block-timer" style="margin-left: auto;">0.0s</div>
+                </div>
+                <div class="step-block-body">
+                    <div class="sub-list"></div>
+                </div>
+            `;
 
-export function updatePipelineTotalTime(seconds) {
-    const text = `${seconds.toFixed(1)}s`;
-    const pEl = document.getElementById('pipeline-total-time');
-    if (pEl) pEl.textContent = text;
-    
-    const tEl = document.getElementById('typing-timer');
-    if (tEl) tEl.textContent = text;
+            row.querySelector('.step-block-header').addEventListener('click', (e) => {
+                e.stopPropagation();
+                row.classList.toggle('row-expanded');
+            });
+            
+            stepsContainer.appendChild(row);
+            return row;
+        },
+        updateStep: (agentKey, status, elapsedSec = null, currentAction = null) => {
+            let stepEl = wrapper.querySelector(`[data-agent="${agentKey}"]`);
+            if (!stepEl) {
+                stepEl = instance.addStep(agentKey);
+            }
+
+            stepEl.classList.remove('waiting', 'active', 'done', 'error');
+            stepEl.classList.add(status);
+
+            const subList = stepEl.querySelector('.sub-list');
+            const timeEl = stepEl.querySelector('.step-block-timer');
+
+            if (status === 'active') {
+                stepEl.classList.add('row-expanded');
+                if (subList && currentAction) {
+                    let toolTag = '';
+                    if (currentAction.toLowerCase().includes('search')) {
+                        toolTag = `<span class="tool-tag"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align: middle; margin-right: 4px;"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> Web Search</span>`;
+                    } else if (currentAction.toLowerCase().includes('memory') || currentAction.toLowerCase().includes('recall')) {
+                        toolTag = `<span class="tool-tag"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align: middle; margin-right: 4px;"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.73-2.73 2.5 2.5 0 0 1-2.27-2.27 2.5 2.5 0 0 1-.04-4.94A2.5 2.5 0 0 1 4.5 7.5a2.5 2.5 0 0 1 5-5.5zM14.5 2a2.5 2.5 0 0 0-2.5 2.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.73-2.73 2.5 2.5 0 0 0 2.27-2.27 2.5 2.5 0 0 0 .04-4.94 2.5 2.5 0 0 0-2.5-2.5 2.5 2.5 0 0 0-5-5.5z"/></svg> Memory</span>`;
+                    }
+
+                    const existing = Array.from(subList.querySelectorAll('.sub-step-text'))
+                                        .some(el => el.textContent.trim() === currentAction);
+                    
+                    if (!existing) {
+                        const item = document.createElement('div');
+                        item.className = 'sub-step-item active';
+                        item.innerHTML = `
+                            <div class="sub-step-line-connector"></div>
+                            <span class="sub-step-dot"></span>
+                            <div class="sub-step-content">
+                                <span class="sub-step-text">${currentAction}</span>
+                                ${toolTag}
+                            </div>
+                        `;
+                        subList.querySelectorAll('.sub-step-item.active').forEach(el => {
+                            el.classList.remove('active');
+                            el.classList.add('done');
+                        });
+                        subList.appendChild(item);
+                        item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }
+                }
+            } else if (status === 'done') {
+                setTimeout(() => { stepEl.classList.remove('row-expanded'); }, 3000);
+                if (subList) {
+                    subList.querySelectorAll('.sub-step-item.active').forEach(el => {
+                        el.classList.remove('active');
+                        el.classList.add('done');
+                    });
+                }
+                if (timeEl && elapsedSec !== null) timeEl.textContent = elapsedSec.toFixed(1) + 's';
+            }
+        },
+        updateTotalTime: (seconds) => {
+            const pEl = wrapper.querySelector('.pipeline-total-time');
+            if (pEl) pEl.textContent = `${seconds.toFixed(1)}s`;
+        },
+        remove: () => { wrapper.remove(); }
+    };
+
+    return instance;
 }
 
 export function removePipelineTracker() {
-    document.querySelectorAll('.pipeline-tracker-wrapper').forEach(el => el.remove());
+    // We keep this for backward compatibility or if we want to remove the CURRENT active one
+    // But we'll mostly use tracker.remove() now.
+    document.querySelectorAll('.pipeline-tracker-wrapper.expanded').forEach(el => el.remove());
 }
+
+export function updatePipelineStep(agentKey, status, elapsedSec = null, currentAction = null) {
+    // Legacy support: target the LAST one added
+    const wrappers = document.querySelectorAll('.pipeline-tracker-wrapper');
+    if (wrappers.length === 0) return;
+    const lastWrapper = wrappers[wrappers.length - 1];
+    // This is just a fallback. app.js should use the instance.
+}
+
+export function updatePipelineTotalTime(seconds) {
+    const wrappers = document.querySelectorAll('.pipeline-tracker-wrapper');
+    if (wrappers.length === 0) return;
+    const lastWrapper = wrappers[wrappers.length - 1];
+    const pEl = lastWrapper.querySelector('.pipeline-total-time');
+    if (pEl) pEl.textContent = `${seconds.toFixed(1)}s`;
+}
+
 
 export function resetPipeline() {
     removePipelineTracker();
