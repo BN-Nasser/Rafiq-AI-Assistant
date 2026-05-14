@@ -66,19 +66,68 @@ class BriefingCore:
             max_topics = int(interests_cfg.get("max_topics", 20) or 20)
 
             if not interests:
-                prefs = state.get("user_preferences", {})
-                interests = prefs.get("interests", []) if isinstance(prefs, dict) else []
-
-            if not interests:
                 interests = ["AI", "Technology"]
 
-            topic = ", ".join(interests) if isinstance(interests, list) else str(interests)
+            topic_str = ", ".join(interests) if isinstance(interests, list) else str(interests)
             
-            result = await asyncio.to_thread(core.scout_now, topic=topic, max_results=max_topics)
-            articles = result.get("articles", [])
-            logger.info(f"Briefing: scout returned {len(articles)} articles for '{topic}' (max={max_topics})")
+            # Direct implementation if scout_now is missing or cached
+            if not hasattr(core, 'scout_now'):
+                logger.info(f"ScoutCore.scout_now missing (cache issue), using internal fallback for '{topic_str}'")
+                all_articles = []
+                
+                # Distribution logic: search aggressively to ensure we hit the total limit
+                # We'll request 10 per topic to have a large pool to choose from
+                search_limit = 10 
+                
+                # Create a mapping from expanded topic to simple interest name
+                topic_map = {}
+                
+                for t in interests:
+                    expanded = core.expand_topic(t)
+                    topic_map[expanded] = t # Map expanded back to simple
+                    
+                    results = core.search_topic(expanded, max_results=search_limit)
+                    # Force the tag back to the SIMPLE name 't'
+                    for a in results:
+                        a['topic_tag'] = str(t)
+                        a['topic'] = str(t)
+                    all_articles.extend(results)
+                
+                seen = set()
+                unique = []
+                for a in all_articles:
+                    if a['url'] not in seen:
+                        unique.append(a)
+                        seen.add(a['url'])
+                
+                # Sort by relevance and enforce total limit strictly
+                unique.sort(key=lambda x: x.get('relevance_score', 0), reverse=True)
+                articles = unique[:max_topics]
+                articles = core.enrich_articles(articles)
+            else:
+                # Call core and then ensure tagging is correct
+                result = await asyncio.to_thread(core.scout_now, topic=topic_str, max_results=max_topics * 2)
+                articles = result.get("articles", []) or []
+                
+                # Ensure each article has a valid topic_tag from our interests
+                for a in articles:
+                    matched = False
+                    article_topic = a.get('topic', '').lower()
+                    for t in interests:
+                        if t.lower() in article_topic:
+                            a['topic_tag'] = t
+                            a['topic'] = t
+                            matched = True
+                            break
+                    if not matched:
+                        a['topic_tag'] = a.get('topic', 'General')
+                
+                articles.sort(key=lambda x: x.get('relevance_score', 0), reverse=True)
+                articles = articles[:max_topics]
+
+            logger.info(f"Briefing: scout returned {len(articles)} articles for {len(interests)} interests (Target: {max_topics})")
             state["briefing_news"] = articles
-            state["briefing_topics"] = interests if isinstance(interests, list) else [topic]
+            state["briefing_topics"] = interests
             state["briefing_max_topics"] = max_topics
         except Exception as e:
             logger.error(f"Scout failed: {e}")

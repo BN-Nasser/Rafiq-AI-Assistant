@@ -97,19 +97,23 @@ def step_2(config):
     print("  [1] Telegram  — Recommended, fast, full features")
     print("  [2] WhatsApp  — Requires QR scan")
     print("  [3] Email     — Gmail / Outlook")
-    print("  [4] Notion    — Manage tasks & databases")
-    print("  [5] All")
+    print("  [4] Spotify   — Music control")
+    print("  [5] AI Wallet — Crypto management")
+    print("  [6] MCP       — Universal tools (Drive, Slack, etc)")
+    print("  [7] All")
     print("  [0] Skip      — Web UI only\n")
     
     choice = input("  Your choice (e.g. 1 or 1,3): ").strip()
-    channels = {"telegram": False, "whatsapp": False, "email": False, "notion": False}
-    if '5' in choice:
+    channels = {"telegram": False, "whatsapp": False, "email": False, "spotify": False, "wallet": False, "mcp": False}
+    if '7' in choice:
         channels = {k: True for k in channels}
     else:
         if '1' in choice: channels["telegram"] = True
         if '2' in choice: channels["whatsapp"] = True
         if '3' in choice: channels["email"] = True
-        if '4' in choice: channels["notion"] = True
+        if '4' in choice: channels["spotify"] = True
+        if '5' in choice: channels["wallet"] = True
+        if '6' in choice: channels["mcp"] = True
     
     return channels
 
@@ -167,14 +171,18 @@ def step_3(channels, config):
             save_config(config)
             print(f"{G}✓ Email credentials saved.{N}")
     
-    if channels.get("notion"):
-        print(f"\n{Y}[Step 3] Notion Setup{N}\n")
+    if channels.get("spotify"):
+        print(f"\n{Y}[Step 3] Spotify Setup{N}\n")
+        print(f"  {C}Get your Access Token from developer.spotify.com{N}")
+        token = input("  Paste Spotify Access Token (Enter to skip): ").strip()
+        if token: save_env("SPOTIFY_ACCESS_TOKEN", token)
+
+    if channels.get("mcp"):
+        print(f"\n{Y}[Step 3] MCP & Notion Setup{N}\n")
+        print(f"  {C}Modern Notion integration is now part of the MCP Gateway.{N}")
         notion_key = input(f"  Paste Notion API Key ({C}Enter to skip{N}): ").strip()
-        if notion_key:
-            save_env("NOTION_API_KEY", notion_key)
-            db_id = input("  Notion Database ID (Optional, press Enter to skip): ").strip()
-            if db_id: save_env("NOTION_DATABASE_ID", db_id)
-            print(f"  {G}✓ Notion credentials saved.{N}")
+        if notion_key: save_env("NOTION_API_KEY", notion_key)
+        print(f"  {G}✓ MCP/Notion configuration ready.{N}")
 
     if channels.get("github"):
         print(f"\n{Y}[Step 3] GitHub (Optional){N}\n")

@@ -5,7 +5,7 @@ from utils.helpers import parse_json_response
 from pydantic import BaseModel, Field
 
 class RouterDecision(BaseModel):
-    block: str = Field(description="The target block to route to. Options: chat, computer_use, code_execution, task_execution, task_approve, task_edit, github, daily_briefing, topic_report, deep_report, file_intelligence, email, meeting, dynamic")
+    block: str = Field(description="The target block to route to. Options: chat, computer_use, code_execution, task_execution, github, daily_briefing, topic_report, deep_report, file_intelligence, email, meeting, spotify, wallet, swe_runner, mcp, gamification")
     intent_detail: str = Field(description="Specific intent if applicable (eda, report, summary, qa, menu, clean, risk, task_plan), or 'null'")
     confidence: float = Field(description="Confidence score from 0.0 to 1.0")
     reason: str = Field(description="A short one sentence reason for the routing decision")
@@ -21,77 +21,31 @@ You must output ONLY valid JSON.
 === Blocks / What each does ===
 
 1) chat
-Purpose: Normal Q&A, explanations, summaries, comparisons, and conversation.
-Behavior: May run optional web search (via needs_search_router + web_search agent) if the question implies freshness.
-Choose when:
-- The user asks a question, wants an answer, or wants quick help.
-- The user asks for latest news/match results/sources BUT does not explicitly ask for a “full report/dashboard”.
-Avoid when:
-- User wants to run commands on the machine (computer_use).
-- User asks to write/run/debug code in sandbox (code_execution).
-- User provides files and wants analysis (file_intelligence).
+Purpose: Normal Q&A, explanations, summaries, and conversation.
 
 2) daily_briefing
 Purpose: A dashboard-style daily update (tasks + schedule + news + overview).
-Behavior: Runs briefing + email + scout + web_search + report.
-Choose when:
-- User asks for “daily report”, “dashboard”, “morning briefing”, “what's my agenda”, “summary of today”.
-Avoid when:
-- User asks a single news question (route to chat instead).
 
-3) file_intelligence
-Purpose: Analyze uploaded files (CSV/Excel/PDF/Word) with EDA, summaries, extraction, or reports.
-Choose when:
-- Files are attached OR an ongoing file session is active.
-intent_detail suggestions: menu | eda | summary | qa | report | clean | risk | extract
+3) spotify
+Purpose: Control music, play/pause, manage playlists.
 
-4) email
-Purpose: Read/compose/manage email.
-Choose when:
-- User asks to check inbox, send/reply/compose, search email.
+4) wallet
+Purpose: Check crypto balances, simulate transactions.
 
-5) meeting
-Purpose: Summarize meetings or recordings/notes.
-Choose when:
-- User mentions meeting transcript/minutes/notes/recording.
+5) swe_runner
+Purpose: Autonomous software engineering (bug fixing, testing repo-wide).
 
-6) computer_use
-Purpose: Operate the local machine (terminal commands, browsing, file ops).
-Choose when:
-- User asks you to run commands, open apps, click/browse, check system resources.
+6) mcp
+Purpose: Use external tools via Model Context Protocol (Google Drive, Slack, etc).
 
-7) code_execution
-Purpose: Write/run/debug code in a sandbox.
-Choose when:
-- User asks to implement code, fix bugs, run scripts, execute code.
+7) gamification
+Purpose: View XP, levels, and achievements earned.
 
-8) github
-Purpose: Repo operations (review, PRs, commits, inspect code).
-Choose when:
-- User explicitly says GitHub/repo/PR/commit.
+8) file_intelligence
+Purpose: Analyze uploaded files (CSV/Excel/PDF).
 
-9) topic_report
-Purpose: Focused research report on one or more specific topics.
-Behavior: Triggers Scout + Report dashboards.
-Choose when:
-- User asks for a report on specific topics (e.g., "report about AI", "research on real estate").
-- User mentions "topic report" or "research report".
-
-10) deep_report
-Purpose: Heavy “research dossier / investigation / long-form report” flow.
-Behavior: Triggers Scout + Report dashboards.
-Choose ONLY when:
-- User explicitly asks for: “full report”, “write a report”, “deep investigation”, “dossier”.
-- Use this for broader, deeper investigations than topic_report.
-Avoid when:
-- User just wants search/news/results → use chat.
-
-11) dynamic
-Purpose: Multi-step planning flows (if enabled) that don't fit other blocks.
-
-12) task_execution
-Purpose: Execute a structured plan of tasks (usually multi-step programming or research).
-Choose when: User provides a list of tasks to be executed sequentially.
+9) email / meeting / computer_use / code_execution / github / topic_report / deep_report
+(Standard operational blocks)
 
 === Decision rules (high priority) ===
 1) If files are attached → file_intelligence (unless the user explicitly insists on web-only research).
@@ -102,7 +56,7 @@ Choose when: User provides a list of tasks to be executed sequentially.
 
 === Output JSON schema ===
 {
-    "block": "chat|daily_briefing|topic_report|deep_report|file_intelligence|email|meeting|computer_use|code_execution|task_execution|task_approve|task_edit|github|dynamic",
+    "block": "chat|daily_briefing|topic_report|deep_report|file_intelligence|email|meeting|computer_use|code_execution|task_execution|github|spotify|wallet|swe_runner|mcp|gamification",
     "intent_detail": "string_or_null",
     "confidence": 0.0,
     "reason": "one sentence",
@@ -202,9 +156,12 @@ def _normalize_intent_detail(block: str, intent_detail: str | None) -> str:
         "code_execution": {"null"},
         "github": {"null"},
         "dynamic": {"null"},
+        "spotify": {"null"},
+        "wallet": {"null"},
+        "swe_runner": {"null"},
+        "mcp": {"null"},
+        "gamification": {"null"},
         "task_execution": {"null"},
-        "task_approve": {"null"},
-        "task_edit": {"null"},
     }
 
     # Common synonyms normalization

@@ -43,3 +43,14 @@ def process_email_task(self, task_id: str, email_data: dict, user_id: str = "def
     except Exception as e:
         task_manager.update_task(task_id, f"Failed: {str(e)}", 0, is_done=True)
         raise self.retry(exc=e, countdown=30, max_retries=2)
+
+@celery_app.task(name="workers.tasks.subconscious_loop")
+def subconscious_loop():
+    from services.memory.subconscious import subconscious_engine
+    subconscious_engine.run_cycle()
+
+@celery_app.task(name="workers.tasks.morning_digest")
+def morning_digest(user_id: str):
+    from services.memory.subconscious import subconscious_engine
+    digest = subconscious_engine.generate_morning_digest(user_id)
+    return {"digest": digest}

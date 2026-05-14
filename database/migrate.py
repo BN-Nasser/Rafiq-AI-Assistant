@@ -1,14 +1,10 @@
-from database.connection import engine
-from database.models import Base
+from database.connection import engine, Base
+from database.models import Skill, User, Conversation, Message, UserProfile
 
-def run_migrations():
-    print("Running migrations...")
-    try:
-        Base.metadata.create_all(bind=engine)
-        print("Migrations completed successfully.")
-    except Exception as e:
-        print(f"Error during migration: {e}")
-        print("Make sure MySQL is running and the database 'rafiq' exists.")
+def migrate():
+    print("Starting migration...")
+    Base.metadata.create_all(bind=engine)
+    print("Migration completed successfully.")
 
 if __name__ == "__main__":
-    run_migrations()
+    migrate()

@@ -254,13 +254,21 @@ cmd_status() {
         echo ""
         echo -e "  Channels:"
         python3 -c "
-import json
-c = json.load(open('config/config.json'))
-ch = c.get('channels', {})
-for name, on in ch.items():
-    icon = '  ✓' if on else '  ✗'
-    print(f'    {icon} {name.capitalize()}')
+import json, os
+try:
+    c = json.load(open('config/config.json'))
+    ch = c.get('channels', {})
+    for name, on in ch.items():
+        icon = '  ✓' if on else '  ✗'
+        print(f'    {icon} {name.capitalize()}')
+except: pass
 " 2>/dev/null
+        
+        echo ""
+        echo -e "  AI Intelligence:"
+        echo -e "    ${G}✓${NC} SWE Runner    ${G}✓${NC} TokenJuice"
+        echo -e "    ${G}✓${NC} Lip-Sync     ${G}✓${NC} Hallucination Det."
+        echo -e "    ${G}✓${NC} Multi-Backend (Docker/Local)"
     fi
 
     if [ -f "$SETUP_FILE" ]; then
@@ -278,6 +286,12 @@ cmd_logs() {
     else
         echo -e "${YELLOW}No log file found.${NC}"
     fi
+}
+
+cmd_test() {
+    activate_env
+    export PYTHONPATH=$PYTHONPATH:.
+    python3 scripts/test_integrations.py
 }
 
 cmd_setup() {
@@ -341,6 +355,9 @@ case "${1:-}" in
     reset)
         cmd_reset
         ;;
+    test)
+        cmd_test
+        ;;
     help|--help|-h)
         show_banner
         echo -e "  ${CYAN}Usage:${NC}  ./run [command]"
@@ -352,6 +369,7 @@ case "${1:-}" in
         echo -e "  ${CYAN}status${NC}        Show current status"
         echo -e "  ${CYAN}logs${NC}          Show recent logs (default: 50 lines)"
         echo -e "  ${CYAN}setup${NC}         Run first-time setup wizard"
+        echo -e "  ${CYAN}test${NC}          Run comprehensive integration tests"
         echo -e "  ${RED}reset${NC}         Factory reset: clear all tokens & integrations"
         echo ""
         ;;

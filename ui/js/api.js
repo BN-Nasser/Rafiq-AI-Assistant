@@ -322,5 +322,30 @@ export const api = {
     async completeOnboarding() {
         const res = await fetch(`${API_BASE}/onboarding/complete`, { method: 'POST' });
         return res.json();
+    },
+    
+    // ── Integration Status ──
+    async getIntegrationStatus() {
+        const res = await fetch(`${API_BASE}/integrations/status`);
+        return res.json();
+    },
+
+    async resetWhatsApp() {
+        const res = await fetch(`${API_BASE}/integrations/whatsapp/reset`, { method: 'POST' });
+        return res.json();
+    },
+    
+    async saveIntegrationConfig(platform, config) {
+        const res = await fetch(`${API_BASE}/integrations/save-config`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ platform, config })
+        });
+        return res.json();
+    },
+    
+    async authenticateGoogle() {
+        const res = await fetch(`${API_BASE}/integrations/google/login`, { method: 'POST' });
+        return res.json();
     }
 };

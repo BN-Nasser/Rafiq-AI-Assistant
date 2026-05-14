@@ -216,7 +216,7 @@ class ScoutCore:
         return articles
 
     def generate_report(self, topics: List[str], articles: List[Dict]) -> Dict:
-        report_title = f"Research Report: {', '.join(topics[:2])}"
+        report_title = f"Intelligence Brief: {datetime.now().strftime('%B %d, %Y')}"
         report_content = ""
         for topic in topics:
             topic_articles = [a for a in articles if a.get("topic") == topic]
@@ -224,4 +224,38 @@ class ScoutCore:
                 report_content += f"\n## {topic}\n"
                 for a in topic_articles:
                     report_content += f"### {a['title']}\nSource: {a['source']} | Date: {a['published_at']}\n{a['summary']}\n\n"
-        return self.report_agent.generate(report_content, template="research")
+        
+        # Use NewsTemplate (more professional, with stats and topic index)
+        return self.report_agent.generate_news_report(
+            news=articles,
+            title=report_title,
+            trending_topics=topics
+        )
+
+    def scout_now(self, topic: str, max_results: int = 10) -> Dict:
+        """Entry point for BriefingCore to get latest news for a set of topics."""
+        all_articles = []
+        # If topic is comma separated, split and search each
+        topics = [t.strip() for t in topic.split(",")] if "," in topic else [topic]
+        
+        for t in topics:
+            expanded = self.expand_topic(t)
+            results = self.search_topic(expanded, max_results=max_results // len(topics) + 1)
+            all_articles.extend(results)
+            
+        # Deduplicate and sort by relevance
+        seen = set()
+        unique = []
+        for a in all_articles:
+            if a['url'] not in seen:
+                unique.append(a)
+                seen.add(a['url'])
+                
+        # Optional: Enrich top results
+        unique = self.enrich_articles(unique[:max_results])
+        
+        return {
+            "articles": unique,
+            "topics": topics,
+            "status": "success"
+        }

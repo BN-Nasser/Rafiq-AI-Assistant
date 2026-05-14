@@ -423,6 +423,8 @@ async def update_env(request: Request):
     return {"status": "success"}
 
 @app.get("/api/models/active")
+async def get_active_model():
+    return {"model": get_active_profile_name()}
 
 @app.post("/api/models/load")
 async def load_model(request: Request):
@@ -681,6 +683,8 @@ def gmail_auth():
             "https://www.googleapis.com/auth/gmail.labels",
             "https://www.googleapis.com/auth/calendar",
             "https://www.googleapis.com/auth/calendar.events",
+            "https://www.googleapis.com/auth/calendar.readonly",
+            "https://www.googleapis.com/auth/calendar.events.readonly",
         ]
         
         if not os.path.exists(GMAIL_CREDENTIALS):
@@ -691,7 +695,8 @@ def gmail_auth():
         with open(TOKEN_PATH, "w") as token:
             token.write(creds.to_json())
             
-        return {"status": "success", "message": "Gmail authenticated successfully."}
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse(url="/?auth=success")
     except Exception as e:
         return JSONResponse(status_code=500, content={"error": str(e)})
 

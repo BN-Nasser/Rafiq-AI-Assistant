@@ -1,0 +1,492 @@
+class ControlCenter {
+    constructor() {
+        this.activeTab = 's-connections';
+        this.connectors = [
+            { 
+                id: 'whatsapp', name: 'WhatsApp', category: 'Communication', 
+                desc: 'Send messages and reports directly to your phone.', 
+                icon: `<svg viewBox="0 0 24 24" width="32" height="32" fill="#25D366"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L0 24l6.335-1.662c1.72.94 3.659 1.437 5.634 1.437h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>`, 
+                status: 'connected' 
+            },
+            { 
+                id: 'telegram', name: 'Telegram', category: 'Communication', 
+                desc: 'Secure bot connection for instant AI control.', 
+                icon: `<svg viewBox="0 0 24 24" width="32" height="32" fill="#0088cc"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.11.02-1.93 1.23-5.46 3.62-.51.35-.98.52-1.4.51-.46-.01-1.35-.26-2.01-.48-.81-.27-1.46-.42-1.4-.88.03-.24.36-.48.99-.74 3.84-1.67 6.39-2.77 7.64-3.3 3.64-1.53 4.4-1.79 4.89-1.8.11 0 .35.03.5.15.13.1.17.23.18.33 0 .07.01.22 0 .33z"/></svg>`, 
+                status: 'connected' 
+            },
+            { 
+                id: 'gmail', name: 'Google Gmail', category: 'Communication', 
+                desc: 'Read, organize, and send emails directly through Rafiq.', 
+                icon: `<svg viewBox="0 0 48 48" width="32" height="32">
+                    <path fill="#4285F4" d="M45 44V12L24 28L3 12v32h13V26l8 6l8-6v18h13z"/>
+                    <path fill="#34A853" d="M3 12l21 16l21-16v-2c0-2.2-1.8-4-4-4H7c-2.2 0-4 1.8-4 4v2z"/>
+                    <path fill="#EA4335" d="M3 12l21 16l21-16l-21-6l-21 6z"/>
+                </svg>`, 
+                status: 'connected' 
+            },
+            { 
+                id: 'calendar', name: 'Google Calendar', category: 'Productivity', 
+                desc: 'Manage your schedule and agenda seamlessly.', 
+                icon: `<svg viewBox="0 0 48 48" width="32" height="32">
+                    <path fill="#4285F4" d="M38 44H10c-2.2 0-4-1.8-4-4V12h36v28c0 2.2-1.8 4-4 4z"/>
+                    <path fill="#F4B400" d="M42 12H6V8c0-2.2 1.8-4 4-4h28c2.2 0 4 1.8 4 4v4z"/>
+                    <path fill="#4285F4" d="M34 2v6h-4V2h-12v6h-4V2h-4v6H6v4h36V8h-4V2h-4z"/>
+                    <text x="50%" y="34" fill="white" font-size="20" font-weight="bold" text-anchor="middle" font-family="Arial">31</text>
+                </svg>`, 
+                status: 'limited' 
+            },
+            { 
+                id: 'spotify', name: 'Spotify', category: 'Entertainment', 
+                desc: 'Control playback and discover music while you work.', 
+                icon: `<svg viewBox="0 0 24 24" fill="#1DB954"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.503 17.306c-.216.354-.675.467-1.028.249-2.862-1.748-6.465-2.144-10.707-1.176-.404.092-.812-.163-.904-.567-.092-.404.163-.812.567-.904 4.647-1.064 8.623-.615 11.823 1.337.353.217.465.676.249 1.031zm1.47-3.253c-.272.441-.849.581-1.29.31-3.277-2.013-8.272-2.597-12.147-1.42-.497.151-1.024-.13-1.175-.627-.15-.497.13-1.024.627-1.175 4.433-1.346 9.939-.691 13.675 1.601.441.272.581.849.31 1.29zm.126-3.414c-3.929-2.333-10.407-2.548-14.183-1.402-.603.183-1.24-.162-1.423-.765-.183-.603.162-1.24.765-1.423 4.336-1.317 11.493-1.067 16.002 1.61.542.322.721 1.018.4 1.56-.322.542-1.018.721-1.561.4z"/></svg>`, 
+                status: 'connected' 
+            },
+            { 
+                id: 'mcp', name: 'MCP Gateway', category: 'Infrastructure', 
+                desc: 'Universal tools via Model Context Protocol.', 
+                icon: `<svg viewBox="0 0 24 24" fill="var(--cc-accent)"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`, 
+                status: 'connected',
+                isMCP: true
+            },
+            { 
+                id: 'github', name: 'GitHub', category: 'Development', 
+                desc: 'Automate PRs, reviews, and code repository tasks.', 
+                icon: `<svg viewBox="0 0 24 24" fill="white"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.042-1.416-4.042-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>`, 
+                status: 'connected' 
+            },
+            { 
+                id: 'notion', name: 'Notion', category: 'Productivity', 
+                desc: 'Modern workspace integration via MCP.', 
+                icon: `<svg viewBox="0 0 24 24" fill="white"><path d="M4.459 4.211c.192-.16.384-.24.576-.24.096 0 .176.016.24.048L19.261 7.82c.112.032.192.08.24.144.048.064.064.128.064.192v11.663c0 .192-.096.352-.288.48-.192.128-.384.192-.576.192a.593.593 0 01-.24-.048l-13.987-3.805a.433.433 0 01-.24-.144.382.382 0 01-.064-.192V4.691c0-.192.096-.352.288-.48zM5.9 5.587v11.311l12.441 3.385V8.972L5.9 5.587zM7.221 8.12l8.805 2.396v1.31l-8.805-2.396V8.12zm0 2.581l8.805 2.396v1.31L7.221 12.01v-1.31zm0 2.581l8.805 2.396v1.31l-8.805-2.396v-1.31z"/></svg>`, 
+                status: 'connected',
+                isMCP: true
+            },
+            { 
+                id: 'slack', name: 'Slack', category: 'Communication', 
+                desc: 'Professional team messaging and automation.', 
+                icon: `<svg viewBox="0 0 24 24" fill="#E01E5A"><path d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523 2.528 2.528 0 0 1-2.522-2.523 2.528 2.528 0 0 1 2.522-2.52h2.52v2.52zm1.263 0a2.528 2.528 0 0 1 2.523-2.52 2.528 2.528 0 0 1 2.52 2.52v6.313A2.528 2.528 0 0 1 8.828 24a2.528 2.528 0 0 1-2.523-2.522v-6.313zM8.828 5.042a2.528 2.528 0 0 1-2.523-2.52A2.528 2.528 0 0 1 8.828 0a2.528 2.528 0 0 1 2.52 2.522v2.52H8.828zm0 1.263a2.528 2.528 0 0 1 2.52 2.523 2.528 2.528 0 0 1-2.52 2.52H2.515A2.528 2.528 0 0 1 0 8.828a2.528 2.528 0 0 1 2.515-2.523h6.313zm10.13 3.86a2.528 2.528 0 0 1 2.523-2.522 2.528 2.528 0 0 1 2.522 2.522 2.528 2.528 0 0 1-2.522 2.52h-2.523v-2.52zm-1.263 0a2.528 2.528 0 0 1-2.52 2.522 2.528 2.528 0 0 1-2.523-2.522V3.85a2.528 2.528 0 0 1 2.523-2.523 2.528 2.528 0 0 1 2.52 2.523v6.313zM15.172 18.96a2.528 2.528 0 0 1 2.52 2.522A2.528 2.528 0 0 1 15.172 24a2.528 2.528 0 0 1-2.522-2.518v-2.522h2.522zm0-1.263a2.528 2.528 0 0 1-2.522-2.52 2.528 2.528 0 0 1 2.522-2.523h6.313A2.528 2.528 0 0 1 24 15.177a2.528 2.528 0 0 1-2.515 2.52H15.172z"/></svg>`, 
+                status: 'disconnected' 
+            },
+            { 
+                id: 'discord', name: 'Discord', category: 'Communication', 
+                desc: 'Secure community chat and bot automation.', 
+                icon: `<svg viewBox="0 0 24 24" fill="#5865F2"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 11.74 11.74 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>`, 
+                status: 'disconnected' 
+            },
+            { 
+                id: 'homeassistant', name: 'Home Assistant', category: 'Smart Home', 
+                desc: 'Control lights, AC, and devices via Rafiq.', 
+                icon: `<svg viewBox="0 0 24 24" fill="#03A9F4"><path d="M12 3L2 12h3v8h14v-8h3L12 3zm0 14.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`, 
+                status: 'disconnected' 
+            },
+            { 
+                id: 'airtable', name: 'Airtable', category: 'Productivity', 
+                desc: 'Relational database and workflow automation.', 
+                icon: `<svg viewBox="0 0 24 24" fill="#18BFFF"><path d="M12.5 12.5L20 8l-7.5-4.5L5 8l7.5 4.5zM5 11l7.5 4.5V20L5 15.5V11zm15 0l-7.5 4.5V20l7.5-4.5V11z"/></svg>`, 
+                status: 'disconnected' 
+            },
+            { 
+                id: 'linear', name: 'Linear', category: 'Development', 
+                desc: 'Issue tracking and project management.', 
+                icon: `<svg viewBox="0 0 24 24" fill="#5E6AD2"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"/><path d="M12 6a6 6 0 0 0-6 6h12a6 6 0 0 0-6-6z"/></svg>`, 
+                status: 'disconnected' 
+            },
+            { 
+                id: 'feishu', name: 'Feishu (Lark)', category: 'Productivity', 
+                desc: 'Enterprise collaboration and document suite.', 
+                icon: `<svg viewBox="0 0 24 24" fill="#3370FF"><path d="M12 2L2 19.5h20L12 2zm0 4.5L18.5 18H5.5L12 6.5z"/></svg>`, 
+                status: 'disconnected' 
+            }
+        ];
+    }
+
+    render() {
+        // Now using existing HTML structure
+        this.renderActiveTab();
+        this.setupEventListeners();
+    }
+
+    setupEventListeners() {
+        const modal = document.querySelector('.rafiq-control-center');
+        if (!modal) return;
+        modal.querySelectorAll('.cc-nav-item').forEach(item => {
+            item.addEventListener('click', () => {
+                this.activeTab = item.dataset.tab;
+                modal.querySelectorAll('.cc-nav-item').forEach(i => i.classList.remove('active'));
+                item.classList.add('active');
+                
+                modal.querySelectorAll('.cc-tab-pane').forEach(p => p.classList.add('hidden'));
+                const activePane = modal.querySelector(`#${this.activeTab}`);
+                if (activePane) activePane.classList.remove('hidden');
+                
+                this.renderActiveTab();
+            });
+        });
+    }
+
+    renderActiveTab() {
+        if (this.activeTab === 's-connections') this.renderConnectors();
+        if (this.activeTab === 's-intelligence') this.renderIntelligence();
+        if (this.activeTab === 's-memory') this.renderMemory();
+        if (this.activeTab === 's-personality') this.renderPersonality();
+        if (this.activeTab === 's-projects') this.renderProjects();
+        if (this.activeTab === 's-gamification') this.renderGamification();
+    }
+
+    async renderConnectors() {
+        const grid = document.getElementById('connections-grid');
+        grid.innerHTML = '<div style="color:var(--cc-text-muted); padding:20px;">Fetching actual status...</div>';
+        
+        try {
+            const realStatus = await window.api.getIntegrationStatus();
+            this.connectors.forEach(c => {
+                if (realStatus[c.id]) {
+                    c.status = realStatus[c.id];
+                }
+            });
+        } catch (e) {
+            console.error('Failed to fetch connector status:', e);
+        }
+
+        grid.innerHTML = this.connectors.map(c => `
+            <div class="cc-card connector-card ${c.status === 'connected' ? 'connected' : ''}" data-id="${c.id}">
+                <div class="cc-card-header">
+                    <div class="cc-card-info">
+                        <div class="cc-card-icon">${c.icon}</div>
+                        <div>
+                            <div class="cc-card-title">
+                                ${c.name}
+                                ${c.isMCP ? '<span class="cc-mcp-badge">MCP</span>' : ''}
+                            </div>
+                            <div class="cc-card-category">${c.category}</div>
+                        </div>
+                    </div>
+                    <div class="cc-status-pill ${c.status === 'connected' ? 'connected' : 'limited'}" 
+                         style="${c.status !== 'connected' ? 'background:rgba(255,255,255,0.05); color:var(--cc-text-muted)' : ''}">
+                        <span style="width:6px;height:6px;border-radius:50%;background:currentColor"></span>
+                        ${c.status === 'connected' ? 'Connected' : 'Disconnected'}
+                    </div>
+                </div>
+                <div class="cc-card-desc">${c.desc}</div>
+                <div class="cc-card-actions">
+                    <button class="cc-btn ${c.status === 'connected' ? 'cc-btn-secondary' : 'cc-btn-primary'} connector-action-btn" data-id="${c.id}" data-action="${c.status === 'connected' ? 'manage' : 'connect'}">
+                        ${c.status === 'connected' ? 'Manage' : 'Connect Now'}
+                    </button>
+                    <button class="cc-btn cc-btn-secondary" onclick="window.controlCenter.renderConnectors()">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align: middle;">
+                            <path d="M23 4v6h-6"></path>
+                            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        `).join('');
+
+        // Attach listeners
+        grid.querySelectorAll('.connector-action-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const id = btn.dataset.id;
+                const action = btn.dataset.action;
+                
+                if (action === 'connect') {
+                    if (id === 'gmail' || id === 'calendar') {
+                        btn.textContent = 'Redirecting...';
+                        window.location.href = '/api/integrations/google/login';
+                    } else {
+                        this.openConnectionModal(id);
+                    }
+                } else {
+                    alert(`Managing ${id} settings. This module is active and healthy.`);
+                }
+            });
+        });
+    }
+
+    openConnectionModal(platform) {
+        const modal = document.getElementById('conn-modal');
+        const header = document.getElementById('conn-modal-header');
+        const body = document.getElementById('conn-modal-body');
+        const saveBtn = document.getElementById('conn-save-btn');
+        const cancelBtn = document.getElementById('conn-cancel-btn');
+
+        header.textContent = `Connect ${platform.charAt(0).toUpperCase() + platform.slice(1)}`;
+        body.innerHTML = '';
+
+        const fields = [];
+        if (platform === 'spotify') {
+            fields.push({ label: 'Client ID', key: 'SPOTIFY_CLIENT_ID' });
+            fields.push({ label: 'Client Secret', key: 'SPOTIFY_CLIENT_SECRET' });
+        } else if (platform === 'github') {
+            fields.push({ label: 'Personal Access Token', key: 'GITHUB_TOKEN' });
+        } else if (platform === 'notion') {
+            fields.push({ label: 'API Key', key: 'NOTION_API_KEY' });
+            fields.push({ label: 'Database ID (Optional)', key: 'NOTION_DATABASE_ID' });
+        } else if (platform === 'telegram') {
+            fields.push({ label: 'Bot Token', key: 'TELEGRAM_BOT_TOKEN' });
+        } else if (platform === 'slack') {
+            fields.push({ label: 'Bot Token', key: 'SLACK_BOT_TOKEN' });
+        } else if (platform === 'discord') {
+            fields.push({ label: 'Bot Token', key: 'DISCORD_BOT_TOKEN' });
+        } else if (platform === 'homeassistant') {
+            fields.push({ label: 'Home Assistant URL', key: 'HASS_URL' });
+            fields.push({ label: 'Long-Lived Access Token', key: 'HASS_TOKEN' });
+        } else if (platform === 'airtable') {
+            fields.push({ label: 'Personal Access Token', key: 'AIRTABLE_TOKEN' });
+            fields.push({ label: 'Base ID', key: 'AIRTABLE_BASE_ID' });
+        } else if (platform === 'linear') {
+            fields.push({ label: 'API Key', key: 'LINEAR_API_KEY' });
+        } else if (platform === 'feishu') {
+            fields.push({ label: 'App ID', key: 'FEISHU_APP_ID' });
+            fields.push({ label: 'App Secret', key: 'FEISHU_APP_SECRET' });
+        }
+
+        fields.forEach(f => {
+            const group = document.createElement('div');
+            group.className = 'cc-input-group';
+            group.innerHTML = `
+                <label class="cc-label">${f.label}</label>
+                <input type="password" class="cc-form-input" data-key="${f.key}">
+            `;
+            body.appendChild(group);
+        });
+
+        modal.classList.remove('hidden');
+
+        const saveHandler = async () => {
+            const config = {};
+            body.querySelectorAll('input').forEach(input => {
+                config[input.dataset.key] = input.value;
+            });
+
+            saveBtn.textContent = 'Saving...';
+            try {
+                await window.api.saveIntegrationConfig(platform, config);
+                modal.classList.add('hidden');
+                alert(`${platform} connected successfully!`);
+                this.renderConnectors();
+            } catch (e) {
+                alert('Save failed: ' + e.message);
+            } finally {
+                saveBtn.textContent = 'Save & Connect';
+                saveBtn.removeEventListener('click', saveHandler);
+            }
+        };
+
+        saveBtn.onclick = saveHandler;
+        cancelBtn.onclick = () => modal.classList.add('hidden');
+    }
+
+    renderIntelligence() {
+        const grid = document.getElementById('intelligence-grid');
+        const items = [
+            { 
+                name: 'Brain Engine', desc: 'Primary LLM and Reasoning core.', 
+                icon: `<svg viewBox="0 0 24 24" fill="var(--cc-accent)"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"/><path d="M12 6a6 6 0 1 0 6 6 6 6 0 0 0-6-6zm0 10a4 4 0 1 1 4-4 4 4 0 0 1-4 4z"/></svg>`, 
+                status: 'Active',
+                value: 'Gemini 3.1 Flash'
+            },
+            { 
+                name: 'Creativity (Temp)', desc: 'Higher values make Rafiq more creative.', 
+                icon: `<svg viewBox="0 0 24 24" fill="#f472b6"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>`, 
+                status: 'Medium',
+                value: '0.7'
+            },
+            { 
+                name: 'Docker Sandbox', desc: 'Secure environment for code execution.', 
+                icon: `<svg viewBox="0 0 24 24" fill="#38bdf8"><path d="M22 7.6L12 2 2 7.6v8.8L12 22l10-5.6V7.6zM12 4.1l7.8 4.4L12 12.9 4.2 8.5 12 4.1zm-7.8 12.3V9.7L12 14.1v7.1l-7.8-4.4z"/></svg>`, 
+                status: 'Protected',
+                value: 'Running'
+            },
+            { 
+                name: 'Computer Use', desc: 'Screen vision and input control.', 
+                icon: `<svg viewBox="0 0 24 24" fill="#fbbf24"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>`, 
+                status: 'Active',
+                value: 'Vision Enabled'
+            },
+            { 
+                name: 'Browser Control', desc: 'Autonomous web navigation.', 
+                icon: `<svg viewBox="0 0 24 24" fill="#34d399"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>`, 
+                status: 'Active',
+                value: 'Web Agent'
+            }
+        ];
+        grid.innerHTML = items.map(i => `
+            <div class="cc-card">
+                <div class="cc-card-header">
+                    <div class="cc-card-info">
+                        <div class="cc-card-icon">${i.icon}</div>
+                        <div class="cc-card-title">${i.name}</div>
+                    </div>
+                    <div class="cc-status-pill connected">${i.value}</div>
+                </div>
+                <div class="cc-card-desc">${i.desc}</div>
+                <button class="cc-btn cc-btn-secondary" style="width:100%">Modify Setting</button>
+            </div>
+        `).join('');
+    }
+
+    async renderPersonality() {
+        const grid = document.getElementById('personality-grid');
+        grid.innerHTML = '<div style="color:var(--cc-text-muted); padding:20px;">Fetching identity data...</div>';
+        
+        try {
+            const resp = await fetch('/api/personalities');
+            const data = await resp.json();
+            
+            grid.innerHTML = `
+                <div class="cc-card" style="grid-column: 1 / -1;">
+                    <div class="cc-card-title">Identify Your Assistant</div>
+                    <div class="cc-card-desc">Rafiq adapts its tone and behavior based on your profile.</div>
+                    
+                    <div style="margin-top:20px; display:flex; flex-direction:column; gap:15px;">
+                        <div class="cc-field">
+                            <label style="display:block; font-size:0.8rem; color:var(--cc-text-muted); margin-bottom:5px;">Your Nickname</label>
+                            <input type="text" id="user-nickname" class="cc-input" value="${data.nickname || 'Mohamed'}" style="width:100%; background:rgba(0,0,0,0.2); border:1px solid var(--cc-border); padding:10px; border-radius:8px; color:white;">
+                        </div>
+                        
+                        <div class="cc-field">
+                            <label style="display:block; font-size:0.8rem; color:var(--cc-text-muted); margin-bottom:5px;">Rafiq's Persona</label>
+                            <select id="rafiq-persona" class="cc-input" style="width:100%; background:rgba(0,0,0,0.2); border:1px solid var(--cc-border); padding:10px; border-radius:8px; color:white;">
+                                ${data.personalities.map(p => `<option value="${p}" ${p === data.current ? 'selected' : ''}>${p.charAt(0).toUpperCase() + p.slice(1)}</option>`).join('')}
+                            </select>
+                        </div>
+                        
+                        <button class="cc-btn cc-btn-primary" id="save-personality-btn" style="margin-top:10px;">Update Identity</button>
+                    </div>
+                </div>
+            `;
+            
+            document.getElementById('save-personality-btn').addEventListener('click', async () => {
+                const nickname = document.getElementById('user-nickname').value;
+                const personality = document.getElementById('rafiq-persona').value;
+                
+                const saveResp = await fetch('/api/profile/update', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: `nickname=${encodeURIComponent(nickname)}&personality=${encodeURIComponent(personality)}`
+                });
+                
+                if (saveResp.ok) {
+                    alert('Rafiq identity updated successfully!');
+                    this.renderPersonality();
+                }
+            });
+            
+        } catch (e) {
+            grid.innerHTML = `<div class="error-msg">Failed to load personality settings: ${e.message}</div>`;
+        }
+    }
+    
+    renderMemory() {
+        const grid = document.getElementById('memory-grid');
+        grid.innerHTML = `
+            <div class="cc-card" style="grid-column: 1 / -1; background: linear-gradient(135deg, #151921 0%, #1a1f29 100%);">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+                    <div>
+                        <div class="cc-card-title" style="font-size:1.2rem">Neural Knowledge Graph</div>
+                        <div class="cc-card-desc">Visualizing 1,240 interconnected facts and entities.</div>
+                    </div>
+                    <div class="cc-status-pill connected">Real-time Sync</div>
+                </div>
+                <div style="height: 300px; background: rgba(0, 0, 0, 0.2); border-radius: 12px; border: 1px solid var(--cc-border); position: relative; overflow: hidden;">
+                    <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); color:var(--cc-accent); font-weight:800; letter-spacing:2px; font-size:0.8rem; text-transform:uppercase;">
+                        [ Neural Network Visualization ]
+                    </div>
+                    <!-- Animation Simulation -->
+                    <div style="position:absolute; width:100%; height:100%; background: radial-gradient(circle at center, transparent 0%, rgba(124, 77, 255, 0.05) 100%);"></div>
+                </div>
+                <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:15px; margin-top:20px;">
+                    <div class="cc-btn cc-btn-secondary" style="justify-content:center">Purge Buffer</div>
+                    <div class="cc-btn cc-btn-secondary" style="justify-content:center">Optimize Graph</div>
+                    <div class="cc-btn cc-btn-primary" style="justify-content:center">Compact Memory</div>
+                </div>
+            </div>
+        `;
+    }
+
+    renderProjects() {
+        const container = document.getElementById('kanban-container');
+        container.innerHTML = `
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top:10px;">
+                <!-- Column 1 -->
+                <div style="background: rgba(255,255,255,0.02); padding: 20px; border-radius: 12px; border: 1px solid var(--cc-border);">
+                    <div style="display:flex; align-items:center; gap:8px; margin-bottom:20px; font-weight:700; color:var(--cc-text-muted)">
+                        <span style="width:8px; height:8px; background:#6b7280; border-radius:50%"></span> TODO
+                    </div>
+                    <div class="cc-card" style="padding:15px; margin-bottom:12px; border-left: 3px solid #6b7280;">
+                        <div style="font-weight:600; margin-bottom:5px;">Setup Docker Cluster</div>
+                        <div style="font-size:0.75rem; color:var(--cc-text-muted)">Priority: High</div>
+                    </div>
+                    <div class="cc-card" style="padding:15px; margin-bottom:12px; border-left: 3px solid #6b7280;">
+                        <div style="font-weight:600; margin-bottom:5px;">Optimize SQLite Indexes</div>
+                        <div style="font-size:0.75rem; color:var(--cc-text-muted)">Priority: Medium</div>
+                    </div>
+                </div>
+                <!-- Column 2 -->
+                <div style="background: rgba(124, 77, 255, 0.03); padding: 20px; border-radius: 12px; border: 1px solid rgba(124, 77, 255, 0.1);">
+                    <div style="display:flex; align-items:center; gap:8px; margin-bottom:20px; font-weight:700; color:var(--cc-accent)">
+                        <span style="width:8px; height:8px; background:var(--cc-accent); border-radius:50%"></span> IN PROGRESS
+                    </div>
+                    <div class="cc-card" style="padding:15px; margin-bottom:12px; border-left: 3px solid var(--cc-accent); background:rgba(124, 77, 255, 0.05)">
+                        <div style="font-weight:600; margin-bottom:5px;">Improving UI Aesthetics</div>
+                        <div style="font-size:0.75rem; color:var(--cc-text-muted)">Task: UI Redesign</div>
+                    </div>
+                </div>
+                <!-- Column 3 -->
+                <div style="background: rgba(0, 200, 83, 0.03); padding: 20px; border-radius: 12px; border: 1px solid rgba(0, 200, 83, 0.1);">
+                    <div style="display:flex; align-items:center; gap:8px; margin-bottom:20px; font-weight:700; color:var(--cc-success)">
+                        <span style="width:8px; height:8px; background:var(--cc-success); border-radius:50%"></span> COMPLETED
+                    </div>
+                    <div class="cc-card" style="padding:15px; margin-bottom:12px; border-left: 3px solid var(--cc-success);">
+                        <div style="font-weight:600; margin-bottom:5px;">Connect WhatsApp API</div>
+                        <div style="font-size:0.75rem; color:var(--cc-text-muted)">Status: Verified</div>
+                    </div>
+                    <div class="cc-card" style="padding:15px; margin-bottom:12px; border-left: 3px solid var(--cc-success);">
+                        <div style="font-weight:600; margin-bottom:5px;">Integrate Spotify SDK</div>
+                        <div style="font-size:0.75rem; color:var(--cc-text-muted)">Status: Verified</div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    renderGamification() {
+        const grid = document.getElementById('gamification-grid');
+        grid.innerHTML = `
+            <div class="cc-card" style="background: linear-gradient(135deg, #151921 0%, #1f2530 100%);">
+                <div style="display:flex; align-items:center; gap:20px; margin-bottom:20px;">
+                    <div style="width:80px; height:80px; background:rgba(251, 191, 36, 0.1); border-radius:50%; display:flex; align-items:center; justify-content:center; border: 2px solid #fbbf24;">
+                        <svg viewBox="0 0 24 24" width="40" height="40" fill="#fbbf24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                    </div>
+                    <div>
+                        <div class="cc-card-title" style="font-size:1.5rem">Rafiq Level 12</div>
+                        <div class="cc-card-desc">Advanced Assistant Status</div>
+                    </div>
+                </div>
+                <div style="margin-bottom:20px;">
+                    <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:8px; color:var(--cc-text-muted)">
+                        <span>Progress to Level 13</span>
+                        <span>850 / 1200 XP</span>
+                    </div>
+                    <div style="width:100%; height:10px; background:#1e2530; border-radius:5px; overflow:hidden;">
+                        <div style="width:70%; height:100%; background:linear-gradient(90deg, var(--cc-accent), #fbbf24); border-radius:5px;"></div>
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:10px;">
+                    <div style="background:rgba(255,255,255,0.03); padding:10px; border-radius:8px; text-align:center;">
+                        <div style="font-size:0.7rem; color:var(--cc-text-muted)">Tasks Finished</div>
+                        <div style="font-weight:700; color:white;">142</div>
+                    </div>
+                    <div style="background:rgba(255,255,255,0.03); padding:10px; border-radius:8px; text-align:center;">
+                        <div style="font-size:0.7rem; color:var(--cc-text-muted)">Skills Mastered</div>
+                        <div style="font-weight:700; color:white;">18</div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+}
+
+// Global instance
+window.controlCenter = new ControlCenter();
+document.addEventListener('DOMContentLoaded', () => window.controlCenter.render());

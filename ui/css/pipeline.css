@@ -1,25 +1,25 @@
 /* ── The Ultimate Professional Nizam Pipeline (Glowing) ── */
 :root {
-    --n-bg: #151926;
-    --n-header: #1c2136;
-    --n-row: #222842;
-    --n-accent: #3b82f6;
+    --n-bg: #0d0d0d;
+    --n-header: #1a1a1a;
+    --n-row: #141414;
+    --n-accent: #7c4dff;
     --n-purple: #a855f7;
     --n-pink: #ec4899;
-    --n-done: #10b981;
+    --n-done: #00f2fe;
     --n-border: rgba(255, 255, 255, 0.1);
 }
 
 .pipeline-tracker-wrapper, .pipeline-completed-block {
     width: 100%;
     margin: 25px 0;
-    background: #1a1d2b;
+    background: var(--n-bg);
     border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid var(--n-border);
     overflow: hidden;
     display: flex !important;
     flex-direction: column !important;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
     transition: all 0.3s ease;
 }
 
@@ -34,7 +34,7 @@
     flex-direction: row !important;
     align-items: center !important;
     padding: 16px 20px !important;
-    background: #1c2136 !important; /* Force solid color */
+    background: var(--n-header) !important; /* Force solid color */
     gap: 16px !important;
     border-bottom: 1px solid var(--n-border) !important;
     cursor: pointer;
@@ -128,10 +128,10 @@
 
 /* Glowing Step Numbers */
 .pipeline-step:nth-child(2) .step-number-circle { 
-    background: rgba(59, 130, 246, 0.15); 
+    background: rgba(124, 77, 255, 0.15); 
     border: 2px solid var(--n-accent); 
     color: var(--n-accent);
-    box-shadow: 0 0 12px rgba(59, 130, 246, 0.3);
+    box-shadow: 0 0 12px rgba(124, 77, 255, 0.3);
 }
 .pipeline-step:nth-child(3) .step-number-circle { 
     background: rgba(168, 85, 247, 0.15); 
@@ -172,8 +172,8 @@
 .step-block-timer { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: rgba(255, 255, 255, 0.3); }
 
 /* Active/Done Glows */
-.pipeline-step.active .step-block-title { color: var(--n-accent); text-shadow: 0 0 8px rgba(59, 130, 246, 0.4); }
-.pipeline-step.done .step-number-circle { border-color: var(--n-done) !important; color: var(--n-done) !important; background: rgba(16, 185, 129, 0.15) !important; box-shadow: 0 0 12px rgba(16, 185, 129, 0.3); }
+.pipeline-step.active .step-block-title { color: var(--n-accent); text-shadow: 0 0 8px rgba(124, 77, 255, 0.4); }
+.pipeline-step.done .step-number-circle { border-color: var(--n-done) !important; color: var(--n-done) !important; background: rgba(0, 242, 254, 0.15) !important; box-shadow: 0 0 12px rgba(0, 242, 254, 0.3); }
 
 /* ── Body Content ── */
 .step-block-body {

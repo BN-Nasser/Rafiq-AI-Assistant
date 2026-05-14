@@ -66,16 +66,26 @@ class TaskAggregator:
             errors.append(f"Notion failed: {e}")
             logger.error(f"Notion fetch error: {e}")
 
-        # Source 2: Schedule / Calendar
+        # Source 2: Google Calendar / Schedule
         try:
+            # 2a. Real-time Google Calendar
+            try:
+                from agents.tools.google.calendar_tool import CalendarTool
+                google_cal = CalendarTool()
+                google_events = google_cal.get_upcoming_events(limit=10)
+                all_tasks.extend(google_events)
+                logger.info(f"Google Calendar: {len(google_events)} events")
+            except Exception as e:
+                logger.warning(f"Google Calendar direct fetch failed: {e}")
+
+            # 2b. Legacy Schedule DB (Fallback)
             schedule_tasks = self._fetch_schedule(config)
             all_tasks.extend(schedule_tasks)
-            logger.info(
-                f"Schedule: {len(schedule_tasks)} tasks"
-            )
+            if schedule_tasks:
+                logger.info(f"Schedule DB: {len(schedule_tasks)} tasks")
         except Exception as e:
-            errors.append(f"Schedule failed: {e}")
-            logger.error(f"Schedule fetch error: {e}")
+            errors.append(f"Calendar/Schedule failed: {e}")
+            logger.error(f"Calendar/Schedule fetch error: {e}")
 
         # Source 3: Local MD task files
         try:
