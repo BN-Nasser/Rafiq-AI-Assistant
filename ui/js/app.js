@@ -489,11 +489,10 @@ async function sendMessage() {
   state.files.forEach((f) => fd.append('files', f));
   state.files = [];
   renderFilePreview();
-
-  // Create AI message placeholder immediately so we can attach the pipeline to it
-  const aiMsg = addChatMessage(messages, 'ai', '', 'Rafiq');
-  const tracker = showPipelineTracker(aiMsg, 'Rafiq thought process');
+  // Create the tracker as a separate block in the chat
+  const tracker = showPipelineTracker(messages, 'Rafiq thought process');
   const startedAt = Date.now();
+  let aiMsg = null;
 
   try {
     const res = await api.sendMessage(fd);
@@ -571,23 +570,15 @@ async function sendMessage() {
     const reply = String(finalPayload.reply || finalPayload.chat_reply || '').trim();
     const attachments = finalPayload.attachments || [];
 
-    // Update the placeholder message with the final content
-    const contentDiv = aiMsg.querySelector('.message-content');
-    if (contentDiv) {
-        contentDiv.innerHTML = parseMarkdown(reply || (finalPayload.code_execution_result ? '' : 'No response received.'));
-        // Highlight code if any
-        contentDiv.querySelectorAll('pre code').forEach((block) => {
-            hljs.highlightElement(block);
-        });
-    }
-    
+    // Create the final AI message bubble AFTER the thinking process
+    aiMsg = addChatMessage(messages, 'ai', reply || (finalPayload.code_execution_result ? '' : 'No response received.'), 'Rafiq', attachments);
     recordMessage('ai', reply, attachments);
 
     if (finalPayload.code_execution_result) {
         const codeResultEl = renderCodeExecutionResult(finalPayload.code_execution_result);
         aiMsg.appendChild(codeResultEl);
     }
-
+    
     // Automatically collapse pipeline after finishing
     setTimeout(() => {
         const dropdown = tracker.wrapper.querySelector('.pipeline-dropdown');
@@ -596,7 +587,6 @@ async function sendMessage() {
         if (arrow) arrow.style.transform = "rotate(0deg)";
         tracker.wrapper.classList.remove('expanded');
         
-        // Finalize visual state
         const statusIcon = tracker.wrapper.querySelector('.pill-status-icon');
         const statusText = tracker.wrapper.querySelector('.pill-status-text');
         if (statusIcon) {
@@ -625,12 +615,15 @@ async function sendMessage() {
   } catch (e) {
     removeTypingIndicator();
     const errTxt = `Error: ${e.message || 'failed to send message'}`;
-    const contentDiv = aiMsg.querySelector('.message-content');
-    if (contentDiv) contentDiv.textContent = errTxt;
+    if (aiMsg) {
+        const contentDiv = aiMsg.querySelector('.message-content');
+        if (contentDiv) contentDiv.textContent = errTxt;
+    } else {
+        addChatMessage(messages, 'ai', errTxt);
+    }
     recordMessage('ai', errTxt);
   }
 }
-
 
 function bindInputButton(btnId, inputId) {
   const btn = byId(btnId);

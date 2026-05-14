@@ -12,14 +12,20 @@
 
 .pipeline-tracker-wrapper, .pipeline-completed-block {
     width: 100%;
-    margin: 20px 0;
-    background: var(--n-bg);
-    border-radius: 14px;
-    border: 1px solid var(--n-border);
+    margin: 25px 0;
+    background: #1a1d2b;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
     overflow: hidden;
-    box-shadow: 0 25px 70px rgba(0, 0, 0, 0.6);
     display: flex !important;
     flex-direction: column !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    transition: all 0.3s ease;
+}
+
+.pipeline-tracker-wrapper.expanded {
+    border-color: rgba(255, 255, 255, 0.2);
+    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.4);
 }
 
 /* ── Header Block ── */
