@@ -34,14 +34,61 @@ const HEADER_ICONS = {
   report: `<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>`
 };
 
-const MODEL_ICONS = {
-  gemini: HEADER_ICONS.sun,
-  grok: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"></path><path d="M8 8h8v8H8z"></path></svg>`,
-  qwen: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"></rect><path d="M9 9h6v6H9z"></path></svg>`,
-  qwen3: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l9 5-9 5-9-5 9-5z"></path><path d="M3 12l9 5 9-5"></path><path d="M3 17l9 5 9-5"></path></svg>`,
-  phi3: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="M9 9h6v6H9z"></path></svg>`,
-  gemma: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l4 8-4 12-4-12 4-8z"></path></svg>`,
-  granite4: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"></path><path d="M6 21V7l6-4 6 4v14"></path><path d="M9 21v-8h6v8"></path></svg>`
+const MODEL_META = {
+  gemini: { 
+    name: "Gemini 3.1 Flash Lite", 
+    icon: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#8b5cf6" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>`,
+    type: "API",
+    color: "#a855f7"
+  },
+  grok: { 
+    name: "Llama 3.3 70B (Groq)", 
+    icon: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2"><path d="M12 2L2 22M22 2L12 22M2 2h20M2 22h20"/></svg>`,
+    type: "API",
+    color: "#ffffff"
+  },
+  phi3: { 
+    name: "Phi-3 3.8B (Local)", 
+    icon: `<svg viewBox="0 0 24 24" width="20" height="20"><path fill="#f35022" d="M1 1h10v10H1z"/><path fill="#80bb03" d="M13 1h10v10H13z"/><path fill="#00a1f1" d="M1 13h10v10H1z"/><path fill="#ffbb00" d="M13 13h10v10H13z"/></svg>`,
+    type: "Local",
+    color: "#10b981"
+  },
+  gemma: { 
+    name: "Gemma 2 4B (Local)", 
+    icon: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#f59e0b" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2v20M2 12h20"/></svg>`,
+    type: "Local",
+    color: "#10b981"
+  },
+  qwen: { 
+    name: "Qwen 3 4B", 
+    icon: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#10b981" stroke-width="2"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3z"/><path d="M12 12l9-4.5M12 12l-9-4.5M12 12v9"/></svg>`,
+    type: "Local",
+    color: "#10b981"
+  },
+  qwen3: { 
+    name: "Qwen 2.5 3B (Instruct)", 
+    icon: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#10b981" stroke-width="2"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3z"/><path d="M12 12l9-4.5M12 12l-9-4.5M12 12v9"/></svg>`,
+    type: "Local",
+    color: "#10b981"
+  },
+  qwen_coder: { 
+    name: "Qwen 2.5 Coder 3B", 
+    icon: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#10b981" stroke-width="2"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg>`,
+    type: "Local",
+    color: "#10b981"
+  },
+  granite4: { 
+    name: "IBM Granite 3.0", 
+    icon: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#6366f1" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M4 8h16M4 12h16M4 16h16"/></svg>`,
+    type: "Local",
+    color: "#10b981"
+  },
+  default: {
+    name: "AI Model",
+    icon: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>`,
+    type: "Local",
+    color: "#94a3b8"
+  }
 };
 
 async function initTopModelDropdown() {
@@ -51,13 +98,33 @@ async function initTopModelDropdown() {
   const icon = byId('current-model-icon');
   if (!modelTrigger || !modelOptions || !label || !icon) return;
 
-  // Set current provider/model from status for better UX
+  // Set current provider/model from status or localStorage for persistence
   try {
-    const st = await (await fetch('/api/models/status')).json();
-    const provider = st?.api_provider || 'api';
-    const model = st?.api_model || '';
-    label.textContent = provider + (model ? ` • ${model}` : '');
-    icon.innerHTML = MODEL_ICONS[provider] || HEADER_ICONS.sun;
+    const savedModel = localStorage.getItem('rafiq_preferred_model');
+    if (savedModel) {
+        const id = savedModel.toLowerCase();
+        let meta = MODEL_META.default;
+        for (const k in MODEL_META) {
+            if (id.includes(k)) { meta = MODEL_META[k]; break; }
+        }
+        label.textContent = meta.name;
+        icon.innerHTML = meta.icon;
+        // Ensure backend is in sync
+        api.loadModel(savedModel).catch(() => {});
+    } else {
+        const st = await (await fetch('/api/models/status')).json();
+        const provider = st?.api_provider || 'api';
+        const model = st?.api_model || '';
+        
+        const id = model.toLowerCase();
+        let meta = MODEL_META.default;
+        const sortedKeys = Object.keys(MODEL_META).sort((a, b) => b.length - a.length);
+        for (const k of sortedKeys) {
+            if (id === k || id.includes(k)) { meta = MODEL_META[k]; break; }
+        }
+        label.textContent = meta.name;
+        icon.innerHTML = meta.icon;
+    }
   } catch {
     // ignore
   }
@@ -73,12 +140,27 @@ async function initTopModelDropdown() {
     const list = Array.isArray(res?.models) ? res.models : [];
     modelOptions.innerHTML = list
       .map((m) => {
-        const key = String(m);
-        const svg = MODEL_ICONS[key] || `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle></svg>`;
+        const id = String(m).toLowerCase();
+        let meta = MODEL_META.default;
+        
+        // Sort keys by length descending to match more specific IDs first (e.g. qwen3 before qwen)
+        const sortedKeys = Object.keys(MODEL_META).sort((a, b) => b.length - a.length);
+        for (const k of sortedKeys) {
+          if (id === k || id.includes(k)) {
+            meta = MODEL_META[k];
+            break;
+          }
+        }
+
+        const typeColor = meta.type === 'API' ? '#a855f7' : '#10b981';
+        
         return `
-          <button class="model-option-btn" data-model="${key}" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;color:white;background:transparent;border:none;cursor:pointer;">
-            <span style="display:inline-flex;opacity:.9">${svg}</span>
-            <span>${key}</span>
+          <button class="model-option-btn" data-model="${m}" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px;color:white;background:transparent;border:none;cursor:pointer;transition:background 0.2s;border-radius:8px;" onmouseover="this.style.background='rgba(255,255,255,0.05)'" onmouseout="this.style.background='transparent'">
+            <span style="display:inline-flex;flex-shrink:0;">${meta.icon}</span>
+            <div style="flex:1;display:flex;flex-direction:column;gap:2px;">
+              <span style="font-size:0.95rem;font-weight:600;">${meta.name}</span>
+              <span style="font-size:0.7rem;color:${typeColor};font-weight:800;letter-spacing:0.5px;text-transform:uppercase;">${meta.type}</span>
+            </div>
           </button>`;
       })
       .join('');
@@ -86,9 +168,23 @@ async function initTopModelDropdown() {
     modelOptions.querySelectorAll('.model-option-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const m = btn.getAttribute('data-model') || '';
-        label.textContent = m || 'Model';
-        icon.innerHTML = MODEL_ICONS[m] || HEADER_ICONS.sun;
+        const id = m.toLowerCase();
+        
+        // Persist selection
+        localStorage.setItem('rafiq_preferred_model', m);
+        
+        let meta = MODEL_META.default;
+        for (const k in MODEL_META) {
+            if (id.includes(k)) { meta = MODEL_META[k]; break; }
+        }
+        label.textContent = meta.name;
+        icon.innerHTML = meta.icon;
         modelOptions.classList.add('hidden');
+        
+        // Tell backend to load this model
+        api.loadModel(m).catch(err => {
+            console.error('Failed to load model on backend:', err);
+        });
       });
     });
   } catch (e) {
@@ -679,7 +775,7 @@ function init() {
     const s = sessions?.[sessionId];
     const hasMsgs = Boolean(s?.messages?.length);
     if (chatHistory && !hasMsgs) {
-      const welcome = "Welcome — I'm Rafiq. Ask for a Daily Briefing, open the Email Agent, or request files/images from your device.";
+      const welcome = "Hi, I'm Rafiq, your AI companion. I can help with Daily Briefings, Emails, and managing your files. What's on your mind?";
       addChatMessage(chatHistory, 'ai', welcome, 'Rafiq');
       recordMessage('ai', welcome);
     }
