@@ -60,13 +60,13 @@ def run_eda(
             }
             
             if p_missing > 0.20:
-                result.insights.append(Insight("missing", col, f"نسبة مفقودة عالية ({p_missing*100:.1f}%)", "high"))
+                result.insights.append(Insight("missing", col, f"High missing ratio ({p_missing*100:.1f}%)", "high"))
             
             n_unique = series.nunique()
             if n_unique == 1:
-                result.insights.append(Insight("constant", col, "عمود ثابت — لا قيمة له", "low"))
+                result.insights.append(Insight("constant", col, "Constant column — no useful information", "low"))
             elif total_rows > 0 and (n_unique / total_rows) > 0.95:
-                result.insights.append(Insight("cardinality", col, "cardinality عالية جداً", "medium"))
+                result.insights.append(Insight("cardinality", col, "Extremely high cardinality", "medium"))
             
             if pd.api.types.is_numeric_dtype(series):
                 clean_s = series.dropna()
@@ -80,7 +80,7 @@ def run_eda(
                     }
                     
                     if abs(result.stats[col]["skewness"]) > 1.0:
-                        result.insights.append(Insight("skewness", col, "توزيع منحرف — يُنصح بـ log transform", "medium"))
+                        result.insights.append(Insight("skewness", col, "Skewed distribution — log transform recommended", "medium"))
                     
                     # Outliers using IQR
                     Q1 = clean_s.quantile(0.25)
@@ -90,7 +90,7 @@ def run_eda(
                     result.outliers[col] = int(outlier_count)
                     
                     if outlier_count > total_rows * 0.05:
-                        result.insights.append(Insight("outlier", col, f"شذوذ عالي ({outlier_count} قيمة)", "medium"))
+                        result.insights.append(Insight("outlier", col, f"High outlier count ({outlier_count} values)", "medium"))
 
         if len(numeric_df.columns) >= 2:
             corr_matrix = numeric_df.corr().abs()
@@ -101,12 +101,12 @@ def run_eda(
                 col1, col2 = pair
                 result.correlations.append({"pair": f"{col1} & {col2}", "value": float(val)})
                 if val > 0.85:
-                    result.insights.append(Insight("correlation", f"{col1} & {col2}", f"ارتباط عالٍ ({val:.2f}) — خطر multicollinearity", "high"))
+                    result.insights.append(Insight("correlation", f"{col1} & {col2}", f"High correlation ({val:.2f}) — risk of multicollinearity", "high"))
 
         if sum(m["count"] for m in result.missing.values()) > 0:
-            result.recommendations.append("معالجة القيم المفقودة (Imputation) قبل التدريب.")
+            result.recommendations.append("Perform data imputation for missing values before training.")
         if sum(result.outliers.values()) > 0:
-            result.recommendations.append("تحجيم القيم الشاذة (Robust Scaling/Clipping).")
+            result.recommendations.append("Handle outliers using Robust Scaling or Clipping.")
 
     except Exception as e:
         logger.error(f"EDA Engine Error: {e}", exc_info=True)

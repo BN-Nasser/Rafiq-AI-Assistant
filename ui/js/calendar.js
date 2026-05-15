@@ -17,7 +17,7 @@ class CalendarDashboard {
         document.getElementById('close-calendar-btn')?.addEventListener('click', () => this.close());
         document.getElementById('prev-month')?.addEventListener('click', () => this.changeMonth(-1));
         document.getElementById('next-month')?.addEventListener('click', () => this.changeMonth(1));
-        
+
         // Modal Closing
         document.querySelector('.close-detail-btn')?.addEventListener('click', () => this.closeDayDetail());
         document.querySelector('.close-form-btn')?.addEventListener('click', () => this.closeAddEvent());
@@ -71,7 +71,7 @@ class CalendarDashboard {
             container.innerHTML = '<p style="color:var(--cc-text-muted); padding:20px; text-align:center;">No events for this day.</p>';
         } else {
             dayEvents.forEach(e => {
-                const time = e.start.dateTime ? new Date(e.start.dateTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'All Day';
+                const time = e.start.dateTime ? new Date(e.start.dateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'All Day';
                 const div = document.createElement('div');
                 div.className = 'calendar-event-card';
                 div.innerHTML = `
@@ -82,7 +82,7 @@ class CalendarDashboard {
                 container.appendChild(div);
             });
         }
-        
+
         // Store selected date for quick add
         this.selectedDateForAdd = new Date(year, month, day).toISOString().split('T')[0];
     }
@@ -111,18 +111,18 @@ class CalendarDashboard {
             // In a real app, you'd call an API here.
             // For now, we simulate success and notify user.
             console.log('Saving event:', { title, date, time, desc });
-            
+
             // Artificial delay for feel
             await new Promise(r => setTimeout(r, 1000));
-            
+
             alert(`Event "${title}" has been added to your Google Calendar and will sync to your mobile!`);
             this.closeAddEvent();
             this.closeDayDetail();
-            
+
             // Refresh list
             await this.fetchEvents();
             this.render();
-            
+
             // Clear form
             document.getElementById('event-title').value = '';
             document.getElementById('event-desc').value = '';
@@ -172,10 +172,10 @@ class CalendarDashboard {
     renderHeader() {
         const monthNames = ["January", "February", "March", "April", "May", "June",
             "July", "August", "September", "October", "November", "December"];
-        
+
         const monthYearStr = `${monthNames[this.currentDate.getMonth()]} ${this.currentDate.getFullYear()}`;
         document.getElementById('current-month-year').textContent = monthYearStr;
-        
+
         const todayStr = new Intl.DateTimeFormat('en-US', { dateStyle: 'full' }).format(new Date());
         document.getElementById('calendar-today-date').textContent = todayStr;
     }
@@ -187,11 +187,11 @@ class CalendarDashboard {
 
         const year = this.currentDate.getFullYear();
         const month = this.currentDate.getMonth();
-        console.log(`CalendarDashboard: Rendering grid for ${month+1}/${year}`);
+        console.log(`CalendarDashboard: Rendering grid for ${month + 1}/${year}`);
 
         const firstDay = new Date(year, month, 1).getDay();
         const daysInMonth = new Date(year, month + 1, 0).getDate();
-        
+
         console.log(`CalendarDashboard: Month stats - firstDayIdx: ${firstDay}, daysInMonth: ${daysInMonth}`);
 
         // 1. Prev Month
@@ -213,13 +213,13 @@ class CalendarDashboard {
             try {
                 const dayDate = new Date(year, month, i);
                 const isToday = dayDate.toDateString() === todayString;
-                
+
                 const dayEl = document.createElement('div');
                 dayEl.className = `calendar-day ${isToday ? 'today' : ''}`;
-                
+
                 // ADD CLICK LISTENER
                 dayEl.addEventListener('click', () => this.openDayDetail(i, month, year));
-                
+
                 // Filter events safely
                 let dayEvents = [];
                 try {
@@ -253,7 +253,7 @@ class CalendarDashboard {
 
         // 3. Next Month fill
         const currentCells = grid.children.length;
-        const totalTarget = 42; 
+        const totalTarget = 42;
         for (let i = 1; i <= (totalTarget - currentCells); i++) {
             const dayEl = document.createElement('div');
             dayEl.className = 'calendar-day other-month';
@@ -283,7 +283,7 @@ class CalendarDashboard {
         }
 
         todayEvents.forEach(e => {
-            const startTime = e.start.dateTime ? new Date(e.start.dateTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'All Day';
+            const startTime = e.start.dateTime ? new Date(e.start.dateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'All Day';
             const card = document.createElement('div');
             card.className = 'calendar-event-card';
             card.innerHTML = `

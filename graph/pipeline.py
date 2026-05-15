@@ -3,33 +3,44 @@ from graph.state import GraphState
 from graph.nodes import (
     memory_recall_node, router_agent_node, memory_store_node,
     chat_node, briefing_node, email_node, file_node, meeting_node,
-    memory_op_node, github_node, dynamic_node, computer_use_node, code_node,
-    task_aggregator_node,
+    memory_op_node, dynamic_node, computer_use_node, code_node,
+    task_aggregator_node, task_planner_node,
     scout_setup_node, scout_search_node, scout_filter_node, scout_report_node,
     skill_retrieval_node, skill_extraction_node,
-    spotify_node, wallet_node, swe_node, mcp_node, gamification_node
+    spotify_node, wallet_node, swe_node, mcp_node, gamification_node, github_node
 )
 
 
 def route_after_router(state: GraphState) -> str:
     block = state.get("selected_block")
     BLOCK_TO_NODE = {
+        # Core Blocks (Standard Router Vocabulary)
         "chat":              "chat",
-        "briefing":          "briefing",
-        "daily_briefing":    "task_aggregator",
-        "email":             "email",
-        "scout":             "scout_setup",
-        "file_analysis":     "file",
-        "meeting_notes":     "meeting",
-        "dynamic_agent":     "dynamic",
-        "computer_use":      "computer_use",
-        "code_generation":   "code",
         "github":            "github",
+        "email":             "email",
+        "meeting":           "meeting",
+        "computer_use":      "computer_use",
+        "code_execution":    "code",
+        "file_intelligence": "file",
+        "daily_briefing":    "task_aggregator",
+        "task_execution":    "task_planner",
+        "topic_report":      "scout_setup",
+        "deep_report":       "scout_setup",
         "spotify":           "spotify",
         "wallet":            "wallet",
         "swe_runner":        "swe_runner",
         "mcp":               "mcp",
         "gamification":      "gamification",
+        
+        # Legacy / Alias Mappings
+        "meeting_notes":     "meeting",
+        "file_analysis":     "file",
+        "code_generation":   "code",
+        "scout":             "scout_setup",
+        "briefing":          "briefing",
+        "dynamic_agent":     "dynamic",
+        "task_approve":      "task_planner",
+        "task_edit":         "task_planner",
     }
     if block == "deep_report":
         return "file" if state.get("uploaded_files") else "scout_setup"
@@ -61,7 +72,6 @@ def build_pipeline():
     g.add_node("file",            file_node)
     g.add_node("meeting",         meeting_node)
     g.add_node("memory_op",       memory_op_node)
-    g.add_node("github",          github_node)
     g.add_node("dynamic",         dynamic_node)
     g.add_node("computer_use",    computer_use_node)
     g.add_node("code",            code_node)
@@ -76,6 +86,8 @@ def build_pipeline():
     g.add_node("wallet",          wallet_node)
     g.add_node("swe_runner",      swe_node)
     g.add_node("mcp",             mcp_node)
+    g.add_node("github",          github_node)
+    g.add_node("task_planner",    task_planner_node)
     g.add_node("gamification",    gamification_node)
 
     g.set_entry_point("memory_recall")
@@ -92,13 +104,14 @@ def build_pipeline():
         "dynamic":         "dynamic",
         "computer_use":    "computer_use",
         "code":            "code",
-        "github":          "github",
         "chat":            "chat",
         "spotify":         "spotify",
         "wallet":          "wallet",
         "swe_runner":      "swe_runner",
         "mcp":             "mcp",
+        "github":          "github",
         "gamification":    "gamification",
+        "task_planner":    "task_planner",
         "done":            "skill_extraction",
     })
 
@@ -118,7 +131,7 @@ def build_pipeline():
         "done":        "skill_extraction",
     })
 
-    for node in ("chat", "meeting", "memory_op", "dynamic", "computer_use", "code", "github", "spotify", "wallet", "swe_runner", "mcp", "gamification"):
+    for node in ("chat", "meeting", "memory_op", "dynamic", "computer_use", "code", "spotify", "wallet", "swe_runner", "mcp", "github", "gamification", "task_planner"):
         g.add_edge(node, "skill_extraction")
 
     g.add_edge("scout_report",    "skill_extraction")

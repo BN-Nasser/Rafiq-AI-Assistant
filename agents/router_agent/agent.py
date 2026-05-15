@@ -5,7 +5,7 @@ from utils.helpers import parse_json_response
 from pydantic import BaseModel, Field
 
 class RouterDecision(BaseModel):
-    block: str = Field(description="The target block to route to. Options: chat, computer_use, code_execution, task_execution, github, daily_briefing, topic_report, deep_report, file_intelligence, email, meeting, spotify, wallet, swe_runner, mcp, gamification")
+    block: str = Field(description="The target block to route to. Options: chat, github, computer_use, code_execution, task_execution, daily_briefing, topic_report, deep_report, file_intelligence, email, meeting, spotify, wallet, swe_runner, mcp, gamification")
     intent_detail: str = Field(description="Specific intent if applicable (eda, report, summary, qa, menu, clean, risk, task_plan), or 'null'")
     confidence: float = Field(description="Confidence score from 0.0 to 1.0")
     reason: str = Field(description="A short one sentence reason for the routing decision")
@@ -15,6 +15,7 @@ SYSTEM_PROMPT = """You are the intelligent router for 'Rafiq'. Your task is to s
 CRITICAL UX NOTE:
 - The `deep_report` block triggers a heavy multi-agent flow (Scout + Report dashboards). Use it ONLY when the user explicitly wants a long-form report/investigation.
 - For most questions that need up-to-date facts (news, match results, prices, today/now/latest), route to `chat`. The chat pipeline can automatically run `web_search` without showing dashboards.
+- For ANY request related to GitHub (listing repos, checking issues, PRs, etc.), use the `github` block. Do NOT use `mcp` for GitHub anymore.
 
 You must output ONLY valid JSON.
 
@@ -23,40 +24,51 @@ You must output ONLY valid JSON.
 1) chat
 Purpose: Normal Q&A, explanations, summaries, and conversation.
 
-2) daily_briefing
+2) github
+Purpose: Full GitHub management (repos, issues, PRs, actions, gists). This is a professional agent.
+RULE: If the user mentions "GitHub", "repos", "repositories", "جت هب", "ريبوز", "مشاريعي", use this.
+
+3) daily_briefing
 Purpose: A dashboard-style daily update (tasks + schedule + news + overview).
 
-3) spotify
+4) task_execution
+Purpose: Project management and executing a series of specific steps. 
+RULE: If the user provides a numbered list of tasks (e.g. 1. Task A, 2. Task B) or multiple distinct requests in one message, route to `task_execution` so a professional plan can be generated.
+
+5) spotify
 Purpose: Control music, play/pause, manage playlists.
 
-4) wallet
+6) wallet
 Purpose: Check crypto balances, simulate transactions.
 
-5) swe_runner
+7) swe_runner
 Purpose: Autonomous software engineering (bug fixing, testing repo-wide).
 
-6) mcp
-Purpose: Use external tools via Model Context Protocol (Google Drive, Slack, etc).
+8) mcp
+Purpose: Use external tools via Model Context Protocol (Notion, Google Drive, Slack, etc).
+RULE: Use this for generic MCP tools. GitHub is now handled by the `github` block.
 
-7) gamification
+9) gamification
 Purpose: View XP, levels, and achievements earned.
 
-8) file_intelligence
+10) file_intelligence
 Purpose: Analyze uploaded files (CSV/Excel/PDF).
 
-9) email / meeting / computer_use / code_execution / github / topic_report / deep_report
+11) email / meeting / computer_use / code_execution / topic_report / deep_report
 (Standard operational blocks)
 
 === Decision rules (high priority) ===
 1) If files are attached → file_intelligence (unless the user explicitly insists on web-only research).
-2) If user asks for daily dashboard/briefing → daily_briefing.
-3) If user asks for email → email. If meeting → meeting. If run commands → computer_use. If code work → code_execution.
-4) If user asks for latest/news/results/sources but not a long report → chat (set intent_detail like "web_search" if helpful).
-5) Reserve deep_report for explicit long-form reports/investigations.
+2) If user mentions GitHub or repositories → github.
+3) If user asks for daily dashboard/briefing → daily_briefing.
+4) If user asks for email → email. If meeting → meeting. If run commands → computer_use. If code work → code_execution.
+5) If the user provides a list of multiple tasks or a project structure → task_execution.
+6) If user asks for latest/news/results/sources but not a long report → chat (set intent_detail like "web_search" if helpful).
+7) Reserve deep_report for explicit long-form reports/investigations.
 
 === Output JSON schema ===
 {
-    "block": "chat|daily_briefing|topic_report|deep_report|file_intelligence|email|meeting|computer_use|code_execution|task_execution|github|spotify|wallet|swe_runner|mcp|gamification",
+    "block": "chat|github|daily_briefing|topic_report|deep_report|file_intelligence|email|meeting|computer_use|code_execution|task_execution|spotify|wallet|swe_runner|mcp|gamification",
     "intent_detail": "string_or_null",
     "confidence": 0.0,
     "reason": "one sentence",
@@ -154,14 +166,14 @@ def _normalize_intent_detail(block: str, intent_detail: str | None) -> str:
         "meeting": {"null"},
         "computer_use": {"null"},
         "code_execution": {"null"},
-        "github": {"null"},
         "dynamic": {"null"},
         "spotify": {"null"},
         "wallet": {"null"},
         "swe_runner": {"null"},
         "mcp": {"null"},
+        "github": {"null"},
         "gamification": {"null"},
-        "task_execution": {"null"},
+        "task_execution": {"null", "task_plan"},
     }
 
     # Common synonyms normalization

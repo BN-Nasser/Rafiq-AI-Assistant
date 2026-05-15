@@ -103,6 +103,7 @@ class GraphState(TypedDict):
     task_stats: Optional[Dict[str, Any]]
     task_execution_log: Optional[List[Dict[str, Any]]]
     active_task_file: Optional[str]
+    show_task_input: Optional[bool]
 
     # --- email & meeting ---
     email_results: Optional[List[Dict[str, Any]]]

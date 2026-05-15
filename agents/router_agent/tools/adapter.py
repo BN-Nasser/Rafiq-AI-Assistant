@@ -33,13 +33,15 @@ def normalize_input(raw_input: dict, state: dict) -> StandardInput:
     user_input = raw_input.get("message", raw_input.get("user_input", ""))
     
     # Channel detection
-    channel = "api"
-    if "entry" in raw_input and "changes" in raw_input:
-        channel = "whatsapp"
-    elif "update_id" in raw_input and "message" in raw_input:
-        channel = "telegram"
-    elif raw_input.get("ui_source") == "web":
-        channel = "web"
+    channel = raw_input.get("channel")
+    if not channel:
+        channel = "api"
+        if "entry" in raw_input and "changes" in raw_input:
+            channel = "whatsapp"
+        elif "update_id" in raw_input and "message" in raw_input:
+            channel = "telegram"
+        elif raw_input.get("ui_source") == "web":
+            channel = "web"
     
     sender_id = str(raw_input.get("sender_id", raw_input.get("user_id", "unknown")))
     

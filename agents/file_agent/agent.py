@@ -50,9 +50,10 @@ def _try_vision_image_analysis(file_path: str, user_input: str) -> Optional[str]
         return None
 
 
-def run(state: GraphState) -> dict:
+async def run(state: GraphState) -> dict:
     """File Intelligence Agent Node."""
     import time
+    import asyncio
     from graph.agent_types.base import build_agent_event, RUNNING, DONE, ERROR, FILE_INTEL
     
     start_time = time.time()
@@ -74,20 +75,21 @@ def run(state: GraphState) -> dict:
             emit(DONE, "Completed.")
             return {
                 "current_step": "file_analysis", 
-                "chat_reply": "I couldn't find any files to analyze. Please upload a file first."
+                "chat_reply": "لم أتمكن من العثور على أي ملفات لتحليلها. يرجى رفع ملف أولاً."
             }
             
         file_path = files[0] if isinstance(files, list) else files
 
         if not isinstance(file_path, str):
-            emit(RUNNING, "Unsupported file reference (expected a path).")
+            emit(RUNNING, "Unsupported file reference.")
             emit(DONE, "Completed.")
             return {
                 "current_step": "file_analysis",
-                "chat_reply": "لم أتمكن من قراءة المرفق. جرّب إعادة إرسال الصورة أو رفع الملف من الواجهة.",
+                "chat_reply": "عذراً، لم أتمكن من قراءة الملف المرفق. يرجى محاولة رفعه مرة أخرى عبر لوحة التحكم.",
             }
 
-        vision_reply = _try_vision_image_analysis(file_path, state.get("user_input", ""))
+        # Run vision analysis in thread to avoid blocking
+        vision_reply = await asyncio.to_thread(_try_vision_image_analysis, file_path, state.get("user_input", ""))
         if vision_reply:
             emit(RUNNING, "Image analysis complete.")
             emit(DONE, "Completed.")
@@ -102,12 +104,14 @@ def run(state: GraphState) -> dict:
 
         emit(RUNNING, f"Analyzing file: {os.path.basename(file_path)}...")
         core = FileCore()
-        res = core.analyze_file(file_path, intent_detail)
+        
+        # Move CPU-bound analysis to thread pool
+        res = await asyncio.to_thread(core.analyze_file, file_path, intent_detail)
         
         emit(RUNNING, "Extracting metadata and insights...")
-        reply = "The file has been received and is being analyzed."
+        reply = "تم استلام الملف وجاري تحليله بنجاح."
         if res.error:
-            reply = f"An error occurred during analysis: {res.error}"
+            reply = f"حدث خطأ أثناء التحليل: {res.error}"
             
         emit(DONE, "Completed.")
         return {
@@ -122,5 +126,11 @@ def run(state: GraphState) -> dict:
             "current_step": "file_analysis"
         }
     except Exception as e:
+        from utils.llm import log
+        log("FileAgent", f"Crash protected: {str(e)}", "ERROR")
         emit(ERROR, f"Error: {str(e)}", error=str(e))
-        raise e
+        return {
+            "current_step": "file_analysis",
+            "chat_reply": "عذراً، حدث خطأ تقني أثناء تحليل الملف. يرجى المحاولة مرة أخرى أو استخدام تنسيق ملف مختلف.",
+            "active_agents": ["File Agent"]
+        }

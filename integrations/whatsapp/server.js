@@ -257,9 +257,15 @@ client.on('qr', (qr) => {
     lastQr = qr;
     clientStatus = 'qr';
     
-    const QRCode = require('qrcode');
+    // Save QR to image for the UI/User
+    const qrPath = path.join(__dirname, '../../ui/img/whatsapp_qr.png');
+    qrcode.toFile(qrPath, qr, { scale: 10 }, (err) => {
+        if (err) console.error('[WA] Failed to save QR image:', err);
+        else console.log('[WA] QR Image saved to:', qrPath);
+    });
+
     console.log('\n  [SCAN QR CODE - WhatsApp]\n');
-    QRCode.toString(qr, { type: 'terminal', small: true, margin: 1 }, (err, str) => {
+    qrcode.toString(qr, { type: 'terminal', small: true, margin: 1 }, (err, str) => {
         if (!err) console.log(str);
     });
 });
@@ -418,24 +424,69 @@ process.on('SIGTERM', async () => {
     process.exit(0);
 });
 
-// Start client with retry logic
+// Start client with robust self-healing logic
 let retries = 0;
-const maxRetries = 3;
+const maxRetries = 10;
+let isInitializing = false;
 
-function initializeClient() {
+async function initializeClient() {
+    if (isInitializing) return;
+    isInitializing = true;
+    
     try {
         console.log(`[WA] Initializing WhatsApp client (attempt ${retries + 1}/${maxRetries})...`);
-        client.initialize().catch(e => console.error("[WA] Init Promise Error:", e));
+        clientStatus = 'initializing';
+        
+        // Safety timeout: if it hangs for more than 90s, crash and let watchdog restart it
+        const timeoutId = setTimeout(() => {
+            if (clientStatus === 'initializing') {
+                console.error('[WA] Initialization timed out (90s). Force exiting for watchdog recovery.');
+                process.exit(1);
+            }
+        }, 90000);
+
+        await client.initialize();
+        clearTimeout(timeoutId);
     } catch (err) {
-        console.error('[WA] Error initializing client:', err.message);
+        console.error('[WA] Critical Initialization Error:', err.message);
+        clientStatus = 'error';
         if (retries < maxRetries) {
             retries++;
-            setTimeout(initializeClient, 3000); // Retry after 3 seconds
+            console.log(`[WA] Retrying in 5 seconds...`);
+            setTimeout(() => {
+                isInitializing = false;
+                initializeClient();
+            }, 5000);
         } else {
-            console.error('Max retries exceeded. Please check your WhatsApp connection.');
+            console.error('[WA] Max retries reached. Process will exit to trigger watchdog.');
+            process.exit(1);
         }
+    } finally {
+        isInitializing = false;
     }
 }
+
+// Health Check Loop (Self-Healing)
+setInterval(async () => {
+    if (clientStatus === 'ready') {
+        try {
+            // Simple ping to check if browser is responsive
+            await client.getState();
+        } catch (e) {
+            console.error('[WA] Health check failed (browser unresponsive):', e.message);
+            clientStatus = 'unresponsive';
+            // Optional: restart or notify
+        }
+    }
+}, 30000);
+
+// Auto-restart on disconnect
+client.on('disconnected', (reason) => {
+    console.warn('[WA] Client was disconnected:', reason);
+    clientStatus = 'disconnected';
+    retries = 0; // Reset retries for fresh cycle
+    initializeClient();
+});
 
 initializeClient();
 

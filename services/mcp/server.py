@@ -1,5 +1,8 @@
 import json
-from typing import List, Dict, Any
+import asyncio
+import os
+import sys
+from typing import List, Dict, Any, Optional
 
 class MCPServer:
     """
@@ -8,7 +11,20 @@ class MCPServer:
     """
     def __init__(self):
         self.tools = {}
-        # Auto-register Notion if configured
+        # Integration: Professional GitHub Agent Tools
+        try:
+            from agents.github_agent import tools as gh_tools
+            # We register them as 'github_*' to maintain compatibility and clarity
+            self.register_tool("github_list_repos", "List your GitHub repositories (public and private)", gh_tools.list_repos)
+            self.register_tool("github_get_me", "Get your GitHub profile and username", gh_tools.get_me)
+            self.register_tool("github_search_repos", "Search for GitHub repositories", gh_tools.search_repositories)
+            self.register_tool("github_list_issues", "List issues in a repository", gh_tools.list_issues)
+            self.register_tool("github_create_issue", "Create a new issue", gh_tools.create_issue)
+            self.register_tool("github_list_pull_requests", "List pull requests", gh_tools.list_pull_requests)
+        except Exception as e:
+            print(f"Failed to register GitHub tools in MCPServer: {e}")
+
+        # Legacy/Custom tools registration
         try:
             from services.mcp.tools.notion import notion_tool
             self.register_tool("notion_list", "Lists Notion databases", notion_tool.list_databases)
@@ -18,15 +34,17 @@ class MCPServer:
     def register_tool(self, name: str, description: str, handler: callable):
         self.tools[name] = {
             "description": description,
-            "handler": handler
+            "handler": handler,
+            "is_external": False
         }
 
     async def call_tool(self, name: str, arguments: Dict[str, Any]):
         if name in self.tools:
-            return await self.tools[name]["handler"](**arguments)
+            tool_info = self.tools[name]
+            return await tool_info["handler"](**arguments)
         return {"error": f"Tool {name} not found"}
 
-    def list_tools(self) -> List[Dict]:
+    async def list_tools(self) -> List[Dict]:
         return [
             {"name": k, "description": v["description"]}
             for k, v in self.tools.items()

@@ -15,24 +15,33 @@ const ICONS = {
 };
 
 /**
- * Shows the task input widget in the chat.
+ * Shows the hierarchical task tree builder in the chat.
  */
 export function showTaskInput(chatHistory) {
     const wrapper = document.createElement('div');
     wrapper.className = 'chat-message ai';
+    
+    // Initial data structure: one empty task
+    let taskTree = [{ title: '', children: [] }];
+
     wrapper.innerHTML = `
         <div class="task-planner-input" id="task-planner-widget">
-            <div class="tp-header">
-                ${ICONS.clipboard}
-                <h3>Task Planner</h3>
+            <div class="tp-header" style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
+                <span style="color:var(--primary-blue)">${ICONS.clipboard}</span>
+                <h3 style="margin:0; font-size:1.1rem; font-weight:700;">Project Architect</h3>
             </div>
-            <p class="tp-desc">Write your tasks below — one per line. Rafiq will analyze each task and create an execution plan with detailed steps.</p>
-            <textarea id="tp-tasks-input" placeholder="Example:\nBuild a REST API for user management\nCreate a dashboard with charts\nFix the login page bug"></textarea>
-            <div class="tp-actions">
+            <p class="tp-desc" style="font-size:0.85rem; opacity:0.7; margin-bottom:15px;">Build your project hierarchy. Use (+) to add sub-tasks or new projects.</p>
+            
+            <div class="tp-tree-container" id="tree-root"></div>
+            
+            <button class="tp-btn-add-root" id="add-project-btn">
+                ${ICONS.plus} Add New Project/Phase
+            </button>
+
+            <div class="tp-actions" style="margin-top:20px; display:flex; justify-content:flex-end; gap:12px;">
                 <button class="tp-btn tp-btn-ghost" id="tp-cancel-btn">Cancel</button>
                 <button class="tp-btn tp-btn-primary" id="tp-generate-btn">
-                    ${ICONS.zap}
-                    Generate Plan
+                    ${ICONS.zap} Generate Deep Plan
                 </button>
             </div>
         </div>
@@ -40,28 +49,98 @@ export function showTaskInput(chatHistory) {
     chatHistory.appendChild(wrapper);
     chatHistory.scrollTop = chatHistory.scrollHeight;
 
-    // Focus the textarea
-    const textarea = wrapper.querySelector('#tp-tasks-input');
-    if (textarea) setTimeout(() => textarea.focus(), 100);
+    const treeContainer = wrapper.querySelector('#tree-root');
 
-    // Cancel button
-    wrapper.querySelector('#tp-cancel-btn').addEventListener('click', () => {
-        wrapper.remove();
+    const renderTree = () => {
+        treeContainer.innerHTML = '';
+        taskTree.forEach((node, i) => {
+            renderNode(treeContainer, node, `${i + 1}`, taskTree);
+        });
+    };
+
+    const renderNode = (container, node, index, parentArray) => {
+        const nodeEl = document.createElement('div');
+        nodeEl.className = 'tp-node';
+        nodeEl.innerHTML = `
+            <div class="tp-node-header">
+                <span class="tp-node-num">${index}</span>
+                <input class="tp-node-input" value="${node.title}" placeholder="Task title...">
+                <div class="tp-node-actions">
+                    <button class="tp-icon-btn add-child" title="Add Sub-task">
+                        ${ICONS.plus}
+                    </button>
+                    <button class="tp-icon-btn delete" title="Remove">
+                        ${ICONS.trash}
+                    </button>
+                </div>
+            </div>
+            <div class="tp-node-children"></div>
+        `;
+
+        const input = nodeEl.querySelector('.tp-node-input');
+        input.addEventListener('input', (e) => node.title = e.target.value);
+        
+        // Add child
+        nodeEl.querySelector('.add-child').addEventListener('click', () => {
+            node.children = node.children || [];
+            node.children.push({ title: '', children: [] });
+            renderTree();
+        });
+
+        // Delete
+        nodeEl.querySelector('.delete').addEventListener('click', () => {
+            const idx = parentArray.indexOf(node);
+            if (idx > -1) parentArray.splice(idx, 1);
+            if (taskTree.length === 0) taskTree.push({ title: '', children: [] });
+            renderTree();
+        });
+
+        const childrenContainer = nodeEl.querySelector('.tp-node-children');
+        if (node.children && node.children.length > 0) {
+            node.children.forEach((child, j) => {
+                renderNode(childrenContainer, child, `${index}.${j + 1}`, node.children);
+            });
+        }
+
+        container.appendChild(nodeEl);
+    };
+
+    renderTree();
+
+    // Add Project/Root button
+    wrapper.querySelector('#add-project-btn').addEventListener('click', () => {
+        taskTree.push({ title: '', children: [] });
+        renderTree();
     });
 
-    // Generate button
-    wrapper.querySelector('#tp-generate-btn').addEventListener('click', async () => {
-        const text = textarea.value.trim();
-        if (!text) return;
-        
-        const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 0);
-        if (lines.length === 0) return;
+    // Cancel
+    wrapper.querySelector('#tp-cancel-btn').addEventListener('click', () => wrapper.remove());
 
-        // Show loading
+    // Generate
+    wrapper.querySelector('#tp-generate-btn').addEventListener('click', async () => {
+        // Flatten or convert the tree to the backend expected structure
+        const simplified = [];
+        const process = (nodes, prefix = "") => {
+            nodes.forEach((n, i) => {
+                const num = prefix ? `${prefix}.${i+1}` : `${i+1}`;
+                if (n.title) {
+                    if (!prefix) {
+                        simplified.push({ title: n.title, subtasks: [] });
+                    } else {
+                        simplified[simplified.length - 1].subtasks.push(`${num} ${n.title}`);
+                    }
+                }
+                if (n.children) process(n.children, num);
+            });
+        };
+        process(taskTree);
+
+        if (simplified.length === 0) return;
+
         wrapper.querySelector('.task-planner-input').innerHTML = `
             <div class="tp-loading">
                 <div class="spinner"></div>
-                Analyzing ${lines.length} task${lines.length > 1 ? 's' : ''}...
+                Architecting ${simplified.length} Projects...
             </div>
         `;
 
@@ -69,31 +148,30 @@ export function showTaskInput(chatHistory) {
             const resp = await fetch('/api/tasks/generate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ tasks: lines })
+                body: JSON.stringify({ tasks: simplified.map(s => s.title + "\n" + s.subtasks.join("\n")) })
             });
             const data = await resp.json();
-            
-            if (data.error) {
-                wrapper.querySelector('.tp-loading').textContent = '❌ ' + data.error;
-                return;
-            }
-
-            // Replace with plan view
             wrapper.innerHTML = '';
-            renderPlanView(wrapper, data.tasks, data.filepath, chatHistory);
+            renderTaskPlan(wrapper, data.tasks, data.filepath, chatHistory);
         } catch (e) {
-            wrapper.querySelector('.tp-loading').textContent = '❌ Failed to generate plan: ' + e.message;
+            wrapper.querySelector('.tp-loading').textContent = '❌ Error: ' + e.message;
         }
     });
 }
 
+// Expose to window for debugging and fallback
+window.showTaskInput = showTaskInput;
+window.renderTaskPlan = renderTaskPlan;
+
 /**
  * Renders the full interactive plan view with edit/add/delete controls.
+ * Exported for use in app.js
  */
-function renderPlanView(container, tasks, filepath, chatHistory) {
+export function renderTaskPlan(container, tasks, filepath, chatHistory) {
+    if (!chatHistory) chatHistory = document.getElementById('chat-messages');
     const planDiv = document.createElement('div');
     planDiv.className = 'task-plan-view';
-    
+
     let totalSubs = tasks.reduce((sum, t) => sum + (t.subtasks?.length || 0), 0);
 
     planDiv.innerHTML = `
@@ -105,26 +183,42 @@ function renderPlanView(container, tasks, filepath, chatHistory) {
             <span class="tp-plan-badge">${tasks.length} tasks · ${totalSubs} steps</span>
         </div>
         <div class="tp-tasks-list"></div>
-        <button class="tp-add-task" id="tp-add-main-task">
-            ${ICONS.plus}
-            Add Main Task
-        </button>
+        <div class="tp-plan-controls">
+            <button class="tp-add-task" id="tp-add-main-task">
+                ${ICONS.plus}
+                Add Main Task
+            </button>
+            <button class="tp-btn-ghost" id="tp-preview-md">
+                ${ICONS.edit}
+                Preview Markdown
+            </button>
+            <button class="tp-btn-ghost" id="tp-back-to-input">
+                ${ICONS.edit}
+                Back to Edit
+            </button>
+        </div>
         <div class="tp-bottom-actions">
             <button class="tp-btn-save" id="tp-save-changes">
                 ${ICONS.save}
-                Save Changes
+                Update Draft
             </button>
             <button class="tp-btn-execute" id="tp-execute-btn">
                 ${ICONS.play}
-                Start Execution
+                Submit & Execute
             </button>
         </div>
     `;
     
+    // Back to input
+    planDiv.querySelector('#tp-back-to-input').addEventListener('click', () => {
+        showTaskInput(chatHistory);
+        container.remove();
+    });
+
     container.appendChild(planDiv);
 
     const tasksList = planDiv.querySelector('.tp-tasks-list');
-    
+
     // Render each task card
     tasks.forEach((task, idx) => {
         renderTaskCard(tasksList, task, idx, tasks);
@@ -142,7 +236,7 @@ function renderPlanView(container, tasks, filepath, chatHistory) {
     planDiv.querySelector('#tp-save-changes').addEventListener('click', async () => {
         // Collect current state from DOM
         collectTasksFromDOM(planDiv, tasks);
-        
+
         try {
             await fetch('/api/tasks/update', {
                 method: 'POST',
@@ -154,7 +248,7 @@ function renderPlanView(container, tasks, filepath, chatHistory) {
             tasksList.innerHTML = '';
             tasks.forEach((task, idx) => renderTaskCard(tasksList, task, idx, tasks));
             updateBadge(planDiv, tasks);
-            
+
             // Flash success
             const btn = planDiv.querySelector('#tp-save-changes');
             btn.textContent = '✅ Saved!';
@@ -168,7 +262,7 @@ function renderPlanView(container, tasks, filepath, chatHistory) {
     planDiv.querySelector('#tp-execute-btn').addEventListener('click', async () => {
         // First save
         collectTasksFromDOM(planDiv, tasks);
-        
+
         try {
             await fetch('/api/tasks/update', {
                 method: 'POST',
@@ -182,7 +276,7 @@ function renderPlanView(container, tasks, filepath, chatHistory) {
                 body: JSON.stringify({ filepath })
             });
             const data = await resp.json();
-            
+
             // Replace plan with execution view
             planDiv.innerHTML = `
                 <div class="tp-plan-header">
@@ -193,9 +287,9 @@ function renderPlanView(container, tasks, filepath, chatHistory) {
                 </div>
                 <div class="tp-exec-log"></div>
             `;
-            
+
             const logDiv = planDiv.querySelector('.tp-exec-log');
-            
+
             // Poll for progress
             if (data.job_id) {
                 pollExecution(data.job_id, logDiv, planDiv, chatHistory);
@@ -232,7 +326,7 @@ function renderTaskCard(container, task, idx, allTasks) {
     `;
 
     const subtasksList = card.querySelector('.tp-subtasks');
-    
+
     // Render subtasks
     (task.subtasks || []).forEach((sub, sIdx) => {
         const subText = typeof sub === 'string' ? sub : sub.title || '';
@@ -344,7 +438,7 @@ function updateBadge(planDiv, tasks) {
 
 function pollExecution(jobId, logDiv, planDiv, chatHistory) {
     const eventSource = new EventSource(`/api/status/${jobId}`);
-    
+
     eventSource.addEventListener('progress', (e) => {
         try {
             const data = JSON.parse(e.data);
@@ -361,14 +455,14 @@ function pollExecution(jobId, logDiv, planDiv, chatHistory) {
             }
         } catch (err) { /* ignore parse errors */ }
     });
-    
+
     eventSource.addEventListener('done', (e) => {
         eventSource.close();
         try {
             const data = JSON.parse(e.data);
             const header = planDiv.querySelector('.tp-plan-title h3');
             if (header) header.textContent = '✅ Execution Complete';
-            
+
             if (data.reply) {
                 const { addChatMessage } = window.__rafiqComponents || {};
                 if (addChatMessage) {
@@ -377,7 +471,7 @@ function pollExecution(jobId, logDiv, planDiv, chatHistory) {
             }
         } catch (err) { /* ignore */ }
     });
-    
+
     eventSource.addEventListener('error', () => {
         eventSource.close();
         const header = planDiv.querySelector('.tp-plan-title h3');

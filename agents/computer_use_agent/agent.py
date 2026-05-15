@@ -60,5 +60,14 @@ class ComputerUseAgent:
         }
 
 async def run_agent(state: GraphState) -> dict:
-    agent = ComputerUseAgent()
-    return await agent.run(state)
+    try:
+        agent = ComputerUseAgent()
+        return await agent.run(state)
+    except Exception as e:
+        from utils.llm import log
+        log("ComputerUse", f"Crash protected: {str(e)}", "ERROR")
+        return {
+            "current_step": "computer_use_done",
+            "chat_reply": "عذراً، واجهت مشكلة أثناء محاولة التحكم في الكمبيوتر. تأكد من أن النظام يدعم هذه الخاصية وحاول مرة أخرى.",
+            "active_agents": ["Computer Use Agent"]
+        }
