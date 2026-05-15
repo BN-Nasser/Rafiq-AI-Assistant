@@ -1,7 +1,20 @@
 from graph.state import GraphState
 from agents.meeting_agent.core import MeetingAgent
+from graph.agent_types.base import build_agent_event, RUNNING, DONE, ERROR
 import datetime
 import re
+import logging
+
+logger = logging.getLogger(__name__)
+
+def emit(state: GraphState, step: str, status: str, action: str = ""):
+    """Helper to push pipeline events to state."""
+    event = build_agent_event(step, status, action)
+    if "pipeline_log" not in state or state["pipeline_log"] is None:
+        state["pipeline_log"] = []
+    state["pipeline_log"].append(event)
+    state["current_node"] = step
+    state["current_action"] = action
 
 async def run(state: GraphState) -> dict:
     """Meeting Agent Node — handles both meeting creation and transcript analysis."""
@@ -80,6 +93,9 @@ async def run(state: GraphState) -> dict:
 async def _handle_create_meeting(user_input: str, state: GraphState) -> dict:
     """Create a Google Calendar meeting and return the link."""
     
+    def _emit(status: str, action: str = ""):
+        emit(state, "meeting", status, action)
+
     try:
         from agents.tools.google.calendar_tool import create_calendar_event
         
@@ -105,12 +121,12 @@ async def _handle_create_meeting(user_input: str, state: GraphState) -> dict:
                 break
         
         # ─── EXECUTION ───────────────────────────────────────────────────
-        is_zoom = "zoom" in user_input.lower()
+        is_zoom = "zoom" in user_input.lower() or "زوم" in user_input
         duration = 40 # default
         
         try:
             if is_zoom:
-                emit(RUNNING, "Creating Zoom meeting via API...")
+                _emit(RUNNING, "Creating Zoom meeting via API...")
                 from agents.tools.zoom.zoom_tool import ZoomTool
                 zoom = ZoomTool()
                 res = zoom.create_meeting(topic=topic or "Rafiq Meeting", start_time=start.isoformat(), duration=duration)
@@ -124,17 +140,34 @@ async def _handle_create_meeting(user_input: str, state: GraphState) -> dict:
                 reply = f"تم إنشاء اجتماع Zoom بنجاح! ✅\n\n**الموضوع:** {res.get('topic')}\n**الرابط:** {join_url}"
                 if password:
                     reply += f"\n**كلمة المرور:** `{password}`"
-                    
-                emit(DONE, "Completed.")
+                
+                # --- SYNC TO CALENDAR ---
+                try:
+                    _emit(RUNNING, "Syncing Zoom meeting to Google Calendar...")
+                    from agents.tools.google.calendar_tool import create_calendar_event
+                    cal_res = await create_calendar_event(
+                        title=f"[Zoom] {topic or 'Meeting'}",
+                        start_time=start.isoformat(),
+                        end_time=end.isoformat(),
+                        description=f"Zoom Meeting Link: {join_url}\nPassword: {password}",
+                        add_meet_link=False # We already have Zoom
+                    )
+                    if cal_res and cal_res.get("link"):
+                        reply += f"\n\n📅 تم إضافة الموعد للتقويم بنجاح وسيتم تنبيهك قبل البدء."
+                except Exception as cal_err:
+                    logger.warning(f"Failed to sync Zoom to Calendar: {cal_err}")
+                
+                _emit(DONE, "Completed.")
                 return {
                     "chat_reply": reply,
                     "meeting_link": join_url,
+                    "calendar_link": cal_res.get("link") if 'cal_res' in locals() else None,
                     "current_step": "meeting_creation",
-                    "active_agents": ["Meeting Agent", "Zoom API"]
+                    "active_agents": ["Meeting Agent", "Zoom API", "Google Calendar"]
                 }
 
             # Google Meet logic
-            emit(RUNNING, f"Scheduling {topic or 'Meeting'} on Google Calendar...")
+            _emit(RUNNING, f"Scheduling {topic or 'Meeting'} on Google Calendar...")
             from agents.tools.google.calendar_tool import create_calendar_event
             result = await create_calendar_event(
                 title=topic or "اجتماع",
@@ -154,7 +187,7 @@ async def _handle_create_meeting(user_input: str, state: GraphState) -> dict:
             else:
                 reply = f"✅ تم إنشاء الحدث في التقويم.\n📅 {meeting_date} الساعة {start.strftime('%I:%M %p')}"
                 
-            emit(DONE, "Completed.")
+            _emit(DONE, "Completed.")
             return {
                 "current_step": "meeting",
                 "chat_reply": reply,
@@ -163,7 +196,7 @@ async def _handle_create_meeting(user_input: str, state: GraphState) -> dict:
             
         except (ImportError, RuntimeError, Exception) as e:
             # Fallback to Computer Use
-            emit(RUNNING, f"API failed ({str(e)}). Falling back to browser...")
+            _emit(RUNNING, f"API failed ({str(e)}). Falling back to browser...")
             from agents.computer_use_agent.agent import run_agent as computer_run
             
             if is_zoom:
