@@ -45,7 +45,43 @@ def parse_json_response(text: str | dict | list) -> dict | list:
     except json.JSONDecodeError:
         pass
         
-    # Strategy 3: Find first { and last }
+    # Strategy 3: Find balanced { and } (for concatenated objects)
+    start_idx = text.find("{")
+    if start_idx != -1:
+        bracket_count = 0
+        in_string = False
+        quote_char = None
+        escape = False
+        for i in range(start_idx, len(text)):
+            char = text[i]
+            if (char == '"' or char == "'") and not escape:
+                if not in_string:
+                    in_string = True
+                    quote_char = char
+                elif char == quote_char:
+                    in_string = False
+                    quote_char = None
+            
+            if not in_string:
+                if char == "{":
+                    bracket_count += 1
+                elif char == "}":
+                    bracket_count -= 1
+                    if bracket_count == 0:
+                        potential_json = text[start_idx : i + 1]
+                        try:
+                            # Try parsing, but also handle single quotes if necessary
+                            try:
+                                return json.loads(potential_json)
+                            except json.JSONDecodeError:
+                                # Last ditch: replace single quotes with double if it looks like a simple dict
+                                fixed_json = potential_json.replace("'", '"')
+                                return json.loads(fixed_json)
+                        except:
+                            pass
+            escape = (char == "\\" and not escape)
+
+    # Strategy 4: Fallback to last-ditch substring search
     start_idx = text.find("{")
     end_idx = text.rfind("}")
     if start_idx != -1 and end_idx != -1 and end_idx > start_idx:
@@ -54,7 +90,7 @@ def parse_json_response(text: str | dict | list) -> dict | list:
         except json.JSONDecodeError:
             pass
             
-    # Strategy 4: Find first [ and last ]
+    # Strategy 5: Find first [ and last ]
     start_idx = text.find("[")
     end_idx = text.rfind("]")
     if start_idx != -1 and end_idx != -1 and end_idx > start_idx:
@@ -62,16 +98,6 @@ def parse_json_response(text: str | dict | list) -> dict | list:
             return json.loads(text[start_idx:end_idx+1])
         except json.JSONDecodeError:
             pass
-
-    # Strategy 5: Unescape characters as last resort
-    try:
-        clean_text = text.replace('\\"', '"').replace("\\'", "'").replace("\n", " ")
-        start_idx = clean_text.find("{")
-        end_idx = clean_text.rfind("}")
-        if start_idx != -1 and end_idx != -1 and end_idx > start_idx:
-            return json.loads(clean_text[start_idx:end_idx+1])
-    except Exception:
-        pass
 
     raise ValueError(f"Failed to parse JSON from response:\n{text[:200]}...")
 

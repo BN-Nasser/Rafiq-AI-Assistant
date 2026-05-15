@@ -64,5 +64,12 @@ class BriefingAgent:
 
 async def run(state: GraphState) -> GraphState:
     """Entry point for the daily briefing intent."""
-    agent = BriefingAgent()
-    return await agent.run(state)
+    try:
+        agent = BriefingAgent()
+        return await agent.run(state)
+    except Exception as e:
+        from utils.llm import log
+        log("BriefingAgent", f"Crash protected: {str(e)}", "ERROR")
+        state["chat_reply"] = "عذراً، حدث خطأ أثناء تحضير الموجز اليومي. سأحاول جلب ما استطعت الوصول إليه."
+        state["current_step"] = "briefing_done"
+        return state

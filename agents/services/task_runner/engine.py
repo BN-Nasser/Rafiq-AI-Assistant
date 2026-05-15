@@ -85,9 +85,9 @@ class TaskExecutionEngine:
 
         # Parse Log
         log = []
-        log_table_match = re.search(r'## سجل التنفيذ\s*\n\s*\|.*?\|\s*\n\s*\|.*?\|\s*\n(.*)', content, re.DOTALL)
+        log_table_match = re.search(r'## (Execution Log|سجل التنفيذ)\s*\n\s*\|.*?\|\s*\n\s*\|.*?\|\s*\n(.*)', content, re.DOTALL)
         if log_table_match:
-            log_lines = log_table_match.group(1).strip().split('\n')
+            log_lines = log_table_match.group(2).strip().split('\n')
             for l in log_lines:
                 cells = [c.strip() for c in l.split('|') if c.strip()]
                 if len(cells) >= 3 and cells[0] != "—":
@@ -127,19 +127,19 @@ channel: {channel}
 
 # {title}
 
-## المهام
+## Tasks
 
 """
         for i, task in enumerate(tasks, 1):
             main_title = task.get("title", "Untitled")
-            content += f"- [ ] **{main_title}** `[pending]`\n"
-            for sub in task.get("subtasks", []):
-                content += f"  - [ ] {sub} `[pending]`\n"
+            content += f"- [ ] **{i}. {main_title}** `[pending]`\n"
+            for j, sub in enumerate(task.get("subtasks", []), 1):
+                content += f"  - [ ] {i}.{j} {sub} `[pending]`\n"
             content += "\n"
 
-        content += """## سجل التنفيذ
+        content += """## Execution Log
 
-| الوقت | المهمة | الحالة |
+| Time | Task | Status |
 |-------|--------|--------|
 | — | — | — |
 """
@@ -264,6 +264,7 @@ channel: {channel}
             self.update_step_status(
                 filepath, index, final_status
             )
+            self._append_log(filepath, title, final_status, error if error else "")
 
             # Track stats
             self.tracker.record_step(
@@ -471,11 +472,11 @@ channel: {channel}
     def _append_log(self, filepath, task_title, status, error=""):
         now_str = datetime.now().strftime("%H:%M:%S")
         status_icon = {
-            "pending": "لم تبدأ",
-            "running": "جاري...",
-            "done": "مكتملة ✅",
-            "failed": "فشلت ❌",
-            "skipped": "تم تخطيها"
+            "pending": "Pending",
+            "running": "Running...",
+            "done": "Done ✅",
+            "failed": "Failed ❌",
+            "skipped": "Skipped"
         }.get(status, status)
 
         if error:

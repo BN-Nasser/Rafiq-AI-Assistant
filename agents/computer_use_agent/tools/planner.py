@@ -19,10 +19,11 @@ class ComputerUsePlanner:
         CRITICAL RULES:
         1. To send a file/document/zip to the user, ALWAYS use "send_attachment". 
         2. NEVER use the web_browser or run_shell (email commands) to send files.
-        3. If you need to find the latest NON-EMPTY zip, use run_shell with find that excludes 0-byte files, e.g.:
-           find ~/Desktop ~/Downloads ~/Desktop/rafiq_test ~/rafiq_test -maxdepth 3 -name "*.zip" -size +0 -printf "%T@ %p\\n" 2>/dev/null | sort -n | tail -1 | cut -d" " -f2-
-           (-size +0 skips empty archives; prefer ~/Desktop/rafiq_test when the user stores projects there.)
-        4. When creating folders or projects for the user, use paths anchored to home (e.g. mkdir -p ~/Desktop/rafiq_test/my_app) — never rely on the shell cwd being the Desktop or the Rafiq repo.
+        3. DEFAULT WORKSPACE: Always use "~/Desktop/rafiq_test" as the root directory for projects.
+        4. When creating a new project, ALWAYS create a dedicated sub-folder inside "~/Desktop/rafiq_test" (e.g., "mkdir -p ~/Desktop/rafiq_test/project_name").
+        5. If you need to find the latest NON-EMPTY zip, use run_shell with find that excludes 0-byte files, e.g.:
+           find ~/Desktop/rafiq_test -maxdepth 3 -name "*.zip" -size +0 -printf "%T@ %p\\n" 2>/dev/null | sort -n | tail -1 | cut -d" " -f2-
+           (Prefer ~/Desktop/rafiq_test as the primary source for project artifacts.)
         
         Return the result as a JSON list of steps.
         

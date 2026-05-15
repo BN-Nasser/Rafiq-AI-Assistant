@@ -154,10 +154,10 @@ async def web_search_node(state: GraphState):
 async def chat_node(state: GraphState):
     state["current_step"] = "chat_block"
     state["current_action"] = "Formulating response..."
-    from utils.llm import chat_with_messages
-    from config.personalities import build_personality_prompt, PERSONALITIES
     from agents.memory_agent.tools.user_profile import UserProfile
-    import datetime, re as _re
+    from services.mcp.server import mcp_server
+    from utils.llm import chat_with_messages, log
+    import datetime, re as _re, json
 
     user_input = state.get("user_input", "")
     memory_ctx = state.get("memory_context", "")
@@ -167,9 +167,12 @@ async def chat_node(state: GraphState):
     import asyncio
     from utils.llm import chat
     
-    # ── Internal Search Logic ──
+    # ── Internal Search Logic (Skip for greetings) ──
+    greetings = ["hi", "hello", "مرحبا", "اهلا", "اهلاً", "سلام", "hey", "صباح", "مساء"]
+    is_greeting = any(g in user_input.lower() for g in greetings) and len(user_input) < 15
+    
     search_res = state.get("search_results", [])
-    if not search_res and intent in ("chat", "qa", "scout"):
+    if not is_greeting and not search_res and intent in ("chat", "qa", "scout"):
         history_ctx = ""
         try:
             from agents.memory_agent.agent import get_memory_manager
@@ -184,8 +187,8 @@ async def chat_node(state: GraphState):
             
         prompt = (
             f"You are a routing assistant. Does the user's latest message require searching the internet "
-            f"for up-to-date facts, news, sports scores, or real-world events?\n\n"
-            f"If the user is asking a follow-up question about a topic in the context that requires external facts, reply YES.\n\n"
+            f"for up-to-date facts, news, sports scores, market prices (gold, currency, stocks), or real-world events?\n\n"
+            f"If the user is asking for current values, 'today's' info, or anything that changes daily, reply YES.\n\n"
             f"{history_ctx}User message: \"{user_input}\"\n\nReply with ONLY one word: YES or NO."
         )
         decider_res = await asyncio.to_thread(chat, prompt, system="Analyst", agent_name="SearchDecider")
@@ -247,6 +250,23 @@ async def chat_node(state: GraphState):
     if profile_changed:
         profile_mgr.save(profile)
 
+    # ── PERSONALITIES & HELPER ──
+    PERSONALITIES = {
+        "professional": "Reply with a professional, executive tone. Clear, structured, and efficient. Use formal Arabic (Fusha) or professional English.",
+        "friendly": "Reply with a warm, friendly, and helpful tone. Use natural Egyptian Arabic or casual English. Be supportive.",
+        "casual": "Reply with a very relaxed, informal tone. Use slang, Egyptian colloquial, and keep it short. Like a close friend.",
+        "mentor": "Reply like a wise mentor or teacher. Explain the 'why', give advice, and be encouraging but firm.",
+        "concise": "Reply with maximum brevity. No fluff. Just the answer or the next step."
+    }
+
+    def build_personality_prompt(p_id, nick, asked):
+        base = PERSONALITIES.get(p_id, PERSONALITIES["friendly"])
+        if nick:
+            base += f" The user prefers to be called '{nick}'."
+        if not asked:
+            base += " Suggest that the user can set a nickname for a more personal experience."
+        return base
+
     personality_prompt = build_personality_prompt(personality_id, nickname, nickname_asked)
 
     if not nickname_asked and intent == "greeting":
@@ -255,7 +275,7 @@ async def chat_node(state: GraphState):
 
     # ── Intent guidance ──
     guidance = ""
-    if intent == "greeting":
+    if intent == "greeting" or is_greeting:
         if nickname:
             guidance = f"Welcome {nickname} warmly, then ask what they need."
     elif intent == "scout":
@@ -287,6 +307,33 @@ CORE RULES:
         system_parts.append(f"[REAL-TIME WEB CONTEXT]\n{ctx}")
 
     system = "\n\n".join(system_parts)
+
+    # ── Tool-Calling Step (Skip for greetings) ──
+    if not is_greeting:
+        try:
+            available_tools = await mcp_server.list_tools()
+            if available_tools:
+                tools_desc = "\n".join([f"- {t['name']}: {t['description']}" for t in available_tools])
+                tool_decider_prompt = (
+                    f"You are the Tool Orchestrator for Rafiq. The user says: \"{user_input}\"\n"
+                    f"Available Professional Tools:\n{tools_desc}\n\n"
+                    "If a tool is clearly relevant (especially for GitHub repos, issues, or Notion), reply ONLY with JSON: "
+                    "{\"tool\": \"tool_name\", \"arguments\": { ... }}\n"
+                    "Otherwise, reply with ONLY the word: NONE"
+                )
+                tool_decision = await asyncio.to_thread(chat, tool_decider_prompt, system="Orchestrator", agent_name="ToolDecider")
+                
+                if tool_decision and "{" in str(tool_decision):
+                    from utils.helpers import parse_json_response
+                    decision_data = parse_json_response(str(tool_decision))
+                    tool_name = decision_data.get("tool")
+                    if tool_name and tool_name != "none":
+                        state["current_action"] = f"Using {tool_name}..."
+                        tool_res = await mcp_server.call_tool(tool_name, decision_data.get("arguments", {}))
+                        system += f"\n\n[TOOL RESULT: {tool_name}]\n{json.dumps(tool_res, ensure_ascii=False)}"
+                        state["pipeline_log"].append({"agent": "ChatNode", "status": "tool_call", "action": f"Executed {tool_name}"})
+        except Exception as e:
+            log("ChatNode", f"Dynamic tool calling failed: {e}", "WARNING")
 
     # ── Multi-turn history ──
     messages = [("system", system)]
@@ -442,52 +489,6 @@ async def memory_op_node(state: GraphState):
     return {**res, "current_action": "Memory updated."}
 
 
-async def github_node(state: GraphState):
-    import re
-    from utils.llm import chat_with_messages, log
-    from agents.tools.github import GitHubTool
-    
-    state["current_step"] = "github"
-    state["current_action"] = "Interacting with GitHub..."
-    
-    user_input = state.get("user_input", "")
-    log("GitHubAgent", f"Analyzing GitHub request: {user_input}")
-    
-    # Try to extract github repo using regex
-    repo_owner = None
-    repo_name = None
-    
-    # Matches github.com/owner/repo or owner/repo
-    pattern = r'(?:github\.com/)?([a-zA-Z0-9_-]+)/([a-zA-Z0-9_-]+)'
-    match = re.search(pattern, user_input)
-    if match:
-        repo_owner = match.group(1)
-        repo_name = match.group(2)
-        
-    info = ""
-    core = GitHubTool()
-    if repo_owner and repo_name:
-        state["current_action"] = f"Fetching GitHub Repo: {repo_owner}/{repo_name}"
-        info = core.get_repo_summary(repo_owner, repo_name)
-    else:
-        info = "Could not identify a specific repository in the request. Please provide the repository name or link."
-        
-    prompt = (
-        f"User asked about GitHub: '{user_input}'.\\n\\n"
-        f"Here is the information from GitHub:\\n{info}\\n\\n"
-        f"Please summarize this repository, answer the user's question, "
-        f"and be helpful and concise."
-    )
-    
-    system = "You are a professional software engineer assistant named Rafiq. You help users understand code and GitHub repositories."
-    
-    response = chat_with_messages([("system", system), ("user", prompt)], agent_name="GitHubAgent", stream_to_console=True)
-    
-    return {
-        "chat_reply": response,
-        "current_action": "GitHub interaction complete."
-    }
-
 
 async def dynamic_node(state: GraphState):
     state["current_step"] = "dynamic_block"
@@ -510,12 +511,34 @@ async def code_node(state: GraphState):
     res = await _run(state)
     return {**res, "current_action": "Code execution complete."}
 
+async def task_planner_node(state: GraphState):
+    state["current_step"] = "task_execution"
+    state["current_action"] = "Orchestrating task plan..."
+    from agents.task_agent.agent import run_agent as _run
+    res = await _run(state)
+    return {**res, "current_action": "Task plan ready."}
+
 
 async def task_aggregator_node(state: GraphState):
     state["current_step"] = "task_aggregator"
-    from agents.task_aggregator.agent import run as _run
-    res = await _run(state)
-    return res
+    state["current_action"] = "Aggregating tasks from all sources..."
+    
+    import json
+    from agents.tools.tasks.aggregator import TaskAggregator
+    
+    config = {}
+    try:
+        if os.path.exists("config/config.json"):
+            with open("config/config.json", "r") as f:
+                config = json.load(f)
+    except Exception:
+        pass
+
+    aggregator = TaskAggregator()
+    tasks = aggregator.fetch_all(config)
+    state["briefing_tasks_structured"] = tasks
+    
+    return {**state, "current_action": f"Aggregated {len(tasks)} tasks."}
 
 
 # ── Scout Flow Nodes ──────────────────────────────────────────────────────────
@@ -686,21 +709,64 @@ async def wallet_node(state: GraphState):
 async def swe_node(state: GraphState):
     state["current_step"] = "swe_runner"
     state["current_action"] = "Running autonomous SWE loop..."
-    from agents.swe_agent.core import swe_runner
+    from agents.code_agent.core import code_core
     user_input = state.get("user_input", "")
     
-    res = await swe_runner.fix_issue("./", user_input)
+    res = await code_core.fix_issue("./", user_input)
     reply = f"🏗️ **Autonomous SWE Runner started!**\n\nPlan: {res['plan']}\nSteps: {', '.join(res['steps'])}"
     return {**state, "chat_reply": reply, "current_action": "SWE loop initiated."}
 
 
 async def mcp_node(state: GraphState):
-    state["current_step"] = "mcp"
-    state["current_action"] = "Connecting via MCP..."
     from services.mcp.server import mcp_server
-    tools = mcp_server.list_tools()
-    reply = f"🔗 **MCP Gateway Active.**\nAvailable tools: {', '.join([t['name'] for t in tools]) if tools else 'None yet.'}"
-    return {**state, "chat_reply": reply, "current_action": "MCP check complete."}
+    from utils.llm import chat_with_messages, log
+    import json
+    
+    state["current_step"] = "mcp"
+    state["current_action"] = "Processing via MCP Gateway..."
+    
+    user_input = state.get("user_input", "")
+    tools_list = await mcp_server.list_tools()
+    
+    # 1. Ask LLM to select a tool and arguments
+    tools_desc = "\n".join([f"- {t['name']}: {t['description']}" for t in tools_list])
+    system = (
+        "You are the MCP Gateway for Rafiq. You have access to external tools via the Model Context Protocol.\n"
+        "Your task is to select the correct tool based on the user's request and provide the arguments.\n\n"
+        "IMPORTANT SAFETY RULE: You are STRICTLY FORBIDDEN from deleting repositories, branches, or files. "
+        "Destructive actions are disabled for your safety and the user's data integrity.\n\n"
+        "Available Tools:\n" + tools_desc + "\n\n"
+        "Output ONLY valid JSON in this format: {\"tool\": \"tool_name\", \"arguments\": { ... }}\n"
+        "If no tool fits, output: {\"tool\": \"none\", \"reason\": \"explanation\"}"
+    )
+    
+    log("MCPAgent", f"Analyzing request for MCP tools: {user_input}")
+    selector_res = chat_with_messages([("system", system), ("user", user_input)], agent_name="MCPAgent", stream_to_console=False)
+    
+    try:
+        from utils.helpers import parse_json_response
+        decision = parse_json_response(selector_res)
+        tool_name = decision.get("tool")
+        args = decision.get("arguments", {})
+        
+        if tool_name and tool_name != "none":
+            state["current_action"] = f"Calling MCP Tool: {tool_name}"
+            result = await mcp_server.call_tool(tool_name, args)
+            
+            # 2. Final response formatting
+            final_prompt = (
+                f"User request: '{user_input}'\n\n"
+                f"Tool '{tool_name}' result: {json.dumps(result, ensure_ascii=False)[:10000]}\n\n"
+                "Please provide a helpful, professional response to the user in Arabic."
+            )
+            final_res = chat_with_messages([("system", "You are Rafiq, a professional assistant."), ("user", final_prompt)], agent_name="MCPAgent")
+            return {**state, "chat_reply": final_res, "current_action": "MCP execution complete."}
+        else:
+            return {**state, "chat_reply": "عذراً، لم أجد أداة MCP مناسبة لهذا الطلب.", "current_action": "MCP fallback."}
+            
+    except Exception as e:
+        log("MCPAgent", f"MCP execution failed: {e}", "ERROR")
+        return {**state, "chat_reply": f"حدث خطأ أثناء تنفيذ أداة MCP: {str(e)}", "current_action": "MCP error."}
 
 
 async def gamification_node(state: GraphState):
@@ -713,3 +779,7 @@ async def gamification_node(state: GraphState):
     reply = f"⭐ **Rafiq Level {state_data['level']}** (XP: {state_data['xp']})\n\n**Unlocked Achievements:**\n{achievements or 'No achievements yet. Keep working!'}"
     
     return {**state, "chat_reply": reply, "current_action": "Achievements displayed."}
+
+async def github_node(state: GraphState):
+    from agents.github_agent.core import github_node as _run
+    return await asyncio.to_thread(_run, state)

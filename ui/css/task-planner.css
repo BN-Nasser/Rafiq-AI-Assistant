@@ -4,8 +4,8 @@
 
 /* ─── Input Phase ─── */
 .task-planner-input {
-    background: linear-gradient(135deg, rgba(99,102,241,0.08), rgba(139,92,246,0.06));
-    border: 1px solid rgba(99,102,241,0.2);
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.08), rgba(139, 92, 246, 0.06));
+    border: 1px solid rgba(99, 102, 241, 0.2);
     border-radius: 16px;
     padding: 24px;
     margin: 12px 0;
@@ -13,8 +13,15 @@
 }
 
 @keyframes taskSlideIn {
-    from { opacity: 0; transform: translateY(16px); }
-    to   { opacity: 1; transform: translateY(0); }
+    from {
+        opacity: 0;
+        transform: translateY(16px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .task-planner-input .tp-header {
@@ -25,7 +32,8 @@
 }
 
 .task-planner-input .tp-header svg {
-    width: 22px; height: 22px;
+    width: 22px;
+    height: 22px;
     stroke: var(--primary-blue);
     fill: none;
 }
@@ -47,8 +55,8 @@
 .task-planner-input textarea {
     width: 100%;
     min-height: 120px;
-    background: rgba(0,0,0,0.25);
-    border: 1px solid rgba(255,255,255,0.1);
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 12px;
     color: var(--text-main);
     font-family: 'Inter', sans-serif;
@@ -62,11 +70,11 @@
 
 .task-planner-input textarea:focus {
     border-color: var(--primary-blue);
-    box-shadow: 0 0 0 3px rgba(99,102,241,0.15);
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
 }
 
 .task-planner-input textarea::placeholder {
-    color: rgba(148,163,184,0.6);
+    color: rgba(148, 163, 184, 0.6);
 }
 
 .tp-actions {
@@ -90,7 +98,8 @@
 }
 
 .tp-btn svg {
-    width: 16px; height: 16px;
+    width: 16px;
+    height: 16px;
     stroke: currentColor;
     fill: none;
     stroke-width: 2;
@@ -99,12 +108,12 @@
 .tp-btn-primary {
     background: linear-gradient(135deg, var(--primary-blue), var(--primary-purple));
     color: white;
-    box-shadow: 0 4px 14px rgba(99,102,241,0.3);
+    box-shadow: 0 4px 14px rgba(99, 102, 241, 0.3);
 }
 
 .tp-btn-primary:hover {
     transform: translateY(-1px);
-    box-shadow: 0 6px 20px rgba(99,102,241,0.4);
+    box-shadow: 0 6px 20px rgba(99, 102, 241, 0.4);
 }
 
 .tp-btn-primary:disabled {
@@ -114,13 +123,13 @@
 }
 
 .tp-btn-ghost {
-    background: rgba(255,255,255,0.06);
+    background: rgba(255, 255, 255, 0.06);
     color: var(--text-muted);
-    border: 1px solid rgba(255,255,255,0.1);
+    border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .tp-btn-ghost:hover {
-    background: rgba(255,255,255,0.1);
+    background: rgba(255, 255, 255, 0.1);
     color: var(--text-main);
 }
 
@@ -133,8 +142,9 @@
 }
 
 .tp-loading .spinner {
-    width: 32px; height: 32px;
-    border: 3px solid rgba(99,102,241,0.2);
+    width: 32px;
+    height: 32px;
+    border: 3px solid rgba(99, 102, 241, 0.2);
     border-top-color: var(--primary-blue);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
@@ -142,13 +152,15 @@
 }
 
 @keyframes spin {
-    to { transform: rotate(360deg); }
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 /* ─── Plan Display ─── */
 .task-plan-view {
-    background: linear-gradient(135deg, rgba(16,185,129,0.06), rgba(99,102,241,0.05));
-    border: 1px solid rgba(16,185,129,0.2);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.06), rgba(99, 102, 241, 0.05));
+    border: 1px solid rgba(16, 185, 129, 0.2);
     border-radius: 16px;
     padding: 24px;
     margin: 12px 0;
@@ -169,7 +181,8 @@
 }
 
 .task-plan-view .tp-plan-title svg {
-    width: 22px; height: 22px;
+    width: 22px;
+    height: 22px;
     stroke: var(--success);
     fill: none;
 }
@@ -185,15 +198,15 @@
     font-size: 0.75rem;
     padding: 4px 12px;
     border-radius: 20px;
-    background: rgba(16,185,129,0.15);
+    background: rgba(16, 185, 129, 0.15);
     color: var(--success);
     font-weight: 600;
 }
 
 /* ─── Task Card ─── */
 .tp-task-card {
-    background: rgba(0,0,0,0.2);
-    border: 1px solid rgba(255,255,255,0.08);
+    background: rgba(0, 0, 0, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 12px;
     margin-bottom: 12px;
     overflow: hidden;
@@ -201,7 +214,7 @@
 }
 
 .tp-task-card:hover {
-    border-color: rgba(99,102,241,0.3);
+    border-color: rgba(99, 102, 241, 0.3);
 }
 
 .tp-task-header {
@@ -209,8 +222,8 @@
     align-items: center;
     justify-content: space-between;
     padding: 14px 16px;
-    background: rgba(255,255,255,0.03);
-    border-bottom: 1px solid rgba(255,255,255,0.06);
+    background: rgba(255, 255, 255, 0.03);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .tp-task-title {
@@ -226,7 +239,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 24px; height: 24px;
+    width: 24px;
+    height: 24px;
     border-radius: 8px;
     background: linear-gradient(135deg, var(--primary-blue), var(--primary-purple));
     color: white;
@@ -241,12 +255,13 @@
 }
 
 .tp-icon-btn {
-    width: 30px; height: 30px;
+    width: 30px;
+    height: 30px;
     display: flex;
     align-items: center;
     justify-content: center;
     border: none;
-    background: rgba(255,255,255,0.06);
+    background: rgba(255, 255, 255, 0.06);
     border-radius: 8px;
     cursor: pointer;
     transition: all 0.2s;
@@ -254,19 +269,20 @@
 }
 
 .tp-icon-btn:hover {
-    background: rgba(99,102,241,0.2);
+    background: rgba(99, 102, 241, 0.2);
     color: var(--primary-blue);
 }
 
 .tp-icon-btn svg {
-    width: 14px; height: 14px;
+    width: 14px;
+    height: 14px;
     stroke: currentColor;
     fill: none;
     stroke-width: 2;
 }
 
 .tp-icon-btn.delete:hover {
-    background: rgba(239,68,68,0.2);
+    background: rgba(239, 68, 68, 0.2);
     color: var(--error);
 }
 
@@ -286,11 +302,12 @@
 }
 
 .tp-subtask:hover {
-    background: rgba(255,255,255,0.04);
+    background: rgba(255, 255, 255, 0.04);
 }
 
 .tp-subtask-dot {
-    width: 6px; height: 6px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     background: var(--primary-blue);
     flex-shrink: 0;
@@ -306,7 +323,7 @@
 .tp-subtask-text[contenteditable="true"] {
     color: var(--text-main);
     outline: none;
-    border-bottom: 1px dashed rgba(99,102,241,0.4);
+    border-bottom: 1px dashed rgba(99, 102, 241, 0.4);
     padding-bottom: 2px;
 }
 
@@ -328,7 +345,7 @@
     gap: 6px;
     padding: 6px 12px;
     margin: 6px 0 0 26px;
-    border: 1px dashed rgba(99,102,241,0.3);
+    border: 1px dashed rgba(99, 102, 241, 0.3);
     border-radius: 8px;
     background: transparent;
     color: var(--primary-blue);
@@ -339,12 +356,13 @@
 }
 
 .tp-add-subtask:hover {
-    background: rgba(99,102,241,0.1);
+    background: rgba(99, 102, 241, 0.1);
     border-color: var(--primary-blue);
 }
 
 .tp-add-subtask svg {
-    width: 14px; height: 14px;
+    width: 14px;
+    height: 14px;
     stroke: currentColor;
     fill: none;
     stroke-width: 2;
@@ -358,7 +376,7 @@
     width: 100%;
     padding: 12px;
     margin-top: 8px;
-    border: 2px dashed rgba(99,102,241,0.2);
+    border: 2px dashed rgba(99, 102, 241, 0.2);
     border-radius: 12px;
     background: transparent;
     color: var(--primary-blue);
@@ -370,12 +388,13 @@
 }
 
 .tp-add-task:hover {
-    background: rgba(99,102,241,0.08);
-    border-color: rgba(99,102,241,0.4);
+    background: rgba(99, 102, 241, 0.08);
+    border-color: rgba(99, 102, 241, 0.4);
 }
 
 .tp-add-task svg {
-    width: 18px; height: 18px;
+    width: 18px;
+    height: 18px;
     stroke: currentColor;
     fill: none;
     stroke-width: 2;
@@ -387,7 +406,7 @@
     gap: 10px;
     margin-top: 20px;
     padding-top: 16px;
-    border-top: 1px solid rgba(255,255,255,0.08);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .tp-btn-execute {
@@ -400,7 +419,7 @@
     border: none;
     background: linear-gradient(135deg, #10b981, #059669);
     color: white;
-    box-shadow: 0 4px 14px rgba(16,185,129,0.3);
+    box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);
     transition: all 0.2s;
     display: flex;
     align-items: center;
@@ -410,11 +429,12 @@
 
 .tp-btn-execute:hover {
     transform: translateY(-1px);
-    box-shadow: 0 6px 20px rgba(16,185,129,0.4);
+    box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4);
 }
 
 .tp-btn-execute svg {
-    width: 18px; height: 18px;
+    width: 18px;
+    height: 18px;
     stroke: currentColor;
     fill: none;
     stroke-width: 2.5;
@@ -426,8 +446,8 @@
     font-size: 0.92rem;
     font-weight: 600;
     cursor: pointer;
-    border: 1px solid rgba(99,102,241,0.3);
-    background: rgba(99,102,241,0.1);
+    border: 1px solid rgba(99, 102, 241, 0.3);
+    background: rgba(99, 102, 241, 0.1);
     color: var(--primary-blue);
     transition: all 0.2s;
     display: flex;
@@ -437,11 +457,12 @@
 }
 
 .tp-btn-save:hover {
-    background: rgba(99,102,241,0.2);
+    background: rgba(99, 102, 241, 0.2);
 }
 
 .tp-btn-save svg {
-    width: 16px; height: 16px;
+    width: 16px;
+    height: 16px;
     stroke: currentColor;
     fill: none;
     stroke-width: 2;
@@ -449,8 +470,8 @@
 
 /* ─── Execution Progress ─── */
 .tp-execution {
-    background: linear-gradient(135deg, rgba(245,158,11,0.06), rgba(99,102,241,0.04));
-    border: 1px solid rgba(245,158,11,0.2);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.06), rgba(99, 102, 241, 0.04));
+    border: 1px solid rgba(245, 158, 11, 0.2);
     border-radius: 16px;
     padding: 24px;
     margin: 12px 0;
@@ -479,8 +500,8 @@
 
 /* ─── Edit input for tasks ─── */
 .tp-edit-input {
-    background: rgba(0,0,0,0.3);
-    border: 1px solid rgba(99,102,241,0.3);
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(99, 102, 241, 0.3);
     border-radius: 8px;
     color: var(--text-main);
     font-family: 'Inter', sans-serif;

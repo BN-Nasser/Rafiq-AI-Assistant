@@ -162,16 +162,41 @@ check_setup() {
     fi
 }
 
+# ─── Cleanup Zombies ───
+clean_zombies() {
+    echo -e "${YELLOW}[INFO] Cleaning up lingering processes and locks...${NC}"
+    # Kill any lingering puppeteer/chrome processes for rafiq
+    pkill -f "rafiq-bot" 2>/dev/null || true
+    # Kill GitHub MCP and WhatsApp bridge
+    pkill -f "mcp-server-github" 2>/dev/null || true
+    pkill -f "node server.js" 2>/dev/null || true
+    # Remove session locks
+    [ -d "$SCRIPT_DIR/integrations/whatsapp/.wwebjs_auth/" ] && \
+        find "$SCRIPT_DIR/integrations/whatsapp/.wwebjs_auth/" -name "SingletonLock" -delete 2>/dev/null || true
+    sleep 1
+}
+
+# ─── WhatsApp Health Check ───
+check_wa_health() {
+    if ! curl -s --max-time 2 http://localhost:3001/status | grep -q "ready" ; then
+        return 1
+    fi
+    return 0
+}
+
 # ─── Commands ───
 
 cmd_start_foreground() {
     local pid=$(get_pid)
     if [ -n "$pid" ]; then
-        echo -e "${RED}Rafiq is already running - PID $pid.${NC}"
-        echo -e "Stop it first with: ${CYAN}./run stop${NC}"
-        exit 1
+        echo -e "${YELLOW}Rafiq is already running - PID $pid.${NC}"
+        echo -e "${BLUE}Attaching to logs (Press Ctrl+C to detach)...${NC}"
+        echo ""
+        tail -n 50 -f "$LOG_FILE"
+        exit 0
     fi
 
+    clean_zombies
     show_banner
     echo -e "${BLUE}  AI Assistant — Starting...${NC}"
     check_setup
@@ -191,6 +216,7 @@ cmd_start_bg() {
         return
     fi
 
+    clean_zombies
     show_banner
     check_setup
     activate_env
@@ -264,11 +290,25 @@ try:
 except: pass
 " 2>/dev/null
         
-        echo ""
         echo -e "  AI Intelligence:"
-        echo -e "    ${G}✓${NC} SWE Runner    ${G}✓${NC} TokenJuice"
-        echo -e "    ${G}✓${NC} Lip-Sync     ${G}✓${NC} Hallucination Det."
-        echo -e "    ${G}✓${NC} Multi-Backend (Docker/Local)"
+        echo -e "    ${GREEN}✓${NC} SWE Runner    ${GREEN}✓${NC} TokenJuice"
+        echo -e "    ${GREEN}✓${NC} Lip-Sync     ${GREEN}✓${NC} Hallucination Det."
+        echo -e "    ${GREEN}✓${NC} Multi-Backend (Docker/Local)"
+        
+        echo ""
+        echo -e "  WhatsApp Health:"
+        # Check for node server.js specifically in a way that matches our start logic
+        if pgrep -f "node server.js" > /dev/null; then
+            if check_wa_health; then
+                echo -e "    Status:    ${GREEN}● Connected & Ready${NC}"
+            else
+                local wa_status=$(curl -s --max-time 1 http://localhost:3001/status | python3 -c "import sys, json; print(json.load(sys.stdin).get('status','?'))" 2>/dev/null || echo "Starting...")
+                echo -e "    Status:    ${YELLOW}● $wa_status${NC} (Initializing/Syncing)"
+            fi
+            echo -e "    Port:      ${CYAN}3001 (Active)${NC}"
+        else
+            echo -e "    Status:    ${RED}● Not Running${NC}"
+        fi
     fi
 
     if [ -f "$SETUP_FILE" ]; then

@@ -264,12 +264,49 @@ class ControlCenter {
 
         modal.classList.remove('hidden');
 
+        // SPECIAL HANDLING FOR WHATSAPP (QR CODE)
+        const qrContainer = document.getElementById('conn-qr-container');
+        if (platform === 'whatsapp') {
+            saveBtn.textContent = 'Done / Linked';
+            qrContainer.classList.remove('hidden');
+            body.classList.add('hidden');
+            
+            const qrImg = document.getElementById('conn-qr-img');
+            const refreshQr = () => {
+                qrImg.src = `img/whatsapp_qr.png?t=${Date.now()}`;
+            };
+            refreshQr();
+            const qrInterval = setInterval(refreshQr, 5000);
+            
+            const refreshLink = document.getElementById('refresh-qr-link');
+            if (refreshLink) refreshLink.onclick = refreshQr;
+
+            // Cleanup interval when modal closes
+            const originalCancel = cancelBtn.onclick;
+            cancelBtn.onclick = () => {
+                clearInterval(qrInterval);
+                modal.classList.add('hidden');
+                qrContainer.classList.add('hidden');
+                body.classList.remove('hidden');
+            };
+        } else {
+            qrContainer.classList.add('hidden');
+            body.classList.remove('hidden');
+            saveBtn.textContent = 'Save & Connect';
+        }
+
         const saveHandler = async () => {
             const config = {};
             body.querySelectorAll('input').forEach(input => {
                 config[input.dataset.key] = input.value;
             });
 
+            if (platform === 'whatsapp') {
+                modal.classList.add('hidden');
+                this.renderConnectors();
+                return;
+            }
+            
             saveBtn.textContent = 'Saving...';
             try {
                 await window.api.saveIntegrationConfig(platform, config);

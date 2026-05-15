@@ -12,19 +12,19 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800;900&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="css/chat.css?v=228">
-    <link rel="stylesheet" href="css/interests.css?v=228">
-    <link rel="stylesheet" href="css/pipeline.css?v=228">
-    <link rel="stylesheet" href="css/task-planner.css?v=228">
-    <link rel="stylesheet" href="css/control-center.css?v=228">
-    <link rel="stylesheet" href="css/calendar.css?v=228">
-    <link rel="stylesheet" href="css/styles.css?v=228">
+    <link rel="stylesheet" href="css/chat.css?v=999">
+    <link rel="stylesheet" href="css/interests.css?v=999">
+    <link rel="stylesheet" href="css/pipeline.css?v=999">
+    <link rel="stylesheet" href="css/task-planner.css?v=999">
+    <link rel="stylesheet" href="css/control-center.css?v=999">
+    <link rel="stylesheet" href="css/calendar.css?v=999">
+    <link rel="stylesheet" href="css/styles.css?v=999">
     <link rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/monokai-sublime.min.css">
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-    <script src="js/control-center.js?v=228" defer></script>
-    <script src="js/calendar.js?v=301" defer></script>
+    <script src="js/control-center.js?v=999" defer></script>
+    <script src="js/calendar.js?v=999" defer></script>
     <script>hljs.configure({ ignoreUnescapedHTML: true });</script>
 </head>
 
@@ -240,6 +240,15 @@
             <div id="conn-modal-body">
                 <!-- Fields injected here -->
             </div>
+            <div id="conn-qr-container" class="hidden" style="text-align: center; margin-top: 10px; padding: 15px; background: rgba(0,0,0,0.2); border-radius: 12px; border: 1px solid rgba(255,255,255,0.05);">
+                <p style="font-size: 0.85rem; color: var(--cc-text-muted); margin-bottom: 12px;">Scan this QR with WhatsApp to link Rafiq:</p>
+                <div style="background: white; padding: 12px; border-radius: 10px; display: inline-block; box-shadow: 0 4px 20px rgba(0,0,0,0.5);">
+                    <img id="conn-qr-img" src="img/whatsapp_qr.png" style="width: 220px; height: 220px; display: block; image-rendering: pixelated;">
+                </div>
+                <div style="margin-top: 15px; font-size: 0.75rem; color: var(--cc-accent); cursor: pointer;" id="refresh-qr-link">
+                    Click to refresh QR status
+                </div>
+            </div>
             <div style="display: flex; gap: 10px; margin-top: 25px;">
                 <button class="cc-btn cc-btn-primary" id="conn-save-btn" style="flex: 1;">Save & Connect</button>
                 <button class="cc-btn cc-btn-secondary" id="conn-cancel-btn">Cancel</button>
@@ -402,9 +411,9 @@
     <input type="file" id="audio-input" class="hidden" multiple accept="audio/*">
 
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <script type="module" src="js/app.js?v=228"></script>
-    <script src="js/model-settings.js?v=228"></script>
-    <script src="js/settings-manager.js?v=228"></script>
+    <script type="module" src="js/app.js?v=999"></script>
+    <script src="js/model-settings.js?v=999"></script>
+    <script src="js/settings-manager.js?v=999"></script>
     <!-- Professional Calendar Dashboard Modal -->
     <div id="calendar-modal" class="modal hidden">
         <div class="calendar-dashboard animate-in">

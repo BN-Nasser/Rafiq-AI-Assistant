@@ -51,6 +51,7 @@ os.environ["OTEL_SDK_DISABLED"] = "true"
 # Prevent ChromaDB telemetry errors via logging
 import logging
 logging.getLogger("chromadb.telemetry.product.posthog").setLevel(logging.CRITICAL)
+logger = logging.getLogger("Rafiq.Server")
 
 import uuid
 import json
@@ -97,6 +98,60 @@ jobs = {}
 
 # Build the pipeline
 pipeline = build_pipeline()
+
+@app.get("/api/health")
+async def health_check():
+    """System-wide health check for Rafiq components."""
+    from utils.model_router import get_model_router
+    from services.mcp.server import mcp_server
+    
+    health = {
+        "status": "healthy",
+        "timestamp": datetime.now().isoformat(),
+        "services": {
+            "llm": "unknown",
+            "memory": "unknown",
+            "whatsapp": "unknown",
+            "mcp": "unknown"
+        }
+    }
+    
+    # 1. LLM Check
+    try:
+        router = get_model_router()
+        llm = router.get_llm_for_task("chat")
+        health["services"]["llm"] = "ready"
+    except Exception:
+        health["services"]["llm"] = "error"
+        health["status"] = "degraded"
+
+    # 2. Memory Check
+    try:
+        manager = get_memory_manager()
+        if manager:
+            health["services"]["memory"] = "ready"
+    except Exception:
+        health["services"]["memory"] = "error"
+        health["status"] = "degraded"
+
+    # 3. WhatsApp Bridge Check
+    try:
+        wa_res = requests.get("http://localhost:3001/status", timeout=2)
+        if wa_res.status_code == 200:
+            health["services"]["whatsapp"] = wa_res.json().get("status", "connected")
+    except Exception:
+        health["services"]["whatsapp"] = "not_running"
+
+    # 4. MCP Check
+    try:
+        if mcp_server._server_process and mcp_server._server_process.poll() is None:
+            health["services"]["mcp"] = "running"
+        else:
+            health["services"]["mcp"] = "idle"
+    except Exception:
+        health["services"]["mcp"] = "error"
+
+    return health
 
 @app.get("/api/config")
 async def get_config():
@@ -455,7 +510,7 @@ async def run_pipeline_task(job_id: str, state: dict):
     try:
         # Define real-time emitter for agent events
         def sse_emitter(agent_event: dict):
-            print(f"[SSE Emitter] Queuing event: {agent_event.get('step')} - {agent_event.get('current_action')}")
+            logger.info(f"[SSE Emitter] Queuing event: {agent_event.get('step')} - {agent_event.get('current_action')}")
             jobs[job_id]["events"].append({
                 "event": "progress",
                 "data": json.dumps(agent_event)
@@ -479,7 +534,12 @@ async def run_pipeline_task(job_id: str, state: dict):
         async for chunk in pipeline.astream(final_state, config):
             current_node = list(chunk.keys())[0]
             node_state = chunk[current_node]
+            logger.info(f"DEBUG: Node {current_node} completed. Updates: {list(node_state.keys())}")
+            if "show_task_input" in node_state:
+                logger.info(f"DEBUG: show_task_input found in {current_node} update: {node_state['show_task_input']}")
+            
             final_state.update(node_state)
+            logger.info(f"DEBUG: Final State show_task_input after {current_node}: {final_state.get('show_task_input')}")
             
             jobs[job_id]["state"] = final_state.copy()
             jobs[job_id]["events"].append({
@@ -498,6 +558,8 @@ async def run_pipeline_task(job_id: str, state: dict):
                 })
             })
             
+        logger.info(f"DEBUG: Job {job_id} COMPLETED. Final State Keys: {list(final_state.keys())}")
+        logger.info(f"DEBUG: show_task_input value: {final_state.get('show_task_input')}")
         jobs[job_id]["status"] = "completed"
         jobs[job_id]["state"] = final_state
 
@@ -520,6 +582,120 @@ async def run_pipeline_task(job_id: str, state: dict):
         jobs[job_id]["status"] = "error"
         jobs[job_id]["error"] = str(e)
         jobs[job_id]["reply"] = f"An error occurred during processing: {str(e)}"
+
+@app.post("/api/chat/whatsapp")
+async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundTasks):
+    data = await request.json()
+    
+    async def process_whatsapp_message(payload):
+        from integrations.channel_adapter import from_whatsapp, send_response, send_typing, materialize_whatsapp_uploads
+        from graph.pipeline import build_pipeline
+        import asyncio
+        
+        std_input = from_whatsapp(payload)
+        
+        # Security: Only reply to the configured owner
+        owner_number = os.environ.get("WHATSAPP_OWNER_NUMBER", "***REMOVED***")
+        if owner_number and not std_input.sender_id.startswith(owner_number):
+            logger.info(f"[WhatsApp] Ignored message from unauthorized sender: {std_input.sender_id}")
+            return
+        
+        typing_active = True
+        async def keep_typing():
+            while typing_active:
+                await send_typing("whatsapp", std_input.sender_id)
+                await asyncio.sleep(4)
+                
+        typing_task = asyncio.create_task(keep_typing())
+        
+        try:
+            materialize_whatsapp_uploads(std_input)
+            
+            # Handle Voice Messages (STT)
+            if std_input.is_voice and std_input.has_files:
+                from agents.tools.voice.stt import transcribe_audio
+                from integrations.channel_adapter import _normalize_reply_text
+                voice_file = std_input.files[0] if std_input.files else None
+                if voice_file and isinstance(voice_file, str) and os.path.exists(voice_file):
+                    try:
+                        logger.info(f"[WhatsApp] Starting STT for: {voice_file}")
+                        text = transcribe_audio(voice_file)
+                        std_input.user_input = text
+                        logger.info(f"[WhatsApp] STT Success: {text[:50]}...")
+                        
+                        # Fix: Treat transcribed voice as pure text, not a file upload
+                        std_input.has_files = False
+                        std_input.files = []
+                    except Exception as stt_err:
+                        logger.error(f"[WhatsApp] STT Error: {stt_err}")
+            
+            # Handle empty messages with files or truly empty messages
+            user_msg = (std_input.user_input or "").strip()
+            if not user_msg and std_input.has_files:
+                user_msg = "Describe or analyze the uploaded media/file."
+            
+            if not user_msg:
+                # Ignore truly empty messages to prevent LLM errors
+                return
+
+            pipeline_exec = build_pipeline()
+            initial_state = {
+                "user_input": user_msg,
+                "sender_id": std_input.sender_id,
+                "channel": "whatsapp",
+                "has_files": std_input.has_files,
+                "uploaded_files": std_input.files
+            }
+            result = await pipeline_exec.ainvoke(initial_state)
+            
+            # Voice output (TTS) if input was voice
+            if std_input.is_voice:
+                try:
+                    from agents.tools.voice.tts import text_to_speech
+                    from integrations.channel_adapter import _normalize_reply_text
+                    import uuid
+                    
+                    reply_text = result.get("chat_reply", "")
+                    if isinstance(reply_text, (list, dict)):
+                        reply_text = _normalize_reply_text(reply_text)
+                    reply_text = (reply_text or "").strip()
+                    
+                    if reply_text and len(reply_text) > 5:
+                        BASE_DIR = Path(__file__).resolve().parent.parent
+                        reports_dir = BASE_DIR / "data" / "reports"
+                        reports_dir.mkdir(parents=True, exist_ok=True)
+                        voice_reply_path = str(reports_dir / f"wa_reply_{uuid.uuid4().hex}.mp3")
+                        
+                        await text_to_speech(reply_text, voice_reply_path)
+                        
+                        # Only attach if file exists and is non-empty
+                        if os.path.exists(voice_reply_path) and os.path.getsize(voice_reply_path) > 0:
+                            result["voice_reply_path"] = voice_reply_path
+                            logger.info(f"[WhatsApp] TTS OK: {os.path.getsize(voice_reply_path)} bytes")
+                        else:
+                            logger.warning("[WhatsApp] TTS produced empty file, sending text only")
+                    else:
+                        logger.warning(f"[WhatsApp] Reply too short for TTS: '{reply_text[:30]}'")
+                except Exception as tts_err:
+                    logger.error(f"[WhatsApp] TTS Error: {tts_err}")
+
+            # Fallback: if reply is empty, send a helpful message instead of silence
+            reply = result.get("chat_reply", "")
+            if isinstance(reply, str):
+                reply = reply.strip()
+            if not reply:
+                result["chat_reply"] = "عذراً، لم أتمكن من معالجة طلبك حالياً. هل يمكنك إعادة صياغته؟"
+            
+            await send_response(result, "whatsapp", std_input.sender_id)
+            
+        except Exception as e:
+            print(f"[WhatsApp] Processing error: {e}")
+        finally:
+            typing_active = False
+            typing_task.cancel()
+
+    background_tasks.add_task(process_whatsapp_message, data)
+    return {"status": "processing"}
 
 @app.post("/api/chat")
 async def chat_endpoint(
@@ -624,6 +800,8 @@ async def get_status(job_id: str):
                             "email_results": state.get("email_results"),
                             "meeting_minutes": state.get("meeting_minutes"),
                             "meeting_export_paths": state.get("meeting_export_paths"),
+                            "show_task_input": state.get("show_task_input"),
+                            "requires_confirmation": state.get("requires_confirmation"),
                             "files": state.get("files")
                         }
                     })
@@ -902,7 +1080,7 @@ Return JSON only:
 Rules:
 - Max 6 subtasks
 - Each subtask must be a single specific action
-- Use Arabic if the task is in Arabic
+- Use English ONLY for the output, even if the input is in another language
 - Return ONLY the JSON object"""
         
         try:

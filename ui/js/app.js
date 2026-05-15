@@ -14,6 +14,7 @@ import {
 import { renderBriefingDashboard } from './dashboards/briefing.js';
 import { renderScoutDashboard } from './dashboards/scout.js';
 import { renderReportDashboard } from './dashboards/report.js';
+import { renderTaskPlan, showTaskInput } from './task_planner.js';
 import { InterestsManager } from './interests.js';
 import { initConnections } from './connections.js';
 
@@ -744,7 +745,31 @@ async function sendMessage() {
     }, 2000);
 
     const st = finalPayload.state || {};
-    const jobId = res?.job_id || '';
+    console.log("DEBUG: Final Payload received:", finalPayload);
+
+    // PRIORITY: Show task input widget if requested
+    if (finalPayload.show_task_input || st.show_task_input) {
+      console.log("!!! SIGNAL RECEIVED !!!", finalPayload);
+      alert("PROJECT ARCHITECT SIGNAL RECEIVED!"); // HARD DIAGNOSTIC
+      
+      if (window.showTaskInput) {
+          window.showTaskInput(messages);
+      } else {
+          // Emergency Inline Implementation
+          const wrapper = document.createElement('div');
+          wrapper.className = 'chat-message ai';
+          wrapper.innerHTML = `
+            <div style="background:red; color:white; padding:20px; border-radius:10px; z-index:9999; position:relative;">
+                <h2>🚨 ARCHITECT WIDGET SIGNAL DETECTED 🚨</h2>
+                <p>If you see this but not the tree, the CSS is broken.</p>
+                <button onclick="window.showTaskInput(document.getElementById('chat-messages'))">Force Try showTaskInput</button>
+            </div>
+          `;
+          messages.appendChild(wrapper);
+          messages.scrollTop = messages.scrollHeight;
+      }
+    }
+    
     if (st.briefing_content || st.briefing_tasks || st.briefing_news) {
       ensureReportTabVisible();
       renderBriefingDashboard(st, jobId, showDashboard);
@@ -758,6 +783,16 @@ async function sendMessage() {
       ensureReportTabVisible();
       renderReportDashboard(st, jobId, showDashboard);
       recordDashboard('report', st, jobId);
+    } else if (finalPayload.pending_task_plan || st.pending_task_plan) {
+      const filepath = finalPayload.pending_task_plan || st.pending_task_plan;
+      const tasks = finalPayload.tasks || st.tasks || [];
+      console.log("DEBUG: Rendering Task Plan. Tasks:", tasks.length);
+      if (aiMsg && tasks.length > 0) {
+          const container = document.createElement('div');
+          container.style.marginTop = '15px';
+          aiMsg.querySelector('.message-content').appendChild(container);
+          renderTaskPlan(container, tasks, filepath, messages);
+      }
     }
   } catch (e) {
     removeTypingIndicator();

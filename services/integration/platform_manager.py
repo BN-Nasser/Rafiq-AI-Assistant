@@ -91,19 +91,7 @@ class IntegrationService:
         cal = CalendarTool()
         events = cal.get_upcoming_events(limit=100)
         logger.info(f"Fetched {len(events)} events from Google Calendar")
-        
-        # Pass through the normalized events directly to ensure full data structure
-        # (title, description, start, end, etc.)
-        formatted = []
-        for e in events:
-            formatted.append({
-                "summary": e["title"],
-                "description": e.get("description", ""),
-                "start": e.get("start", {}),
-                "end": e.get("end", {}),
-                "htmlLink": e.get("url", "")
-            })
-        return formatted
+        return events
 
     async def get_whatsapp_status(self):
         try:

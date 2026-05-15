@@ -1,18 +1,28 @@
 from graph.state import GraphState
 from agents.meeting_agent.core import MeetingAgent
+import datetime
+import re
 
 async def run(state: GraphState) -> dict:
-    """Meeting Agent Node."""
+    """Meeting Agent Node — handles both meeting creation and transcript analysis."""
     
-    agent = MeetingAgent()
     user_input = state.get("user_input", "")
-    
-    # Normally we would pass an audio file or transcript from state.
-    # For now, if there is a file content loaded via File Analysis agent or uploaded files,
-    # we process it as a transcript.
-    
-    file_content = state.get("file_content", "")
     uploaded_files = state.get("uploaded_files", [])
+    file_content = state.get("file_content", "")
+    
+    # ── Detect intent: CREATE a meeting vs ANALYZE a recording ──
+    create_keywords = [
+        "اعمل", "أنشئ", "قم بعمل", "حجز", "ميتنج", "اجتماع", "meeting",
+        "schedule", "create", "book", "zoom", "google meet", "لينك", "رابط",
+        "الساعه", "الساعة", "اليوم", "غداً", "بكره", "بكرة",
+    ]
+    is_create_request = any(kw in user_input.lower() for kw in create_keywords) and not uploaded_files and not file_content
+    
+    if is_create_request:
+        return await _handle_create_meeting(user_input, state)
+    
+    # ── Analysis flow (original logic) ──
+    agent = MeetingAgent()
     
     audio_file = None
     for f in uploaded_files:
@@ -29,32 +39,31 @@ async def run(state: GraphState) -> dict:
     elif file_content:
         result = agent.process_transcript(file_content, title=user_input or "Meeting Analysis")
     else:
-        # If no file is provided, we can still ask the user to upload one.
         return {
             "current_step": "meeting",
-            "chat_reply": "I need a meeting transcript or audio file to analyze. Please upload one using the microphone icon.",
+            "chat_reply": "أحتاج إلى تسجيل صوتي أو نص اجتماع لتحليله. يمكنك رفع ملف صوتي أو كتابة نص الاجتماع.",
             "active_agents": ["Meeting Agent"]
         }
     
     if result.ok:
         minutes = result.minutes
-        reply = f"✅ **Meeting Analysis Complete:** {minutes.title}\n\n"
-        reply += f"**Summary:** {minutes.summary}\n\n"
+        reply = f"✅ **تحليل الاجتماع:** {minutes.title}\n\n"
+        reply += f"**الملخص:** {minutes.summary}\n\n"
         
         if minutes.decisions:
-            reply += "**Key Decisions:**\n"
+            reply += "**القرارات الرئيسية:**\n"
             for d in minutes.decisions:
                 reply += f"- {d.decision}\n"
             reply += "\n"
             
         if minutes.action_items:
-            reply += "**Action Items:**\n"
+            reply += "**المهام:**\n"
             for a in minutes.action_items:
-                reply += f"- {a.task} (Owner: {a.owner or 'Unassigned'}, Deadline: {a.deadline or 'None'})\n"
+                reply += f"- {a.task} (المسؤول: {a.owner or 'غير محدد'}, الموعد: {a.deadline or 'غير محدد'})\n"
                 
-        reply += f"\n*Exported files: {result.export.docx_path}*"
+        reply += f"\n*ملفات التصدير: {result.export.docx_path}*"
     else:
-        reply = f"❌ Failed to process meeting: {result.error}"
+        reply = f"❌ فشل في معالجة الاجتماع: {result.error}"
 
     return {
         "meeting_minutes": result.minutes.model_dump() if result.ok else None,
@@ -66,3 +75,169 @@ async def run(state: GraphState) -> dict:
         "chat_reply": reply,
         "active_agents": ["Meeting Agent"]
     }
+
+
+async def _handle_create_meeting(user_input: str, state: GraphState) -> dict:
+    """Create a Google Calendar meeting and return the link."""
+    
+    try:
+        from agents.tools.google.calendar_tool import create_calendar_event
+        
+        # Parse time from Arabic/English input
+        now = datetime.datetime.now()
+        hour, minute = _parse_time_from_text(user_input, now)
+        
+        # Determine date
+        if any(w in user_input for w in ["غداً", "غدا", "بكره", "بكرة", "tomorrow"]):
+            meeting_date = now.date() + datetime.timedelta(days=1)
+        else:
+            meeting_date = now.date()
+        
+        start = datetime.datetime.combine(meeting_date, datetime.time(hour, minute))
+        end = start + datetime.timedelta(hours=1)
+        
+        topic = "اجتماع" 
+        # Try to extract a custom title
+        for pattern in [r'ميتنج\s+(.+?)(?:\s+اليوم|\s+الساعه|\s+غداً|$)', r'اجتماع\s+(.+?)(?:\s+اليوم|\s+الساعه|\s+غداً|$)']: 
+            m = re.search(pattern, user_input)
+            if m and len(m.group(1).strip()) > 2:
+                topic = m.group(1).strip()
+                break
+        
+        # ─── EXECUTION ───────────────────────────────────────────────────
+        is_zoom = "zoom" in user_input.lower()
+        duration = 40 # default
+        
+        try:
+            if is_zoom:
+                emit(RUNNING, "Creating Zoom meeting via API...")
+                from agents.tools.zoom.zoom_tool import ZoomTool
+                zoom = ZoomTool()
+                res = zoom.create_meeting(topic=topic or "Rafiq Meeting", start_time=start.isoformat(), duration=duration)
+                
+                if "error" in res:
+                    raise RuntimeError(f"Zoom API failed: {res['error']}")
+                    
+                join_url = res.get("join_url")
+                password = res.get("password", "")
+                
+                reply = f"تم إنشاء اجتماع Zoom بنجاح! ✅\n\n**الموضوع:** {res.get('topic')}\n**الرابط:** {join_url}"
+                if password:
+                    reply += f"\n**كلمة المرور:** `{password}`"
+                    
+                emit(DONE, "Completed.")
+                return {
+                    "chat_reply": reply,
+                    "meeting_link": join_url,
+                    "current_step": "meeting_creation",
+                    "active_agents": ["Meeting Agent", "Zoom API"]
+                }
+
+            # Google Meet logic
+            emit(RUNNING, f"Scheduling {topic or 'Meeting'} on Google Calendar...")
+            from agents.tools.google.calendar_tool import create_calendar_event
+            result = await create_calendar_event(
+                title=topic or "اجتماع",
+                start_time=start.isoformat(),
+                end_time=end.isoformat(),
+                add_meet_link=True
+            )
+            
+            if result and result.get("link"):
+                reply = (
+                    f"✅ **تم إنشاء الاجتماع بنجاح!**\n\n"
+                    f"📋 **العنوان:** {topic}\n"
+                    f"📅 **التاريخ:** {meeting_date.strftime('%Y-%m-%d')}\n"
+                    f"⏰ **الوقت:** {start.strftime('%I:%M %p')}\n"
+                    f"🔗 **رابط الاجتماع:** {result['link']}\n"
+                )
+            else:
+                reply = f"✅ تم إنشاء الحدث في التقويم.\n📅 {meeting_date} الساعة {start.strftime('%I:%M %p')}"
+                
+            emit(DONE, "Completed.")
+            return {
+                "current_step": "meeting",
+                "chat_reply": reply,
+                "active_agents": ["Meeting Agent"]
+            }
+            
+        except (ImportError, RuntimeError, Exception) as e:
+            # Fallback to Computer Use
+            emit(RUNNING, f"API failed ({str(e)}). Falling back to browser...")
+            from agents.computer_use_agent.agent import run_agent as computer_run
+            
+            if is_zoom:
+                computer_prompt = (
+                    f"Go to zoom.us/meeting/schedule or start a quick meeting. "
+                    f"The user wants a Zoom meeting titled: '{topic}'. Retrieve the link."
+                )
+            else:
+                computer_prompt = (
+                    f"Open meet.google.com, click 'New meeting', copy the link. Title: '{topic}'"
+                )
+
+            computer_state = { **state, "user_input": computer_prompt }
+            res_comp = await computer_run(computer_state)
+            return {
+                "chat_reply": res_comp.get("chat_reply", "عذراً، فشلت كل المحاولات لإنشاء الاجتماع."),
+                "active_agents": ["Meeting Agent", "Computer Use Agent"]
+            }
+        from utils.llm import chat as llm_chat
+        reply = llm_chat(
+            f"المستخدم طلب: '{user_input}'. لا يوجد ربط مع Google Calendar حالياً. "
+            f"أعطه رابط Google Meet مباشر: https://meet.google.com/new "
+            f"واشرح له بالعربي كيف ينشئ اجتماع من هذا الرابط. اذكر أنه يمكنه ربط التقويم عبر 'run setup'.",
+            system="You are Rafiq. Reply in Arabic.",
+            agent_name="MeetingAgent"
+        )
+        return {
+            "current_step": "meeting", 
+            "chat_reply": reply,
+            "active_agents": ["Meeting Agent"]
+        }
+    except Exception as e:
+        return {
+            "current_step": "meeting",
+            "chat_reply": f"عذراً، حدث خطأ أثناء إنشاء الاجتماع: {str(e)}",
+            "active_agents": ["Meeting Agent"]
+        }
+
+
+def _parse_time_from_text(text: str, now: datetime.datetime) -> tuple:
+    """Extract hour and minute from Arabic/English text. Returns (hour, minute)."""
+    
+    arabic_nums = {'٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'}
+    normalized = text
+    for ar, en in arabic_nums.items():
+        normalized = normalized.replace(ar, en)
+    
+    # Try patterns like "الساعه 7" or "at 7" or "7:30"
+    time_patterns = [
+        r'الساع[هة]\s*(\d{1,2})(?::(\d{2}))?',
+        r'at\s+(\d{1,2})(?::(\d{2}))?',
+        r'(\d{1,2}):(\d{2})',
+    ]
+    
+    for pattern in time_patterns:
+        m = re.search(pattern, normalized)
+        if m:
+            hour = int(m.group(1))
+            minute = int(m.group(2)) if m.group(2) else 0
+            
+            # PM detection
+            if any(w in text for w in ["مساء", "مساءً", "pm", "PM", "evening", "night"]):
+                if hour < 12:
+                    hour += 12
+            elif any(w in text for w in ["صباحاً", "صباح", "am", "AM", "morning"]):
+                if hour == 12:
+                    hour = 0
+            else:
+                # Default: if hour <= 6, assume PM
+                if hour <= 6:
+                    hour += 12
+            
+            return (hour, minute)
+    
+    # Fallback: 1 hour from now
+    future = now + datetime.timedelta(hours=1)
+    return (future.hour, 0)

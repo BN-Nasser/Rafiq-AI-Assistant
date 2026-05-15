@@ -29,12 +29,17 @@ def _normalize_llm_content(content):
         parts = []
         for item in content:
             if isinstance(item, dict):
-                parts.append(item.get("text") or item.get("content") or str(item))
+                # Explicitly check for keys to avoid falsy empty string fallback
+                if "text" in item: parts.append(str(item["text"]))
+                elif "content" in item: parts.append(str(item["content"]))
+                else: parts.append(str(item))
             else:
                 parts.append(str(item))
-        return "\n".join(parts)
+        return "".join(parts)
     if isinstance(content, dict):
-        return str(content.get("text") or content.get("content") or content)
+        if "text" in content: return str(content["text"])
+        if "content" in content: return str(content["content"])
+        return str(content)
     return str(content)
 
 def chat(prompt, system="", agent_name="Rafiq", stream_to_console=False, **kwargs):
@@ -90,5 +95,4 @@ def chat_with_messages(messages, agent_name="Rafiq", stream_to_console=True, **k
         log(agent_name, f"Error in chat_with_messages: {exc}", level="ERROR")
         raise
 
-def log(agent_name, message, level="INFO"):
-    print(f"[{level}] [{agent_name}] {message}")
+from utils.logger import log

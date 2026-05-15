@@ -10,20 +10,88 @@ logger = logging.getLogger(__name__)
 
 
 def _normalize_reply_text(value: Any) -> str:
-    """Normalize model outputs (str/list/dict) into plain text."""
+    """Normalize model outputs (str/list/dict) into plain text, strictly filtering JSON metadata."""
+    import json
+    
+    if not value:
+        return ""
+        
     if isinstance(value, str):
-        return value.strip()
+        # Even if it's a string, it might be a stringified JSON chunk
+        text = value.strip()
+        
+        # Robust surgical strip: Track balanced brackets to find and remove trailing chunks
+        def find_last_balanced_block(s):
+            # We look for the LAST { or [ that starts a metadata chunk
+            # Metadata chunks usually contain "signature", "extras", "type", etc.
+            keywords = ["signature", "extras", "type", "index"]
+            
+            # Find all candidates for start of metadata
+            candidates = [m.start() for m in re.finditer(r'\{|\[', s)]
+            for start_idx in reversed(candidates):
+                # Check if this block contains any metadata keywords
+                potential_block = s[start_idx:]
+                if any(k in potential_block for k in keywords):
+                    # Check if it balances to the end
+                    bracket_stack = []
+                    is_balanced = False
+                    for j in range(start_idx, len(s)):
+                        c = s[j]
+                        if c in '{[': bracket_stack.append(c)
+                        elif c == '}':
+                            if not bracket_stack or bracket_stack.pop() != '{': break
+                        elif c == ']':
+                            if not bracket_stack or bracket_stack.pop() != '[': break
+                        
+                        if not bracket_stack:
+                            # Balanced! Check if there's only whitespace after
+                            if not s[j+1:].strip():
+                                is_balanced = True
+                            break
+                    
+                    if is_balanced:
+                        return start_idx
+            return -1
+
+        import re
+        while True:
+            split_at = find_last_balanced_block(text)
+            if split_at != -1:
+                text = text[:split_at].strip()
+            else:
+                break
+
+        if text.startswith("{") and text.endswith("}"):
+            try:
+                data = json.loads(text)
+                return _normalize_reply_text(data)
+            except:
+                pass
+        return text
+
     if isinstance(value, list):
         parts = []
         for item in value:
-            if isinstance(item, dict):
-                parts.append(item.get("text") or item.get("content") or str(item))
-            else:
-                parts.append(str(item))
+            norm = _normalize_reply_text(item)
+            if norm:
+                parts.append(norm)
         return "\n".join(parts).strip()
+
     if isinstance(value, dict):
-        return str(value.get("text") or value.get("content") or value).strip()
-    return str(value or "").strip()
+        # Handle common chunk formats
+        text = value.get("text") or value.get("content") or value.get("body")
+        if text and isinstance(text, str):
+            return text.strip()
+        
+        # If it's a dict but has no obvious text field, and it's full of metadata (extras, signature, etc.), IGNORE it.
+        metadata_keys = {"extras", "signature", "index", "type", "metadata"}
+        if any(k in value for k in metadata_keys) and not text:
+            return ""
+            
+        # Fallback for other dicts: only return if it doesn't look like tech-metadata
+        return ""
+
+    return ""
 
 class StandardInput:
     def __init__(self, user_input: str, channel: str, sender_id: str, has_files: bool = False, files: list = None, is_voice: bool = False):
@@ -69,10 +137,19 @@ def from_whatsapp(payload: Dict[str, Any]) -> StandardInput:
     sender_id = payload.get("from", "")
     has_files = payload.get("hasMedia", False)
     files = []
+    is_voice = False
+    
     if has_files:
-        files.append({"type": "media", "data": payload.get("media")})
+        media = payload.get("media") or {}
+        mimetype = media.get("mimetype", "")
+        logger.info(f"[WhatsApp] Incoming media with mimetype: {mimetype}")
+        if "audio" in mimetype:
+            is_voice = True
+            files.append({"type": "voice", "data": media})
+        else:
+            files.append({"type": "media", "data": media})
         
-    return StandardInput(user_input, "whatsapp", sender_id, has_files, files)
+    return StandardInput(user_input, "whatsapp", sender_id, has_files, files, is_voice)
 
 
 def materialize_whatsapp_uploads(std_input: StandardInput) -> None:
@@ -91,13 +168,16 @@ def materialize_whatsapp_uploads(std_input: StandardInput) -> None:
         "image/webp": ".webp",
         "image/gif": ".gif",
         "application/pdf": ".pdf",
+        "audio/ogg": ".ogg",
+        "audio/mpeg": ".mp3",
+        "audio/wav": ".wav",
     }
     out: list = []
     for item in std_input.files:
         if isinstance(item, str):
             out.append(item)
             continue
-        if not isinstance(item, dict) or item.get("type") != "media":
+        if not isinstance(item, dict) or item.get("type") not in ["media", "voice"]:
             continue
         media = item.get("data") or {}
         if not isinstance(media, dict):
@@ -118,6 +198,7 @@ def materialize_whatsapp_uploads(std_input: StandardInput) -> None:
         uploads.mkdir(parents=True, exist_ok=True)
         dest = uploads / f"wa_{uuid.uuid4().hex}{ext}"
         dest.write_bytes(raw)
+        logger.info(f"[WhatsApp] Materialized file: {dest}")
         out.append(str(dest))
     if out:
         std_input.files = out
@@ -178,6 +259,7 @@ async def send_response(result: Dict[str, Any], channel: str, sender_id: str):
     Supports voice response if the input was voice.
     """
     reply_text = _normalize_reply_text(result.get("chat_reply", ""))
+    logger.info(f"[ChannelAdapter] Prepared reply for {channel} to {sender_id}: {reply_text[:100]}...")
     if reply_text and not reply_text.startswith("[Rafiq]"):
         reply_text = f"[Rafiq]\n{reply_text}"
         

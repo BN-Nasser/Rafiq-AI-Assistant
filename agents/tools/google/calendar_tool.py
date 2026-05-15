@@ -102,3 +102,60 @@ class CalendarTool:
             return int((e - s).total_seconds() / 60)
         except:
             return 0
+
+    def create_event(self, title: str, start_time: str, end_time: str, 
+                     description: str = "", add_meet_link: bool = True) -> dict:
+        """Create a Google Calendar event, optionally with a Google Meet link."""
+        service = self._get_service()
+        if not service:
+            raise RuntimeError("Google Calendar not configured. Run 'run setup' to connect.")
+
+        event_body = {
+            "summary": title,
+            "start": {"dateTime": start_time, "timeZone": "Africa/Cairo"},
+            "end": {"dateTime": end_time, "timeZone": "Africa/Cairo"},
+        }
+        if description:
+            event_body["description"] = description
+        if add_meet_link:
+            event_body["conferenceData"] = {
+                "createRequest": {
+                    "requestId": f"rafiq-{datetime.now().strftime('%Y%m%d%H%M%S')}",
+                    "conferenceSolutionKey": {"type": "hangoutsMeet"},
+                }
+            }
+
+        try:
+            created = service.events().insert(
+                calendarId="primary",
+                body=event_body,
+                conferenceDataVersion=1 if add_meet_link else 0,
+            ).execute()
+
+            meet_link = ""
+            if add_meet_link:
+                conf = created.get("conferenceData", {})
+                for ep in conf.get("entryPoints", []):
+                    if ep.get("entryPointType") == "video":
+                        meet_link = ep.get("uri", "")
+                        break
+
+            return {
+                "id": created.get("id"),
+                "link": meet_link or created.get("htmlLink", ""),
+                "htmlLink": created.get("htmlLink", ""),
+                "summary": created.get("summary"),
+            }
+        except Exception as e:
+            logger.error(f"Failed to create calendar event: {e}")
+            raise
+
+
+async def create_calendar_event(title: str, start_time: str, end_time: str,
+                                 description: str = "", add_meet_link: bool = True) -> dict:
+    """Async wrapper for meeting agent to call."""
+    import asyncio
+    tool = CalendarTool()
+    return await asyncio.to_thread(
+        tool.create_event, title, start_time, end_time, description, add_meet_link
+    )

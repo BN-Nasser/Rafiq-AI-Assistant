@@ -7,7 +7,7 @@ from utils.capabilities import get_system_capabilities
 VALID_BLOCKS = {
     "chat", "daily_briefing", "topic_report", "deep_report",
     "file_intelligence", "email", "meeting", "computer_use",
-    "code_execution", "github", "task_execution",
+    "code_execution", "github", "task_execution", "task_approve", "task_edit",
     "spotify", "wallet", "swe_runner", "mcp", "gamification",
 }
 
@@ -91,7 +91,7 @@ def _apply_overrides(decision, standard, state, source) -> tuple[RouteDecision, 
         decision.confidence = 1.0
         return decision, "override"
 
-    if standard.user_input.strip().startswith(("./task", "task ")):
+    if standard.user_input.strip().startswith(("./task", "task ", "/task ")):
         decision.block = "task_execution"
         decision.confidence = 1.0
         return decision, "override"

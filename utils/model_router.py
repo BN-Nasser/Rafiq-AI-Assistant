@@ -125,7 +125,7 @@ class ModelRouter:
   def get_llm_for_task(self, task: str):
     """
     الوظيفة الرئيسية — كل agent يستدعيها بدل ما يبني الـ LLM مباشرة.
-    task: "chat"|"router"|"memory"|"scout_synthesis"|"report"|"dynamic_planner"
+    task: "chat"|"router"|"memory"|"scout_synthesis"|"report"|"dynamic_planner"|"github"
     يرجع: LLM instance جاهز للاستخدام (cached)
     """
     mode = self.config["mode"]
@@ -185,7 +185,8 @@ class ModelRouter:
       llm = ChatGoogleGenerativeAI(
         model=model,
         google_api_key=profile.get("api_key"),
-        temperature=0.7
+        temperature=0.7,
+        request_timeout=30
       )
       return SafeLLMWrapper(llm, provider="gemini")
 
@@ -195,7 +196,8 @@ class ModelRouter:
         model=model,
         api_key=profile.get("api_key") or "local-key",
         base_url=base_url or None,
-        temperature=0.7
+        temperature=0.7,
+        timeout=30
     )
     return SafeLLMWrapper(llm, provider="openai")
 
@@ -234,7 +236,8 @@ class ModelRouter:
         api_key=resolved_key,
         base_url=SUPPORTED_API_PROVIDERS["groq"]["base_url"],
         temperature=0.7,
-        max_tokens=2048
+        max_tokens=2048,
+        timeout=30
       )
       return SafeLLMWrapper(llm, provider="openai")
 
@@ -293,7 +296,8 @@ class ModelRouter:
       llm = ChatGoogleGenerativeAI(
         model=model,
         google_api_key=resolved_key,
-        temperature=0.7
+        temperature=0.7,
+        request_timeout=30
       )
       return SafeLLMWrapper(llm, provider="gemini")
 
@@ -309,7 +313,8 @@ class ModelRouter:
       llm = ChatOpenAI(
         model=model,
         api_key=resolved_key,
-        temperature=0.7
+        temperature=0.7,
+        timeout=30
       )
       return SafeLLMWrapper(llm, provider="openai")
 
@@ -325,7 +330,8 @@ class ModelRouter:
       llm = ChatAnthropic(
         model=model,
         api_key=resolved_key,
-        temperature=0.7
+        temperature=0.7,
+        timeout=30
       )
       return SafeLLMWrapper(llm, provider="anthropic")
 

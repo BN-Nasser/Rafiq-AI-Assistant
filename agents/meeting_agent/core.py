@@ -747,30 +747,30 @@ class Diarizer:
 
 _EXTRACT_SYSTEM = """You are an expert meeting analyst.
 Extract structured information from meeting transcripts and return ONLY valid JSON.
+CRITICAL: The output (summary, titles, tasks, decisions) must be in ENGLISH ONLY, regardless of the input language.
 No preamble, no explanation, no markdown fences — pure JSON only.
 
 Rules:
 - Extract only information actually present in the transcript
 - For action items, include owner and deadline even when stated informally
-  ("John, can you send that by Thursday?" → owner: John, deadline: Thursday)
-- The summary must be exactly 3 sentences: what was discussed, what was decided, what comes next
+- The summary must be exactly 3 sentences in ENGLISH: what was discussed, what was decided, what comes next
 - If a field has no content, return an empty list or empty string
 - Do not invent information not in the transcript
 
 Return this exact JSON structure:
 {
-  "title": "<meeting title or best guess>",
+  "title": "<meeting title in English>",
   "date": "<date if mentioned, else ''>",
   "time": "<time if mentioned, else ''>",
-  "location": "<location or 'Remote' if virtual, else ''>",
+  "location": "<location in English or 'Remote' if virtual, else ''>",
   "duration_mins": <integer or null>,
   "attendees": ["<name>", ...],
-  "agenda_items": [{"title": "<item>", "summary": "<what was discussed>"}],
-  "key_discussions": ["<one sentence per key point>"],
-  "decisions": [{"decision": "<what was decided>", "made_by": "<who>", "rationale": "<why>"}],
-  "action_items": [{"task": "<what>", "owner": "<who>", "deadline": "<when>", "priority": "<low|medium|high>"}],
-  "next_meeting": "<next meeting info if mentioned, else ''>",
-  "summary": "<3-sentence executive summary>"
+  "agenda_items": [{"title": "<item in English>", "summary": "<what was discussed in English>"}],
+  "key_discussions": ["<one sentence per key point in English>"],
+  "decisions": [{"decision": "<what was decided in English>", "made_by": "<who>", "rationale": "<why in English>"}],
+  "action_items": [{"task": "<what in English>", "owner": "<who>", "deadline": "<when in English>", "priority": "<low|medium|high>"}],
+  "next_meeting": "<next meeting info in English if mentioned, else ''>",
+  "summary": "<3-sentence executive summary in ENGLISH>"
 }"""
 
 
@@ -812,13 +812,17 @@ class MeetingExtractor:
             )
 
     def _parse(self, raw: str) -> MeetingMinutes:
+        import re
         try:
             text = raw.strip()
-            if text.startswith("```"):
-                lines = text.splitlines()
-                text = "\n".join(lines[1:-1]) if len(lines) > 2 else text
+            # Find the largest JSON block if markdown fences are present
+            json_match = re.search(r"({.*})", text, re.DOTALL)
+            if json_match:
+                text = json_match.group(1)
+            
             return MeetingMinutes(**json.loads(text))
-        except Exception:
+        except Exception as e:
+            print(f"[Meeting Parser Warning] Failed to parse: {e}")
             return MeetingMinutes(
                 title="Meeting Minutes",
                 summary="Could not parse extraction response.",
@@ -1312,6 +1316,7 @@ class MeetingAgent:
     """
 
     def __init__(self) -> None:
+        db_init()
         self.transcriber = get_transcriber()
         self.diarizer    = Diarizer()
         self.extractor   = MeetingExtractor()

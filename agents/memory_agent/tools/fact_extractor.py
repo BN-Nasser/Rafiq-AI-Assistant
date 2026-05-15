@@ -57,7 +57,7 @@ class FactExtractor:
         Format:
         [
           {{
-            "fact": "fact description in the original language",
+            "fact": "fact description in English",
             "category": "personal|preference|project|contact|health",
             "importance": 1
           }}
@@ -70,6 +70,7 @@ class FactExtractor:
         1-2 = skip these
 
         Rules:
+        - Use English ONLY for the fact description, regardless of the input language.
         - Maximum 3 facts per turn
         - Only include importance >= 3
         - Return [] if no important facts found
