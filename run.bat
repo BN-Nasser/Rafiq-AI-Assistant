@@ -21,7 +21,7 @@ cd /d "%SCRIPT_DIR%"
 SET "PID_FILE=%SCRIPT_DIR%rafiq.pid"
 SET "LOG_FILE=%SCRIPT_DIR%logs\rafiq.log"
 SET "SETUP_FILE=%SCRIPT_DIR%config\SETUP_COMPLETE.json"
-SET "MAIN_SCRIPT=%SCRIPT_DIR%scripts\main.py"
+SET "MAIN_SCRIPT=%SCRIPT_DIR%graph\main.py"
 
 REM Create directories
 if not exist "logs" mkdir "logs"
@@ -59,8 +59,14 @@ goto :eof
 REM ─── Banner ───
 :show_banner
 echo.
-echo   RAFIQ AI ASSISTANT
-echo   ==================
+echo     ██████╗  █████╗ ███████╗██╗ ██████╗ 
+echo     ██╔══██╗██╔══██╗██╔════╝██║██╔═══██╗
+echo     ██████╔╝███████║█████╗  ██║██║   ██║
+echo     ██╔══██╗██╔══██║██╔══╝  ██║██║▄▄ ██║
+echo     ██║  ██║██║  ██║██║     ██║╚██████╔╝
+echo     ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝ ╚══▀▀═╝ 
+echo.
+echo     AI Assistant — Premium Core
 echo.
 goto :eof
 
@@ -106,7 +112,7 @@ if not exist "%SETUP_FILE%" (
     echo First-time setup required.
     echo.
     call :activate_env
-    python "%SCRIPT_DIR%scripts\setup.py"
+    python "%SCRIPT_DIR%graph\setup.py"
     if not exist "%SETUP_FILE%" (
         echo Setup not completed. Aborting.
         pause
@@ -234,7 +240,7 @@ goto :eof
 REM ─── Setup ───
 :cmd_setup
 call :activate_env
-python "%SCRIPT_DIR%scripts\setup.py"
+python "%SCRIPT_DIR%graph\setup.py"
 goto :eof
 
 REM ─── Help ───

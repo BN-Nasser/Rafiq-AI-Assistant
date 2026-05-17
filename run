@@ -29,15 +29,23 @@ export PYTHONWARNINGS="ignore"
 PID_FILE="$SCRIPT_DIR/rafiq.pid"
 LOG_FILE="$SCRIPT_DIR/logs/rafiq.log"
 SETUP_FILE="$SCRIPT_DIR/config/SETUP_COMPLETE.json"
-MAIN_SCRIPT="$SCRIPT_DIR/scripts/main.py"
+MAIN_SCRIPT="$SCRIPT_DIR/graph/main.py"
 
 mkdir -p logs data/uploads data/reports data/chroma_db data/chats data/scout data/memory
 PYTHON_BIN="python3" # Default fallback
 
 # ─── Banner ───
 show_banner() {
-    # Banner removed as per user request
-    return
+    echo -e "${CYAN}"
+    echo "  ██████╗  █████╗ ███████╗██╗ ██████╗ "
+    echo "  ██╔══██╗██╔══██╗██╔════╝██║██╔═══██╗"
+    echo "  ██████╔╝███████║█████╗  ██║██║   ██║"
+    echo "  ██╔══██╗██╔══██║██╔══╝  ██║██║▄▄ ██║"
+    echo "  ██║  ██║██║  ██║██║     ██║╚██████╔╝"
+    echo "  ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝ ╚══▀▀═╝ "
+    echo ""
+    echo -e "  AI Assistant — Premium Core${NC}"
+    echo ""
 }
 
 # ─── Environment Setup ───
@@ -154,7 +162,7 @@ check_setup() {
         echo -e "${YELLOW}First-time setup required.${NC}"
         echo ""
         activate_env
-        "$PYTHON_BIN" "$SCRIPT_DIR/scripts/setup.py"
+        "$PYTHON_BIN" "$SCRIPT_DIR/graph/setup.py"
         if [ ! -f "$SETUP_FILE" ]; then
             echo -e "${RED}Setup not completed. Aborting.${NC}"
             exit 1
@@ -331,12 +339,12 @@ cmd_logs() {
 cmd_test() {
     activate_env
     export PYTHONPATH=$PYTHONPATH:.
-    python3 scripts/test_integrations.py
+    python3 graph/test_integrations.py
 }
 
 cmd_setup() {
     activate_env
-    python "$SCRIPT_DIR/scripts/setup.py"
+    python "$SCRIPT_DIR/graph/setup.py"
 }
 
 cmd_reset() {
@@ -362,12 +370,12 @@ cmd_reset() {
             rm -f "$SCRIPT_DIR/config/setup_status.json"
             rm -f "$SETUP_FILE"
             echo -e "${GREEN}✓ All integrations reset.${NC}"
-            python "$SCRIPT_DIR/scripts/setup.py"
+            python "$SCRIPT_DIR/graph/setup.py"
         fi
     elif [ "$r_opt" == "2" ]; then
-         python "$SCRIPT_DIR/scripts/setup.py" --manage
+         python "$SCRIPT_DIR/graph/setup.py" --manage
     elif [ "$r_opt" == "3" ]; then
-         python "$SCRIPT_DIR/scripts/setup.py" --missing
+         python "$SCRIPT_DIR/graph/setup.py" --missing
     fi
 }
 

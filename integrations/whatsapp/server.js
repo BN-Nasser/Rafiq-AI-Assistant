@@ -277,6 +277,27 @@ client.on('ready', () => {
 });
 
 async function forwardMessage(msg) {
+    const mySerialized = client.info?.wid?._serialized || '';
+    const myNumber = client.info?.wid?.user || '';
+
+    const ownerNumber = process.env.WHATSAPP_OWNER_NUMBER || '';
+
+    // 1. SILENT PRIVACY CHECK: Only allow messages where YOU are the sender AND receiver (Self-Chat)
+    const isSelfChat = msg.fromMe && (
+        msg.to === msg.from ||
+        (myNumber && msg.to?.includes(myNumber)) ||
+        msg.to === mySerialized
+    );
+
+    // 2. OWNER CHECK: If the bot runs on a different number, allow incoming messages from the owner.
+    // Important: !msg.fromMe ensures that if the bot is on your phone, it doesn't reply when YOU text a friend.
+    const isFromOwnerToBot = ownerNumber && msg.from.includes(ownerNumber) && !msg.fromMe;
+
+    if (!isSelfChat && !isFromOwnerToBot) {
+        // RETURN IMMEDIATELY WITHOUT LOGGING ANYTHING. 
+        return;
+    }
+
     const msgId = msg?.id?._serialized || `${msg.from}-${msg.timestamp}-${(msg.body || '').slice(0, 32)}`;
     if (processedMessages.has(msgId)) return;
     processedMessages.add(msgId);
@@ -290,43 +311,9 @@ async function forwardMessage(msg) {
         return;
     }
 
-    // By default, accept direct chats (not groups/status/broadcast).
-    // Optional privacy mode: WHATSAPP_SELF_CHAT_ONLY=true to only process "message yourself".
-    const selfChatOnly = String(process.env.WHATSAPP_SELF_CHAT_ONLY || 'false').toLowerCase() === 'true';
-    const mySerialized = client.info?.wid?._serialized || '';
-    const myNumber = client.info?.wid?.user || '';
-
-    const isSelfChat = msg.fromMe && (
-        msg.to === msg.from ||
-        (myNumber && msg.to?.includes(myNumber)) ||
-        msg.to?.endsWith('@lid') ||
-        msg.to === mySerialized
-    );
-
-    const isGroupOrBroadcast = (msg.from || '').endsWith('@g.us') || (msg.from || '').endsWith('@broadcast');
-    const isDirectChat = !isGroupOrBroadcast;
-
-    // Optional owner-only mode: WHATSAPP_OWNER_NUMBER (e.g., 201027652773)
-    const ownerNumber = process.env.WHATSAPP_OWNER_NUMBER || '';
-    const isFromOwner = ownerNumber && (msg.from.includes(ownerNumber) || msg.to.includes(ownerNumber));
-
-    if (selfChatOnly && !isSelfChat) {
-        return;
-    }
-
-    // If owner number is specified, only allow messages from owner or self-chats
-    if (ownerNumber && !isFromOwner && !isSelfChat) {
-        console.log(`[WA] Ignoring unauthorized message from ${msg.from}`);
-        return;
-    }
-
-    if (!selfChatOnly && !isDirectChat) {
-        return;
-    }
-
     // Forward message to Rafiq API
     try {
-        console.log(`[WA] Incoming message from ${msg.from}: ${String(msg.body || '').slice(0, 80)}`);
+        console.log(`[WA] Incoming self-message: ${String(msg.body || '').slice(0, 50)}`);
         lastInboundUserMessage = msg;
         const response = await axios.post('http://localhost:8000/api/chat/whatsapp', {
             from: msg.from,

@@ -3,6 +3,7 @@ graph/nodes.py — All pipeline node wrapper functions.
 Each node lazily imports its agent, runs it, and returns updated state.
 """
 import asyncio
+import os
 import re
 from graph.state import GraphState
 
@@ -18,7 +19,7 @@ def _normalize_arabic(text: str) -> str:
     return text
 
 
-# ── Core Flow Nodes ───────────────────────────────────────────────────────────
+# ── Phase 1: Startup & Memory Context Nodes ───────────────────────────────────
 
 async def memory_recall_node(state: GraphState):
     state["current_step"] = "memory_recall"
@@ -27,38 +28,6 @@ async def memory_recall_node(state: GraphState):
     res = await _run(state)
     return {**res, "current_action": "Memory context loaded."}
 
-
-async def router_agent_node(state: GraphState):
-    state["current_step"] = "router"
-    state["current_action"] = "Determining the optimal path..."
-    from agents.router_agent.core import run as _run
-    res = await asyncio.to_thread(_run, state)
-    block = res.get("selected_block", "chat")
-    action = f"Selected path: {block.replace('_', ' ').title()}"
-    return {**res, "current_action": action}
-
-
-async def memory_store_node(state: GraphState):
-    """Sync buffer write + background extraction."""
-    state["current_step"] = "memory_store"
-    state["current_action"] = "Archiving conversation..."
-    from agents.memory_agent.agent import get_memory_manager, memory_store_node as _bg_run
-
-    user_input = state.get("user_input", "")
-    chat_reply = str(state.get("chat_reply", ""))
-    try:
-        manager = get_memory_manager()
-        if manager and user_input and chat_reply:
-            session_id = state.get("session_id")
-            if session_id and hasattr(manager, "_check_session"):
-                manager._check_session(session_id)
-            manager.add_to_buffer("User", user_input)
-            manager.add_to_buffer("Rafiq", chat_reply)
-    except Exception:
-        pass
-
-    asyncio.create_task(_bg_run(dict(state)))
-    return {"current_action": "Memory archiving in background."}
 
 async def skill_retrieval_node(state: GraphState):
     from agents.skill_agent.skill_manager import skill_manager
@@ -71,18 +40,18 @@ async def skill_retrieval_node(state: GraphState):
         state["context"] = state.get("context", "") + context
     return state
 
-async def skill_extraction_node(state: GraphState):
-    from agents.skill_agent.skill_manager import skill_manager
-    if state.get("task_successful"):
-        skill_manager.extract_skill(
-            task_description=state.get("user_input", ""),
-            solution_steps=state.get("steps_taken", []),
-            code_used=state.get("code_written", "")
-        )
-    return state
 
+# ── Phase 2: Intent Analysis & Routing Nodes ──────────────────────────────────
 
-# ── Chat Flow Nodes ───────────────────────────────────────────────────────────
+async def router_agent_node(state: GraphState):
+    state["current_step"] = "router"
+    state["current_action"] = "Determining the optimal path..."
+    from agents.router_agent.core import run as _run
+    res = await asyncio.to_thread(_run, state)
+    block = res.get("selected_block", "chat")
+    action = f"Selected path: {block.replace('_', ' ').title()}"
+    return {**res, "current_action": action}
+
 
 async def needs_search_router_node(state: GraphState):
     """Decides if the user's query requires a real-time web search.
@@ -92,8 +61,6 @@ async def needs_search_router_node(state: GraphState):
     user_input = state.get("user_input", "")
 
     text_l = user_input.strip()
-
-
 
     # Fetch recent conversation context for follow-up questions (e.g. "what about yesterday?")
     history_ctx = ""
@@ -127,6 +94,8 @@ async def needs_search_router_node(state: GraphState):
     action = "Live search enabled" if needs else "Responding from knowledge base"
     return {**state, "current_action": action}
 
+
+# ── Phase 3: Core Chat & Search Processing Nodes ──────────────────────────────
 
 async def web_search_node(state: GraphState):
     state["current_step"] = "web_search"
@@ -363,7 +332,7 @@ CORE RULES:
     return {**state, "current_action": "Response ready."}
 
 
-# ── Agent Nodes (thin wrappers) ───────────────────────────────────────────────
+# ── Phase 4: Specialized Feature Nodes / Integrations ─────────────────────────
 
 async def briefing_node(state: GraphState):
     state["current_step"] = "briefing"
@@ -379,6 +348,28 @@ async def email_node(state: GraphState):
     from agents.email_agent.agent import run as _run
     res = await _run(state)
     return {**res, "current_action": "Email processing complete."}
+
+
+async def meeting_node(state: GraphState):
+    state["current_step"] = "meeting"
+    state["current_action"] = "Extracting meeting minutes..."
+    from agents.meeting_agent.agent import run as _run
+    res = await _run(state)
+    export = res.get("meeting_export_paths", {})
+    return {
+        **res,
+        "report_path_word": export.get("docx"),
+        "report_path_pdf": export.get("pdf"),
+        "current_action": "Meeting analysis complete.",
+    }
+
+
+async def file_node(state: GraphState):
+    state["current_step"] = "file"
+    state["current_action"] = "Analyzing file..."
+    from agents.file_agent.agent import run as _run
+    res = await _run(state)
+    return {**res, "current_action": "File analysis complete."}
 
 
 async def report_node(state: GraphState):
@@ -459,41 +450,80 @@ async def report_node(state: GraphState):
         raise e
 
 
-async def file_node(state: GraphState):
-    state["current_step"] = "file"
-    state["current_action"] = "Analyzing file..."
-    from agents.file_agent.agent import run as _run
+async def github_node(state: GraphState):
+    from agents.github_agent.core import github_node as _run
+    return await asyncio.to_thread(_run, state)
+
+
+async def mcp_node(state: GraphState):
+    from services.mcp.server import mcp_server
+    from utils.llm import chat_with_messages, log
+    import json
+    
+    state["current_step"] = "mcp"
+    state["current_action"] = "Processing via MCP Gateway..."
+    
+    user_input = state.get("user_input", "")
+    tools_list = await mcp_server.list_tools()
+    
+    # 1. Ask LLM to select a tool and arguments
+    tools_desc = "\n".join([f"- {t['name']}: {t['description']}" for t in tools_list])
+    system = (
+        "You are the MCP Gateway for Rafiq. You have access to external tools via the Model Context Protocol.\n"
+        "Your task is to select the correct tool based on the user's request and provide the arguments.\n\n"
+        "IMPORTANT SAFETY RULE: You are STRICTLY FORBIDDEN from deleting repositories, branches, or files. "
+        "Destructive actions are disabled for your safety and the user's data integrity.\n\n"
+        "Available Tools:\n" + tools_desc + "\n\n"
+        "Output ONLY valid JSON in this format: {\"tool\": \"tool_name\", \"arguments\": { ... }}\n"
+        "If no tool fits, output: {\"tool\": \"none\", \"reason\": \"explanation\"}"
+    )
+    
+    log("MCPAgent", f"Analyzing request for MCP tools: {user_input}")
+    selector_res = chat_with_messages([("system", system), ("user", user_input)], agent_name="MCPAgent", stream_to_console=False)
+    
+    try:
+        from utils.helpers import parse_json_response
+        decision = parse_json_response(selector_res)
+        tool_name = decision.get("tool")
+        args = decision.get("arguments", {})
+        
+        if tool_name and tool_name != "none":
+            state["current_action"] = f"Calling MCP Tool: {tool_name}"
+            result = await mcp_server.call_tool(tool_name, args)
+            
+            # 2. Final response formatting
+            final_prompt = (
+                f"User request: '{user_input}'\n\n"
+                f"Tool '{tool_name}' result: {json.dumps(result, ensure_ascii=False)[:10000]}\n\n"
+                "Please provide a helpful, professional response to the user in Arabic."
+            )
+            final_res = chat_with_messages([("system", "You are Rafiq, a professional assistant."), ("user", final_prompt)], agent_name="MCPAgent")
+            return {**state, "chat_reply": final_res, "current_action": "MCP execution complete."}
+        else:
+            return {**state, "chat_reply": "عذراً، لم أجد أداة MCP مناسبة لهذا الطلب.", "current_action": "MCP fallback."}
+            
+    except Exception as e:
+        log("MCPAgent", f"MCP execution failed: {e}", "ERROR")
+        return {**state, "chat_reply": f"حدث خطأ أثناء تنفيذ أداة MCP: {str(e)}", "current_action": "MCP error."}
+
+
+async def swe_node(state: GraphState):
+    state["current_step"] = "swe_runner"
+    state["current_action"] = "Running autonomous SWE loop..."
+    from agents.code_agent.core import code_core
+    user_input = state.get("user_input", "")
+    
+    res = await code_core.fix_issue("./", user_input)
+    reply = f"🏗️ **Autonomous SWE Runner started!**\n\nPlan: {res['plan']}\nSteps: {', '.join(res['steps'])}"
+    return {**state, "chat_reply": reply, "current_action": "SWE loop initiated."}
+
+
+async def code_node(state: GraphState):
+    state["current_step"] = "code_execution"
+    state["current_action"] = "Executing code in sandbox..."
+    from agents.code_agent.agent import run_agent as _run
     res = await _run(state)
-    return {**res, "current_action": "File analysis complete."}
-
-
-async def meeting_node(state: GraphState):
-    state["current_step"] = "meeting"
-    state["current_action"] = "Extracting meeting minutes..."
-    from agents.meeting_agent.agent import run as _run
-    res = await _run(state)
-    export = res.get("meeting_export_paths", {})
-    return {
-        **res,
-        "report_path_word": export.get("docx"),
-        "report_path_pdf": export.get("pdf"),
-        "current_action": "Meeting analysis complete.",
-    }
-
-
-async def memory_op_node(state: GraphState):
-    state["current_step"] = "memory_op"
-    state["current_action"] = "Updating knowledge base..."
-    from agents.memory_agent.agent import run as _run
-    res = await _run(state)
-    return {**res, "current_action": "Memory updated."}
-
-
-
-async def dynamic_node(state: GraphState):
-    state["current_step"] = "dynamic_block"
-    state["current_action"] = "Dynamic path currently disabled."
-    return state
+    return {**res, "current_action": "Code execution complete."}
 
 
 async def computer_use_node(state: GraphState):
@@ -503,13 +533,6 @@ async def computer_use_node(state: GraphState):
     res = await _run(state)
     return {**res, "current_action": "Computer task complete."}
 
-
-async def code_node(state: GraphState):
-    state["current_step"] = "code_execution"
-    state["current_action"] = "Executing code in sandbox..."
-    from agents.code_agent.agent import run_agent as _run
-    res = await _run(state)
-    return {**res, "current_action": "Code execution complete."}
 
 async def task_planner_node(state: GraphState):
     state["current_step"] = "task_execution"
@@ -541,7 +564,72 @@ async def task_aggregator_node(state: GraphState):
     return {**state, "current_action": f"Aggregated {len(tasks)} tasks."}
 
 
-# ── Scout Flow Nodes ──────────────────────────────────────────────────────────
+async def spotify_node(state: GraphState):
+    state["current_step"] = "spotify"
+    state["current_action"] = "Managing Spotify playback..."
+    from services.multimedia.spotify import spotify_controller
+    user_input = state.get("user_input", "").lower()
+    
+    if "play" in user_input:
+        await spotify_controller.play()
+        reply = "🎵 Playing your Spotify music."
+    elif "pause" in user_input or "stop" in user_input:
+        await spotify_controller.pause()
+        reply = "⏸️ Spotify paused."
+    else:
+        track = await spotify_controller.get_current_track()
+        if track and "item" in track:
+            reply = f"🎶 Currently playing: {track['item']['name']} by {track['item']['artists'][0]['name']}"
+        else:
+            reply = "I couldn't find any active Spotify playback."
+            
+    return {**state, "chat_reply": reply, "current_action": "Spotify action complete."}
+
+
+async def wallet_node(state: GraphState):
+    state["current_step"] = "wallet"
+    state["current_action"] = "Processing wallet request..."
+    from services.wallet.manager import wallet_manager
+    user_input = state.get("user_input", "")
+    
+    # Simple logic for balance vs simulation
+    if "simulate" in user_input.lower():
+        res = await wallet_manager.simulate_transaction("0xTestAddress", 0.1)
+        reply = f"🛡️ Transaction simulation successful! Estimated Gas: {res['estimated_gas']}"
+    else:
+        # Placeholder address or extract from input
+        reply = "💰 Your AI Wallet is connected. Please specify an address or transaction type."
+        
+    return {**state, "chat_reply": reply, "current_action": "Wallet operation complete."}
+
+
+async def gamification_node(state: GraphState):
+    state["current_step"] = "gamification"
+    state["current_action"] = "Retrieving your achievements..."
+    from services.gamification.engine import gamification_engine
+    state_data = gamification_engine.state
+    
+    achievements = "\n".join([f"- 🏆 **{a['name']}**: {a['description']}" for a in state_data["achievements"]])
+    reply = f"⭐ **Rafiq Level {state_data['level']}** (XP: {state_data['xp']})\n\n**Unlocked Achievements:**\n{achievements or 'No achievements yet. Keep working!'}"
+    
+    return {**state, "chat_reply": reply, "current_action": "Achievements displayed."}
+
+
+async def dynamic_node(state: GraphState):
+    state["current_step"] = "dynamic_block"
+    state["current_action"] = "Dynamic path currently disabled."
+    return state
+
+
+async def memory_op_node(state: GraphState):
+    state["current_step"] = "memory_op"
+    state["current_action"] = "Updating knowledge base..."
+    from agents.memory_agent.agent import run as _run
+    res = await _run(state)
+    return {**res, "current_action": "Memory updated."}
+
+
+# ── Scout Pipeline Nodes ──────────────────────────────────────────────────────
 
 _scout_instance = None
 
@@ -665,121 +753,37 @@ async def scout_report_node(state: GraphState):
     }
 
 
-# ── New Extended Capability Nodes ───────────────────────────────────────────
+# ── Phase 5: Self-Learning & Storage Nodes (End of Pipeline) ──────────────────
 
-async def spotify_node(state: GraphState):
-    state["current_step"] = "spotify"
-    state["current_action"] = "Managing Spotify playback..."
-    from services.multimedia.spotify import spotify_controller
-    user_input = state.get("user_input", "").lower()
-    
-    if "play" in user_input:
-        await spotify_controller.play()
-        reply = "🎵 Playing your Spotify music."
-    elif "pause" in user_input or "stop" in user_input:
-        await spotify_controller.pause()
-        reply = "⏸️ Spotify paused."
-    else:
-        track = await spotify_controller.get_current_track()
-        if track and "item" in track:
-            reply = f"🎶 Currently playing: {track['item']['name']} by {track['item']['artists'][0]['name']}"
-        else:
-            reply = "I couldn't find any active Spotify playback."
-            
-    return {**state, "chat_reply": reply, "current_action": "Spotify action complete."}
+async def skill_extraction_node(state: GraphState):
+    from agents.skill_agent.skill_manager import skill_manager
+    if state.get("task_successful"):
+        skill_manager.extract_skill(
+            task_description=state.get("user_input", ""),
+            solution_steps=state.get("steps_taken", []),
+            code_used=state.get("code_written", "")
+        )
+    return state
 
 
-async def wallet_node(state: GraphState):
-    state["current_step"] = "wallet"
-    state["current_action"] = "Processing wallet request..."
-    from services.wallet.manager import wallet_manager
+async def memory_store_node(state: GraphState):
+    """Sync buffer write + background extraction."""
+    state["current_step"] = "memory_store"
+    state["current_action"] = "Archiving conversation..."
+    from agents.memory_agent.agent import get_memory_manager, memory_store_node as _bg_run
+
     user_input = state.get("user_input", "")
-    
-    # Simple logic for balance vs simulation
-    if "simulate" in user_input.lower():
-        res = await wallet_manager.simulate_transaction("0xTestAddress", 0.1)
-        reply = f"🛡️ Transaction simulation successful! Estimated Gas: {res['estimated_gas']}"
-    else:
-        # Placeholder address or extract from input
-        reply = "💰 Your AI Wallet is connected. Please specify an address or transaction type."
-        
-    return {**state, "chat_reply": reply, "current_action": "Wallet operation complete."}
-
-
-async def swe_node(state: GraphState):
-    state["current_step"] = "swe_runner"
-    state["current_action"] = "Running autonomous SWE loop..."
-    from agents.code_agent.core import code_core
-    user_input = state.get("user_input", "")
-    
-    res = await code_core.fix_issue("./", user_input)
-    reply = f"🏗️ **Autonomous SWE Runner started!**\n\nPlan: {res['plan']}\nSteps: {', '.join(res['steps'])}"
-    return {**state, "chat_reply": reply, "current_action": "SWE loop initiated."}
-
-
-async def mcp_node(state: GraphState):
-    from services.mcp.server import mcp_server
-    from utils.llm import chat_with_messages, log
-    import json
-    
-    state["current_step"] = "mcp"
-    state["current_action"] = "Processing via MCP Gateway..."
-    
-    user_input = state.get("user_input", "")
-    tools_list = await mcp_server.list_tools()
-    
-    # 1. Ask LLM to select a tool and arguments
-    tools_desc = "\n".join([f"- {t['name']}: {t['description']}" for t in tools_list])
-    system = (
-        "You are the MCP Gateway for Rafiq. You have access to external tools via the Model Context Protocol.\n"
-        "Your task is to select the correct tool based on the user's request and provide the arguments.\n\n"
-        "IMPORTANT SAFETY RULE: You are STRICTLY FORBIDDEN from deleting repositories, branches, or files. "
-        "Destructive actions are disabled for your safety and the user's data integrity.\n\n"
-        "Available Tools:\n" + tools_desc + "\n\n"
-        "Output ONLY valid JSON in this format: {\"tool\": \"tool_name\", \"arguments\": { ... }}\n"
-        "If no tool fits, output: {\"tool\": \"none\", \"reason\": \"explanation\"}"
-    )
-    
-    log("MCPAgent", f"Analyzing request for MCP tools: {user_input}")
-    selector_res = chat_with_messages([("system", system), ("user", user_input)], agent_name="MCPAgent", stream_to_console=False)
-    
+    chat_reply = str(state.get("chat_reply", ""))
     try:
-        from utils.helpers import parse_json_response
-        decision = parse_json_response(selector_res)
-        tool_name = decision.get("tool")
-        args = decision.get("arguments", {})
-        
-        if tool_name and tool_name != "none":
-            state["current_action"] = f"Calling MCP Tool: {tool_name}"
-            result = await mcp_server.call_tool(tool_name, args)
-            
-            # 2. Final response formatting
-            final_prompt = (
-                f"User request: '{user_input}'\n\n"
-                f"Tool '{tool_name}' result: {json.dumps(result, ensure_ascii=False)[:10000]}\n\n"
-                "Please provide a helpful, professional response to the user in Arabic."
-            )
-            final_res = chat_with_messages([("system", "You are Rafiq, a professional assistant."), ("user", final_prompt)], agent_name="MCPAgent")
-            return {**state, "chat_reply": final_res, "current_action": "MCP execution complete."}
-        else:
-            return {**state, "chat_reply": "عذراً، لم أجد أداة MCP مناسبة لهذا الطلب.", "current_action": "MCP fallback."}
-            
-    except Exception as e:
-        log("MCPAgent", f"MCP execution failed: {e}", "ERROR")
-        return {**state, "chat_reply": f"حدث خطأ أثناء تنفيذ أداة MCP: {str(e)}", "current_action": "MCP error."}
+        manager = get_memory_manager()
+        if manager and user_input and chat_reply:
+            session_id = state.get("session_id")
+            if session_id and hasattr(manager, "_check_session"):
+                manager._check_session(session_id)
+            manager.add_to_buffer("User", user_input)
+            manager.add_to_buffer("Rafiq", chat_reply)
+    except Exception:
+        pass
 
-
-async def gamification_node(state: GraphState):
-    state["current_step"] = "gamification"
-    state["current_action"] = "Retrieving your achievements..."
-    from services.gamification.engine import gamification_engine
-    state_data = gamification_engine.state
-    
-    achievements = "\n".join([f"- 🏆 **{a['name']}**: {a['description']}" for a in state_data["achievements"]])
-    reply = f"⭐ **Rafiq Level {state_data['level']}** (XP: {state_data['xp']})\n\n**Unlocked Achievements:**\n{achievements or 'No achievements yet. Keep working!'}"
-    
-    return {**state, "chat_reply": reply, "current_action": "Achievements displayed."}
-
-async def github_node(state: GraphState):
-    from agents.github_agent.core import github_node as _run
-    return await asyncio.to_thread(_run, state)
+    asyncio.create_task(_bg_run(dict(state)))
+    return {"current_action": "Memory archiving in background."}

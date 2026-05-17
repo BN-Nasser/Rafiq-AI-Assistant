@@ -13,6 +13,6 @@ router.include_router(execution.router)
 router.include_router(integration.router)
 router.include_router(system.router)
 
-# Note: The main FastAPI app in scripts/main.py imports this 'router'
+# Note: The main FastAPI app in graph/main.py imports this 'router'
 # and mounts it. All logic has been migrated to the services layer 
 # and modular route files for better scalability and maintainability.
