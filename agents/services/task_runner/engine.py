@@ -146,7 +146,7 @@ channel: {channel}
         with open(filepath, 'w', encoding='utf-8') as f:
             f.write(content)
 
-        return filepath
+        return os.path.abspath(filepath)
 
     def approve(self, filepath: str) -> bool:
         """Sets status = 'approved' and approved_at = now."""

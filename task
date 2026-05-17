@@ -1,2 +1,2 @@
 #!/bin/bash
-python3 "$(dirname "$0")/scripts/task.py" "$@"
+python3 "$(dirname "$0")/graph/task.py" "$@"

@@ -32,8 +32,8 @@ RULE: If the user mentions "GitHub", "repos", "repositories", "جت هب", "ري
 Purpose: A dashboard-style daily update (tasks + schedule + news + overview).
 
 4) task_execution
-Purpose: Project management and executing a series of specific steps. 
-RULE: If the user provides a numbered list of tasks (e.g. 1. Task A, 2. Task B) or multiple distinct requests in one message, route to `task_execution` so a professional plan can be generated.
+Purpose: ONLY for organizing/planning multi-step workflows when user provides a numbered list of tasks.
+RULE: Use ONLY when user provides an explicit numbered task list (e.g. 1. Task A, 2. Task B). Do NOT use for building/creating projects or software.
 
 5) spotify
 Purpose: Control music, play/pause, manage playlists.
@@ -54,15 +54,23 @@ Purpose: View XP, levels, and achievements earned.
 10) file_intelligence
 Purpose: Analyze uploaded files (CSV/Excel/PDF).
 
-11) email / meeting / computer_use / code_execution / topic_report / deep_report
+11) computer_use
+Purpose: Build software projects, create files/folders on disk, run terminal commands, open browsers, automate desktop tasks.
+RULE: When user asks to BUILD, CREATE, or CONSTRUCT a project/system/app (e.g. "ابني لي نظام", "اعمل مشروع", "build me an app"), ALWAYS use computer_use. This agent writes real code files to disk.
+
+12) code_execution
+Purpose: Run a single code snippet or script (not full projects).
+
+13) email / meeting / topic_report / deep_report
 (Standard operational blocks)
 
 === Decision rules (high priority) ===
 1) If files are attached → file_intelligence (unless the user explicitly insists on web-only research).
 2) If user mentions GitHub or repositories → github.
 3) If user asks for daily dashboard/briefing → daily_briefing.
-4) If user asks for email → email. If meeting → meeting. If run commands → computer_use. If code work → code_execution.
-5) If the user provides a list of multiple tasks or a project structure → task_execution.
+4) If user asks for email → email. If meeting → meeting. If code snippet → code_execution.
+5) If user asks to BUILD/CREATE a project, system, or app → computer_use (NOT task_execution).
+6) If user provides a numbered task list for planning only → task_execution.
 6) If user asks for latest/news/results/sources but not a long report → chat (set intent_detail like "web_search" if helpful).
 7) Reserve deep_report for explicit long-form reports/investigations.
 
