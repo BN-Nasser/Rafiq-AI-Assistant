@@ -638,14 +638,15 @@ async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundT
                 # Ignore truly empty messages to prevent LLM errors
                 return
 
+            from graph.state_factory import create_initial_state
             pipeline_exec = build_pipeline()
-            initial_state = {
-                "user_input": user_msg,
-                "sender_id": std_input.sender_id,
-                "channel": "whatsapp",
-                "has_files": std_input.has_files,
-                "uploaded_files": std_input.files
-            }
+            initial_state = create_initial_state(
+                user_input=user_msg,
+                sender_id=std_input.sender_id,
+                channel="whatsapp",
+                has_files=std_input.has_files,
+                uploaded_files=std_input.files
+            )
             result = await pipeline_exec.ainvoke(initial_state)
             
             # Voice output (TTS) if input was voice
@@ -727,13 +728,14 @@ async def chat_endpoint(
                 uploaded_files.append(p)
 
     # Initial State
-    state = {
-        "user_input": title,
-        "session_id": session_id or "default_session",
-        "user_id": "default_user",
-        "uploaded_files": uploaded_files,
-        "current_step": "init"
-    }
+    from graph.state_factory import create_initial_state
+    state = create_initial_state(
+        user_input=title,
+        sender_id="web_user",
+        channel="web",
+        uploaded_files=uploaded_files,
+        session_id=session_id or "default_session"
+    )
 
     jobs[job_id] = {
         "status": "pending",

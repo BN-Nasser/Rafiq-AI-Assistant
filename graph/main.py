@@ -153,14 +153,15 @@ async def handle_telegram_update(update, token, allowed_users):
                     std_input.user_input = text
                     logger.info(f"Voice transcribed: {text[:50]}...")
 
+            from graph.state_factory import create_initial_state
             pipeline = build_pipeline()
-            initial_state = {
-                "user_input": std_input.user_input,
-                "sender_id": std_input.sender_id,
-                "channel": "telegram",
-                "has_files": std_input.has_files,
-                "uploaded_files": std_input.files
-            }
+            initial_state = create_initial_state(
+                user_input=std_input.user_input,
+                sender_id=std_input.sender_id,
+                channel="telegram",
+                has_files=std_input.has_files,
+                uploaded_files=std_input.files
+            )
             result = await pipeline.ainvoke(initial_state)
 
             # Voice output
@@ -312,6 +313,16 @@ async def run_all():
     # 4. Start WhatsApp Bridge (if enabled)
     if channels.get("whatsapp"):
         tasks.append(asyncio.create_task(start_whatsapp_bridge(config)))
+
+    # 5. Start Discord Bot (if enabled or token configured)
+    if channels.get("discord") or os.getenv("DISCORD_BOT_TOKEN"):
+        from integrations.new_channels import start_discord_bot
+        tasks.append(asyncio.create_task(start_discord_bot(config)))
+
+    # 6. Start Slack Bot (if enabled or token configured)
+    if channels.get("slack") or os.getenv("SLACK_BOT_TOKEN"):
+        from integrations.new_channels import start_slack_bot
+        tasks.append(asyncio.create_task(start_slack_bot(config)))
 
     # 4. Keep running
     active = [k for k, v in channels.items() if v]
