@@ -2846,6 +2846,24 @@ input[type="checkbox"]:checked::after {
     color: #f0f6fc;
 }
 
+.icon-calendar {
+    color: #f59e0b;
+}
+
+.icon-desktop {
+    color: #00d2ff;
+}
+
+.conn-card.companion {
+    border-color: rgba(0, 210, 255, 0.2);
+    background: rgba(0, 210, 255, 0.03);
+}
+
+.conn-card.companion:hover {
+    border-color: rgba(0, 210, 255, 0.4);
+    box-shadow: 0 20px 40px rgba(0, 210, 255, 0.15);
+}
+
 .header-with-action {
     display: flex;
     justify-content: space-between;

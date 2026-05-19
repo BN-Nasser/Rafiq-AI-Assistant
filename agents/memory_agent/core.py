@@ -110,8 +110,19 @@ class MemoryCore:
         (all layers every time) down to 200-800 tokens for typical messages.
         """
         manager = self.get_manager()
+
+        # Bind the LLM to the manager for compression and dependency classification
+        from utils.model_router import get_model_router
+        try:
+            llm = get_model_router().get_llm_for_task("memory")
+            manager.set_llm(llm)
+        except Exception as e:
+            logger.debug(f"Could not bind LLM to memory manager: {e}")
+
         if session_id and hasattr(manager, "_check_session"):
             manager._check_session(session_id)
+            if not getattr(manager, '_prev_session_loaded', False):
+                manager.lazy_load_previous_session(user_input)
 
         needs = self._classify_from_router(block, intent, has_files)
         logger.info(
@@ -176,13 +187,18 @@ class MemoryCore:
         NOTE: Buffer writes are handled synchronously by the pipeline's memory_store_node.
         This method only handles heavy LLM extraction."""
         manager = self.get_manager()
+        from utils.model_router import get_model_router
+        llm = get_model_router().get_llm_for_task("memory")
+        try:
+            manager.set_llm(llm)
+        except Exception as e:
+            logger.debug(f"Could not bind LLM to memory manager in store_conversation: {e}")
+
         if session_id and hasattr(manager, "_check_session"):
             manager._check_session(session_id)
 
         # Extraction Logic
         conversation = f"User: {user_input}\nRafiq: {response}"
-        from utils.model_router import get_model_router
-        llm = get_model_router().get_llm_for_task("memory")
         
         # In a real core, we might return the callable to be run in a thread by the agent
         def task():

@@ -1,0 +1,11 @@
+
+> rafiq-desktop-ui@1.0.0 start
+> npm run build && electron .
+
+
+> rafiq-desktop-ui@1.0.0 build
+> tsc
+
+[83621:0519/125656.151039:ERROR:viz_main_impl.cc(198)] Exiting GPU process due to errors during initialization
+Terminated
+/home/mo/rafiq/desktop_ui/node_modules/electron/dist/electron exited with signal SIGTERM

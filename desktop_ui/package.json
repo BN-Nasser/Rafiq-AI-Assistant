@@ -1,0 +1,61 @@
+{
+  "name": "rafiq-desktop-ui",
+  "version": "1.0.0",
+  "description": "3D desktop avatar for Rafiq Ecosystem (Electron + Three.js)",
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "start": "npm run build && electron electron/main.cjs",
+    "start:dev": "npm run build && electron electron/main.cjs",
+    "build:win": "electron-builder --win",
+    "build:portable": "electron-builder --win portable",
+    "python": "cd python && python server.py"
+  },
+  "keywords": [
+    "desktop-pet",
+    "electron",
+    "threejs",
+    "rafiq"
+  ],
+  "author": "Rafiq AI",
+  "license": "MIT",
+  "rafiq": {
+    "id": "rafiq-desktop-ui",
+    "extensions": [
+      "./dist/index.js"
+    ]
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.0",
+    "electron": "^30.0.0",
+    "electron-builder": "^24.0.0",
+    "typescript": "^5.0.0"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "^3.0.0",
+    "three": "^0.180.0",
+    "ws": "^8.0.0"
+  },
+  "build": {
+    "appId": "com.rafiq.desktopui",
+    "productName": "Rafiq Avatar",
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "portable": {
+      "artifactName": "${productName}-portable.exe"
+    }
+  }
+}

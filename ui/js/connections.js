@@ -11,6 +11,7 @@ const ICONS = {
     github: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>',
     external: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/></svg>',
     settings: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+    desktop: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
 };
 
 export async function initConnections(gridContainer) {
@@ -64,6 +65,28 @@ function render(container, data) {
     const notionConnected = get(data, 'notion.connected', false);
     const tgConnected = get(data, 'telegram.connected', false);
     const waConnected = get(data, 'whatsapp.connected', false);
+    const githubConnected = get(data, 'github.connected', false);
+
+    // 0. Desktop Companion Widget (Primary System Card)
+    const companionStatus = get(data, 'companion', { connected: false, autostart: false });
+    const companionConnected = companionStatus.connected;
+    const companionAutostart = companionStatus.autostart;
+
+    renderCard(container, {
+        id: 'companion',
+        name: 'مرافق سطح المكتب (رفيق)',
+        type: 'System Widget',
+        icon: 'desktop',
+        description: 'Interactive avatar widget overlaying your desktop. Supports voice commands and status notifications.',
+        connected: companionConnected,
+        meta: [
+            { label: 'Autostart', value: companionAutostart ? 'Enabled (تلقائي)' : 'Disabled (معطل)' }
+        ],
+        actionText: companionConnected ? 'Stop Companion' : 'Start Companion',
+        actionId: 'toggle-companion-btn',
+        autostartText: companionAutostart ? 'Disable Autostart' : 'Enable Autostart',
+        autostartId: 'toggle-companion-autostart-btn'
+    });
 
     // 1. Google (Gmail)
     renderCard(container, {
@@ -140,8 +163,6 @@ function render(container, data) {
         actionId: 'connect-wa-btn'
     });
 
-    const githubConnected = get(data, 'github.connected', false);
-
     // 6. GitHub
     renderCard(container, {
         id: 'github',
@@ -194,15 +215,25 @@ function renderCard(container, config) {
         </div>
         
         <div class="conn-footer">
-            <button class="conn-action-btn conn-btn-primary" id="${config.actionId}">
-                ${config.connected ? ICONS.settings : (config.warning ? ICONS.calendar : ICONS.external)}
-                ${config.actionText}
-            </button>
-            ${config.connected ? `
-                <button class="conn-action-btn conn-btn-outline" title="Refresh Connection">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            ${config.id === 'companion' ? `
+                <button class="conn-action-btn conn-btn-primary" id="${config.actionId}" style="flex: 1; min-width: 130px;">
+                    ${ICONS.settings}
+                    ${config.actionText}
                 </button>
-            ` : ''}
+                <button class="conn-action-btn conn-btn-outline" id="${config.autostartId}" style="padding: 0 12px; font-size: 0.8rem; flex: 1;">
+                    ${config.autostartText}
+                </button>
+            ` : `
+                <button class="conn-action-btn conn-btn-primary" id="${config.actionId}">
+                    ${config.connected ? ICONS.settings : (config.warning ? ICONS.calendar : ICONS.external)}
+                    ${config.actionText}
+                </button>
+                ${config.connected ? `
+                    <button class="conn-action-btn conn-btn-outline" title="Refresh Connection">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                    </button>
+                ` : ''}
+            `}
         </div>
     `;
     
@@ -212,12 +243,40 @@ function renderCard(container, config) {
         btn.addEventListener('click', () => handleAction(config.id, config.actionId));
     }
 
+    if (config.id === 'companion') {
+        const autostartBtn = card.querySelector(`#${config.autostartId}`);
+        if (autostartBtn) {
+            autostartBtn.addEventListener('click', () => handleCompanionAutostartToggle());
+        }
+    }
+
     container.appendChild(card);
 }
 
 async function handleAction(serviceId, btnId) {
     console.log(`Action triggered for ${serviceId}: ${btnId}`);
     
+    if (serviceId === 'companion') {
+        const btn = document.getElementById(btnId);
+        if (btn) btn.disabled = true;
+        try {
+            const resp = await fetch('/api/system/companion/toggle', { method: 'POST' });
+            const result = await resp.json();
+            if (result.status === 'success') {
+                // Refresh grid
+                const grid = document.getElementById('connections-grid');
+                if (grid) refresh(grid);
+            } else {
+                alert(`Error: ${result.message}`);
+            }
+        } catch (e) {
+            alert(`Action failed: ${e.message}`);
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+        return;
+    }
+
     if (serviceId === 'google' || serviceId === 'calendar') {
         window.location.href = '/api/gmail/auth';
         return;
@@ -242,6 +301,23 @@ async function handleAction(serviceId, btnId) {
         // Trigger WA QR logic
         const waBtn = document.getElementById('connect-wa-btn');
         if (waBtn) waBtn.click();
+    }
+}
+
+async function handleCompanionAutostartToggle() {
+    try {
+        const resp = await fetch('/api/system/companion/toggle-autostart', { method: 'POST' });
+        const result = await resp.json();
+        if (result.status === 'success') {
+            alert(result.message);
+            // Refresh grid
+            const grid = document.getElementById('connections-grid');
+            if (grid) refresh(grid);
+        } else {
+            alert(`Error: ${result.message}`);
+        }
+    } catch (e) {
+        alert(`Failed to toggle autostart: ${e.message}`);
     }
 }
 

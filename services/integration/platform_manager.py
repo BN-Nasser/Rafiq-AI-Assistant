@@ -83,6 +83,24 @@ class IntegrationService:
         if os.getenv("FEISHU_APP_ID"):
             status["feishu"] = "connected"
 
+        # 13. Desktop Companion Status
+        companion_running = False
+        import subprocess
+        try:
+            res = subprocess.run(["pgrep", "-f", "desktop_ui"], capture_output=True, text=True)
+            if res.returncode == 0 and res.stdout.strip():
+                companion_running = True
+        except Exception:
+            pass
+
+        autostart_file = os.path.expanduser("~/.config/autostart/rafiq-desktop.desktop")
+        autostart_enabled = os.path.exists(autostart_file)
+
+        status["companion"] = {
+            "connected": companion_running,
+            "autostart": autostart_enabled
+        }
+
         return status
 
     async def get_calendar_events(self):

@@ -19,6 +19,50 @@ class MemoryContext:
     conversation_buffer: List[str] = field(default_factory=list)
     context_summary: str = ""
 
+MODEL_CONTEXT_LIMITS = {
+    # ── API Models ───────────────────────────────────────────────────────────
+    # Google Gemini — 1M context window, but we set a practical cap for memory efficiency
+    "gemini-2.5-flash-lite":   1_000_000,
+    "gemini-3.1-flash-lite":   1_000_000,  # Current active project model
+    "gemini-2.0-flash-lite":   1_000_000,
+    "gemini-2.0-flash":        1_000_000,
+
+    # Groq — Llama 3.3 70B
+    "llama-3.3-70b-versatile": 128_000,
+    "llama-3.1-8b-instant":    128_000,
+
+    # ── Local Models (Ollama) ────────────────────────────────────────────────
+    # Note: These values reflect practical limits on 4GB VRAM (RTX 3050).
+    # The models theoretically support 32K but memory limits impose a lower cap.
+
+    # Qwen3 4B — supports 32K theoretically but safe at 8K on 4GB VRAM
+    "qwen3:4b":                       8_192,
+    "qwen3:1.7b":                     4_096,
+
+    # Qwen2.5 3B — safe at 8K on 4GB VRAM
+    "qwen2.5:3b-instruct-q5_K_M":    8_192,
+    "qwen2.5:3b-instruct":            8_192,
+    "qwen2.5:1.5b-instruct":          4_096,
+
+    # Qwen2.5 Coder 3B
+    "qwen2.5-coder:3b":               8_192,
+    "qwen2.5-coder:1.5b":             4_096,
+
+    # Gemma4 2B — e2b means 2B, safe at 4K on 4GB VRAM
+    "gemma4:e2b-it-q4_K_M":           4_096,
+    "gemma4:e2b-it":                   4_096,
+
+    # IBM Granite4 — safe starting value for VRAM limits
+    "granite4:latest":                 4_096,
+
+    # Phi3 3.8B — supports 128K theoretically, but 8K is the practical limit on 4GB VRAM
+    "phi3:3.8b":                       8_192,
+    "phi3:mini":                       8_192,
+
+    # ── Fallback ─────────────────────────────────────────────────────────────
+    "default":                         4_096,
+}
+
 class MemoryManager:
     """
     The central memory management system for Rafiq.
@@ -30,6 +74,34 @@ class MemoryManager:
     - Working memory / conversation buffer
     - Smart extraction filtering
     """
+    # Properties that dynamically wrap self._budget for backwards compatibility
+    @property
+    def _CONTEXT_BUDGET_TOTAL(self) -> int:
+        return self._budget.get("total", 1100)
+
+    @property
+    def _BUDGET_PROFILE(self) -> int:
+        return self._budget.get("profile", 200)
+
+    @property
+    def _BUDGET_KEY_FACTS(self) -> int:
+        return self._budget.get("key_facts", 120)
+
+    @property
+    def _BUDGET_SEMANTIC(self) -> int:
+        return self._budget.get("semantic", 150)
+
+    @property
+    def _BUDGET_PREFERENCES(self) -> int:
+        return self._budget.get("prefs", 60)
+
+    @property
+    def _BUDGET_DOCUMENTS(self) -> int:
+        return self._budget.get("documents", 200)
+
+    @property
+    def _BUDGET_BUFFER(self) -> int:
+        return self._budget.get("buffer", 370)
 
     def __init__(self, client, embedding_function):
         self.client = client
@@ -38,33 +110,101 @@ class MemoryManager:
         self._init_collections()
         # In-memory conversation buffer (sliding window, last N turns)
         self._conversation_buffer: List[dict] = []
-        self._max_buffer_turns = 15
+
+        # Load model name from config.json to dynamically compute context budget
+        self.model_name = "default"
+        try:
+            from config.config import get_active_profile
+            profile = get_active_profile()
+            self.model_name = profile.get("model_name", "default")
+        except Exception:
+            pass
+
+        # If not found in profile, try loading from config.json
+        if self.model_name == "default" or not self.model_name:
+            try:
+                import os
+                config_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "config", "config.json")
+                with open(config_path) as f:
+                    import json
+                    config = json.load(f)
+                self.model_name = config["model_config"].get("api_model") or config["model_config"].get("local_model") or "default"
+            except Exception:
+                self.model_name = "default"
+
+        self._budget = self._compute_context_budget(self.model_name)
+        self._max_buffer_turns = 20    # max turns before compression
+        self._buffer_token_cap = self._budget["buffer"]   # max buffer size in tokens
+        self._prev_session_loaded = False
         self._current_session_id = None
+        self._llm = None
+
+    def _estimate_tokens(self, text: str) -> int:
+        """
+        Estimate token count without external libraries.
+        Rule: Every 4 characters ≈ 1 token (acceptable for both Arabic and English).
+        """
+        if not text:
+            return 0
+        return max(1, len(text) // 4)
+
+    def _truncate_to_budget(self, text: str, budget: int) -> str:
+        """
+        Truncate text to fit specified budget in tokens.
+        Truncates at the last sentence break to avoid mid-sentence cuts.
+        """
+        if self._estimate_tokens(text) <= budget:
+            return text
+
+        char_limit = budget * 4
+        truncated = text[:char_limit]
+
+        # Find the last sentence/paragraph break to avoid cutting mid-sentence
+        last_break = max(
+            truncated.rfind('\n'),
+            truncated.rfind('. '),
+            truncated.rfind('?'),
+            truncated.rfind('!')
+        )
+        if last_break > char_limit * 0.6:
+            truncated = truncated[:last_break]
+
+        return truncated + "\n[... Context truncated to save space]"
 
     def _check_session(self, session_id: str):
-        """On session change: clear RAM buffer, then reload from SQLite."""
-        if session_id and session_id != self._current_session_id:
-            logger.info(f"Session changed from {self._current_session_id} to {session_id}. Loading history.")
-            self.clear_buffer()
-            self._current_session_id = session_id
-            # Load previous turns from SQLite for this session
-            try:
-                history = conversation_store.load_session_history(session_id, max_turns=self._max_buffer_turns)
-                if not history:
-                    # New session — load last turns from the previous session for continuity
-                    prev_id = conversation_store.get_last_session_id()
-                    if prev_id and prev_id != session_id:
-                        history = conversation_store.load_session_history(prev_id, max_turns=5)
-                for turn in history:
-                    self._conversation_buffer.append({
-                        "role": turn["role"],
-                        "content": turn["content"],
-                        "timestamp": turn.get("timestamp", "")
-                    })
-                if history:
-                    logger.info(f"Loaded {len(history)} turns from persistent store.")
-            except Exception as e:
-                logger.debug(f"History load skipped: {e}")
+        """
+        On session change:
+        - Clear the buffer
+        - Load current session history if resuming
+        - Do not load the previous session automatically
+        """
+        if not session_id or session_id == self._current_session_id:
+            return
+
+        logger.info(
+            f"Session changed: {self._current_session_id} -> {session_id}"
+        )
+        self.clear_buffer()
+        self._current_session_id = session_id
+        self._prev_session_loaded = False  # Reset lazy-loading tracker
+
+        # Load history of CURRENT session only (resuming session)
+        try:
+            history = conversation_store.load_session_history(
+                session_id,
+                max_turns=self._max_buffer_turns
+            )
+            for turn in history:
+                # Add directly without filtering (stored history is trusted)
+                self._conversation_buffer.append({
+                    "role": turn["role"],
+                    "content": turn["content"],
+                    "timestamp": turn.get("timestamp", "")
+                })
+            if history:
+                logger.info(f"Resumed session: loaded {len(history)} turns.")
+        except Exception as e:
+            logger.debug(f"Session history load skipped: {e}")
 
     def _init_collections(self):
         for key in COLLECTIONS:
@@ -176,36 +316,74 @@ class MemoryManager:
 
     def add_to_buffer(self, role: str, content: str):
         """
-        Adds a message to the conversation buffer.
-        Triple-write: RAM (instant) + SQLite (durable) + ChromaDB (searchable).
+        Add a message to the conversation buffer with smart filtering by importance.
+        Triple-write: RAM + SQLite + ChromaDB.
+        Filters trivial messages and links session_id in ChromaDB.
         """
         if not content or not content.strip():
             return
 
+        # ── Trivial messages filter ──────────────────
+        if not self._should_keep_in_buffer(role, content):
+            logger.debug(f"Buffer: skipped trivial message ({len(content.split())} words).")
+            # Still persist to SQLite and ChromaDB for full history
+            self._persist_turn_to_stores(role, content)
+            return
+
         now = datetime.utcnow().isoformat()
 
-        # 1. RAM buffer (instant, for current session context)
+        # 1. RAM buffer
         self._conversation_buffer.append({
             "role": role,
             "content": content,
             "timestamp": now
         })
-        if len(self._conversation_buffer) > self._max_buffer_turns * 2:
-            self._conversation_buffer = self._conversation_buffer[-(self._max_buffer_turns * 2):]
 
-        # 2. SQLite (durable, survives restarts)
+        # 2. SQLite + ChromaDB
+        self._persist_turn_to_stores(role, content)
+
+        # 3. Check if compression is needed after adding
+        self._check_buffer_limits()
+
+    def _should_keep_in_buffer(self, role: str, content: str) -> bool:
+        """
+        Determine if this message is important enough for the RAM buffer.
+        Based on length and importance score.
+        """
+        word_count = len(content.split())
+
+        # Messages with less than 4 words have no rich context
+        if word_count < 4:
+            return False
+
+        # Short assistant messages (e.g., confirmations) are skipped
+        if role in ("assistant", "Rafiq") and word_count < 8:
+            return False
+
+        importance = self._score_importance(content)
+        return importance >= 2
+
+    def _persist_turn_to_stores(self, role: str, content: str):
+        """
+        Persist turn to SQLite and ChromaDB working memory regardless of importance.
+        Centralized to prevent code duplication.
+        """
+        now = datetime.utcnow().isoformat()
+
+        # SQLite
         try:
             session_id = self._current_session_id or "default_session"
             conversation_store.store_turn(session_id, role, content)
         except Exception as e:
             logger.debug(f"SQLite persist failed: {e}")
 
-        # 3. ChromaDB working memory (searchable across sessions)
+        # ChromaDB working memory
         try:
             collection = self.collections["working"]
             importance = 1
             if role == "User" and len(content.split()) > 10:
                 importance = 3
+
             collection.add(
                 ids=[f"turn_{uuid4().hex[:12]}"],
                 documents=[f"{role}: {content}"],
@@ -213,16 +391,366 @@ class MemoryManager:
                     "role": role,
                     "timestamp": now,
                     "date": datetime.utcnow().strftime("%Y-%m-%d"),
-                    "importance": importance
+                    "importance": importance,
+                    "session_id": self._current_session_id or "default"
                 }
             )
             self._smart_evict_working_memory(collection, max_docs=50)
         except Exception as e:
             logger.debug(f"ChromaDB working persist skipped: {e}")
 
-    def get_conversation_buffer(self) -> List[str]:
-        """Returns the current conversation buffer as formatted strings."""
-        return [f"{m['role']}: {m['content']}" for m in self._conversation_buffer]
+    def _check_buffer_limits(self):
+        """
+        Check if the RAM buffer limits are exceeded.
+        Triggers summary-based compression before falling back to eviction.
+        """
+        # Check turn count limit
+        over_count = len(self._conversation_buffer) > self._max_buffer_turns
+
+        # Check token size limit
+        buffer_text = " ".join(t["content"] for t in self._conversation_buffer)
+        over_tokens = self._estimate_tokens(buffer_text) > self._buffer_token_cap
+
+        if over_count or over_tokens:
+            logger.info(
+                f"Buffer limit reached "
+                f"(turns={len(self._conversation_buffer)}, "
+                f"tokens≈{self._estimate_tokens(buffer_text)}). "
+                f"Compressing..."
+            )
+            self._compress_buffer()
+
+    def _compress_buffer(self):
+        """
+        Compress the RAM buffer when full:
+        - First 10 turns are summarized into 2 sentences via LLM.
+        - The rest remain as they are.
+        - Fallback: Evict oldest if LLM is unavailable or fails.
+        """
+        if len(self._conversation_buffer) < 10:
+            # Safe fallback: keep last 8 turns
+            self._conversation_buffer = self._conversation_buffer[-8:]
+            return
+
+        old_turns = self._conversation_buffer[:10]
+        keep_turns = self._conversation_buffer[10:]
+
+        old_text = "\n".join(
+            f"{t['role']}: {t['content']}" for t in old_turns
+        )
+
+        prompt = f"""/no_think
+Summarize this conversation segment in maximum 2 sentences.
+Focus ONLY on: decisions made, facts agreed upon, tasks assigned, problems solved.
+Ignore greetings, filler words, and small talk.
+
+Conversation:
+{old_text}
+
+JSON only, no explanation:
+{{"summary": "..."}}"""
+
+        try:
+            from langchain_core.messages import HumanMessage
+
+            if not hasattr(self, '_llm') or self._llm is None:
+                raise ValueError("No LLM available for compression")
+
+            response = self._llm.invoke([HumanMessage(content=prompt)])
+            content = response.content
+
+            if isinstance(content, list):
+                content = " ".join(
+                    i.get("text", "") if isinstance(i, dict) else str(i)
+                    for i in content
+                )
+
+            import re, json
+            match = re.search(r'\{.*?\}', content, re.DOTALL)
+            if not match:
+                raise ValueError("No JSON in LLM response")
+
+            result = json.loads(match.group())
+            summary = result.get("summary", "").strip()
+
+            if not summary:
+                raise ValueError("Empty summary")
+
+            summary_turn = {
+                "role": "System",
+                "content": f"[Summary of previous conversation]: {summary}",
+                "timestamp": old_turns[-1]["timestamp"]
+            }
+
+            self._conversation_buffer = [summary_turn] + keep_turns
+            logger.info(
+                f"Buffer compressed: 10 turns -> 1 summary turn. "
+                f"Buffer size now: {len(self._conversation_buffer)}"
+            )
+
+        except Exception as e:
+            logger.warning(f"Buffer compression failed ({e}). Falling back to trim.")
+            # Safe fallback: keep last 10 turns
+            self._conversation_buffer = self._conversation_buffer[-10:]
+
+    def set_llm(self, llm):
+        """
+        Register an LLM instance for buffer compression and intent classification.
+        """
+        self._llm = llm
+        try:
+            if hasattr(llm, "model"):
+                self.model_name = getattr(llm, "model")
+            elif hasattr(llm, "model_name"):
+                self.model_name = getattr(llm, "model_name")
+            elif hasattr(llm, "llm") and hasattr(llm.llm, "model"):
+                self.model_name = getattr(llm.llm, "model")
+            elif hasattr(llm, "llm") and hasattr(llm.llm, "model_name"):
+                self.model_name = getattr(llm.llm, "model_name")
+        except Exception:
+            pass
+        self._update_budget()
+
+    def _update_budget(self):
+        """
+        Update context budget and buffer parameters dynamically based on model_name.
+        """
+        self._budget = self._compute_context_budget(self.model_name)
+        self._max_buffer_turns = 20 if self.model_name != "default" else 15
+        self._buffer_token_cap = self._budget["buffer"]
+
+    def _compute_context_budget(self, model_name: str) -> dict:
+        """
+        Computes the budget for each memory layer dynamically
+        based on the actual context window limit of the model.
+        - 40% reserved for model reply + user message.
+        - 60% distributed among memory layers.
+        """
+        total_ctx = MODEL_CONTEXT_LIMITS.get(
+            model_name,
+            MODEL_CONTEXT_LIMITS["default"]
+        )
+
+        reserved  = int(total_ctx * 0.40)
+        available = total_ctx - reserved
+
+        # ── Category 1: Extremely tight (<= 4K) — small local models ────────
+        # gemma4:e2b, granite4, qwen3:1.7b, qwen2.5:1.5b
+        if total_ctx <= 4_096:
+            buffer = max(100, available - 450)
+            return {
+                "total":     available,
+                "profile":   120,
+                "key_facts":  80,
+                "semantic":  100,
+                "prefs":      40,
+                "documents": 110,
+                "buffer":    buffer,
+            }
+
+        # ── Category 2: Moderate (4K – 16K) — local 3-4B models ─────────────
+        # qwen3:4b, qwen2.5:3b, qwen2.5-coder:3b, phi3:3.8b
+        if total_ctx <= 16_384:
+            buffer = max(500, available - 1_350)
+            return {
+                "total":     available,
+                "profile":   200,
+                "key_facts": 200,
+                "semantic":  300,
+                "prefs":     100,
+                "documents": 550,
+                "buffer":    buffer,
+            }
+
+        # ── Category 3: Wide (16K – 256K) — Groq Llama models ──────────────
+        # llama-3.3-70b-versatile
+        if total_ctx <= 256_000:
+            buffer = max(3_000, available - 8_000)
+            return {
+                "total":     min(available, 30_000),
+                "profile":   500,
+                "key_facts": 2_000,
+                "semantic":  2_500,
+                "prefs":     500,
+                "documents": 3_000,
+                "buffer":    buffer,
+            }
+
+        # ── Category 4: Semi-infinite (> 256K) — Gemini models ──────────────
+        # gemini-3.1-flash-lite, gemini-2.0-flash
+        # No need for strict throttling — set a reasonable practical cap
+        return {
+            "total":      50_000,
+            "profile":      800,
+            "key_facts":  5_000,
+            "semantic":   8_000,
+            "prefs":      1_000,
+            "documents": 15_000,
+            "buffer":    20_000,
+        }
+
+    def get_budget_info(self) -> dict:
+        """
+        Returns the current budget details for debugging.
+        Can be called anywhere to inspect context allocation.
+        """
+        total_ctx = MODEL_CONTEXT_LIMITS.get(
+            self.model_name,
+            MODEL_CONTEXT_LIMITS["default"]
+        )
+        return {
+            "model":       self.model_name,
+            "total_ctx":   total_ctx,
+            "budget":      self._budget,
+            "buffer_cap":  self._buffer_token_cap,
+            "buffer_used": self._estimate_tokens(
+                " ".join(t["content"] for t in self._conversation_buffer)
+            ),
+            "buffer_turns": len(self._conversation_buffer),
+        }
+
+    def _classify_context_dependency(self, user_message: str) -> bool:
+        """
+        Classify whether the user message depends on previous conversation history.
+        Uses a lightweight LLM check returning JSON.
+        Defaults to False on failure.
+        """
+        if not hasattr(self, '_llm') or self._llm is None:
+            return False
+
+        prompt = f"""/no_think
+User sent this message at the START of a NEW chat session:
+"{user_message}"
+
+Does this message REQUIRE knowing what was said in a PREVIOUS conversation to be answered correctly?
+
+Answer YES if:
+- References something unspecified ("continue", "كمّل", "as I said", "زي ما قولت")
+- Uses pronouns pointing to unknown entities ("it", "that", "هو", "ده") with no definition here
+- Asks to modify/fix/continue something not described in this message
+- Mentions "last time", "before", "المشروع اللي فات", "اللي عملناه"
+
+Answer NO if:
+- Starts a clearly new topic with full context
+- Is a greeting or general question
+- Contains everything needed to answer it within the message itself
+
+JSON only: {{"depends_on_history": true}} or {{"depends_on_history": false}}"""
+
+        try:
+            from langchain_core.messages import HumanMessage
+            import re, json
+
+            response = self._llm.invoke([HumanMessage(content=prompt)])
+            content = response.content
+
+            if isinstance(content, list):
+                content = " ".join(
+                    i.get("text", "") if isinstance(i, dict) else str(i)
+                    for i in content
+                )
+
+            match = re.search(r'\{.*?\}', content, re.DOTALL)
+            if match:
+                result = json.loads(match.group())
+                decision = bool(result.get("depends_on_history", False))
+                logger.info(
+                    f"Context classification: "
+                    f"{'depends on history' if decision else 'fresh topic'}"
+                )
+                return decision
+
+        except Exception as e:
+            logger.debug(f"Context classification failed: {e}")
+
+        return False  # Safe default: fresh topic
+
+    def lazy_load_previous_session(self, user_message: str):
+        """
+        Triggered once at the beginning of a new session.
+        Lazy-loads semantically relevant history only if the user message requires it.
+        """
+        if getattr(self, '_prev_session_loaded', False):
+            return
+
+        self._prev_session_loaded = True  # Prevent duplicate triggers
+
+        if not self._classify_context_dependency(user_message):
+            logger.info("Lazy load: fresh topic — no previous history needed.")
+            return
+
+        logger.info("Lazy load: context dependency detected — searching relevant history.")
+
+        try:
+            collection = self.collections["working"]
+            if collection.count() == 0:
+                return
+
+            # Semantic search in previous sessions' working memory turns
+            results = collection.query(
+                query_texts=[user_message],
+                n_results=8,
+                where={"session_id": {"$ne": self._current_session_id or "default"}},
+                include=["documents", "metadatas", "distances"]
+            )
+
+            if not results["documents"] or not results["documents"][0]:
+                return
+
+            relevant_turns = []
+            for doc, dist, meta in zip(
+                results["documents"][0],
+                results["distances"][0],
+                results["metadatas"][0]
+            ):
+                # Filter by distance threshold (distance < 15.0 for squared L2 space)
+                if dist < 15.0:
+                    relevant_turns.append({
+                        "role": meta.get("role", ""),
+                        "content": doc,
+                        "timestamp": meta.get("timestamp", "")
+                    })
+
+            if not relevant_turns:
+                logger.info("Lazy load: no semantically relevant history found.")
+                return
+
+            # Sort by timestamp (oldest first)
+            relevant_turns.sort(key=lambda x: x["timestamp"])
+
+            # Prepend to the active buffer
+            self._conversation_buffer = relevant_turns + self._conversation_buffer
+
+            logger.info(
+                f"Lazy load: injected {len(relevant_turns)} "
+                f"semantically relevant turns from previous sessions."
+            )
+
+        except Exception as e:
+            logger.debug(f"Lazy history load failed: {e}")
+
+    def get_conversation_buffer(self, token_budget: int = None) -> List[str]:
+        """
+        Returns the conversation buffer restricted to a specific token budget.
+        Retrieves turns from newest to oldest (LIFO) until the budget is depleted.
+        """
+        budget = token_budget or self._buffer_token_cap
+        turns = list(reversed(self._conversation_buffer))  # Newest first
+
+        selected = []
+        used_tokens = 0
+
+        for turn in turns:
+            turn_tokens = self._estimate_tokens(turn["content"])
+            if used_tokens + turn_tokens > budget:
+                break
+            selected.append(turn)
+            used_tokens += turn_tokens
+
+        # Re-sort to chronological order (oldest first) before returning
+        selected.reverse()
+
+        return [f"{m['role']}: {m['content']}" for m in selected]
 
     def clear_buffer(self):
         """Clears the in-memory conversation buffer (called on new session)."""
@@ -714,68 +1242,72 @@ Rules: Only extract explicit info. If none, return empty lists. JSON ONLY.
                 f"[Memory] Evicted {len(ids_to_delete)} old working memory items"
             )
 
-    def _build_memory_context(self,
-                             semantic_results: list,
-                             episodic_results: list,
-                             preferences: dict) -> str:
+    def _build_memory_context(
+        self,
+        semantic_results: list,
+        episodic_results: list,
+        preferences: dict,
+        context_flags: dict = None
+    ) -> str:
         """
-        Build a structured memory context string for the LLM.
-        Sections ordered by reliability and importance.
+        Build a structured memory context string respecting the token budget per layer.
+        context_flags: Optional dict specifying which layers are active.
         """
+        flags = context_flags or {
+            "key_facts":  True,
+            "semantic":   True,
+            "prefs":      True,
+            "documents":  False
+        }
+
         sections = []
 
-        # Section 1: Critical user profile (importance 4-5)
-        critical = [
-            r for r in semantic_results
-            if r.get("importance", 0) >= 4
-        ]
-        if critical:
-            facts_text = "\n".join(
-                f"- {r['text']}" for r in critical[:5]
-            )
-            sections.append(
-                f"[معلومات أساسية عن المستخدم]\n{facts_text}"
-            )
+        # ── Layer 1: Critical facts (importance >= 4) ───────────────────────
+        if flags.get("key_facts", True):
+            critical = [r for r in semantic_results if r.get("importance", 0) >= 4]
+            if critical:
+                facts_text = "\n".join(f"- {r['text']}" for r in critical[:5])
+                facts_text = self._truncate_to_budget(facts_text, self._BUDGET_KEY_FACTS)
+                sections.append(f"=== KEY FACTS ===\n{facts_text}")
 
-        # Section 2: Preferences
-        if preferences:
-            prefs_text = "\n".join(
-                f"- {k}: {v}" for k, v in preferences.items()
-            )
-            sections.append(
-                f"[تفضيلات المستخدم]\n{prefs_text}"
-            )
+        # ── Layer 2: Preferences ───────────────────────────────────────────────
+        if flags.get("prefs", True) and preferences:
+            prefs_text = "\n".join(f"- {k}: {v}" for k, v in preferences.items())
+            prefs_text = self._truncate_to_budget(prefs_text, self._BUDGET_PREFERENCES)
+            sections.append(f"=== PREFERENCES ===\n{prefs_text}")
 
-        # Section 3: Relevant context (importance 1-3)
-        general = [
-            r for r in semantic_results
-            if r.get("importance", 0) < 4
-        ]
-        if general:
-            context_text = "\n".join(
-                f"- {r['text']}" for r in general[:5]
-            )
-            sections.append(
-                f"[سياق ذو صلة]\n{context_text}"
-            )
+        # ── Layer 3: General semantic context (importance 1-3) ──────────────────
+        if flags.get("semantic", True):
+            general = [r for r in semantic_results if r.get("importance", 0) < 4]
+            if general:
+                context_text = "\n".join(f"- {r['text']}" for r in general[:5])
+                context_text = self._truncate_to_budget(
+                    context_text, self._BUDGET_SEMANTIC
+                )
+                sections.append(f"=== RELEVANT CONTEXT ===\n{context_text}")
 
-        # Section 4: Recent activity
+        # ── Layer 4: Recent activity (Episodic) ───────────────────────────────
         if episodic_results:
-            episodes_text = "\n".join(
-                f"- {e}" for e in episodic_results[:3]
-            )
-            sections.append(
-                f"[نشاط حديث]\n{episodes_text}"
-            )
+            episodes_text = "\n".join(f"- {e}" for e in episodic_results[:3])
+            sections.append(f"=== RECENT ACTIVITY ===\n{episodes_text}")
 
         if not sections:
             return ""
 
-        return (
-            "=== ذاكرة رافق ===\n"
+        full_context = (
+            "=== RAFIQ MEMORY ===\n"
             + "\n\n".join(sections)
             + "\n=================="
         )
+
+        # Final sanity check on total budget
+        total_budget = (
+            self._BUDGET_KEY_FACTS
+            + self._BUDGET_SEMANTIC
+            + self._BUDGET_PREFERENCES
+            + self._BUDGET_DOCUMENTS
+        )
+        return self._truncate_to_budget(full_context, total_budget)
 
     def _build_context_summary(self, facts, prefs, events, buffer=None) -> str:
         parts = []

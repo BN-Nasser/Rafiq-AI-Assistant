@@ -1,0 +1,315 @@
+"""
+WhatsApp Whitelist Groups Management API
+Manages custom broadcast groups containing WA contacts and WA groups.
+Rafiq uses these to send messages to multiple targets at once.
+"""
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+from typing import List, Optional
+import json
+import os
+import httpx
+
+router = APIRouter(prefix="/api/whatsapp", tags=["whatsapp"])
+
+WHITELIST_FILE = os.path.join(os.path.dirname(__file__), "..", "..", "data", "whatsapp_whitelist.json")
+WA_BRIDGE_URL = "http://localhost:3001"
+
+
+def _ensure_data_dir():
+    data_dir = os.path.dirname(WHITELIST_FILE)
+    os.makedirs(data_dir, exist_ok=True)
+
+
+def _load_whitelist() -> dict:
+    _ensure_data_dir()
+    if os.path.exists(WHITELIST_FILE):
+        with open(WHITELIST_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {"groups": []}
+
+
+def _save_whitelist(data: dict):
+    _ensure_data_dir()
+    with open(WHITELIST_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+# ── Models ──────────────────────────────────────────────
+
+class WhitelistMember(BaseModel):
+    id: str          # e.g. "201234567890@c.us" or "120363...@g.us"
+    name: str
+    type: str        # "contact" or "wa_group"
+
+class WhitelistGroup(BaseModel):
+    name: str
+    members: List[WhitelistMember] = []
+    auto_reply: bool = True
+    display_name: str = "رفيق"
+    personality: str = "default"
+    custom_prompt: str = ""
+
+class UpdateGroupRequest(BaseModel):
+    name: Optional[str] = None
+    members: Optional[List[WhitelistMember]] = None
+    auto_reply: Optional[bool] = None
+    display_name: Optional[str] = None
+    personality: Optional[str] = None
+    custom_prompt: Optional[str] = None
+
+class BulkSendRequest(BaseModel):
+    group_id: int    # index of the whitelist group
+    message: str
+    media_path: Optional[str] = None
+
+
+# ── Endpoints ───────────────────────────────────────────
+
+@router.get("/contacts")
+async def get_wa_contacts():
+    """Fetch saved contacts from the WhatsApp bridge."""
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(f"{WA_BRIDGE_URL}/contacts")
+            return resp.json()
+    except Exception as e:
+        return {"contacts": [], "error": str(e)}
+
+
+@router.get("/wa-groups")
+async def get_wa_groups():
+    """Fetch WhatsApp group chats from the bridge."""
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(f"{WA_BRIDGE_URL}/groups")
+            return resp.json()
+    except Exception as e:
+        return {"groups": [], "error": str(e)}
+
+
+@router.get("/check-number/{phone}")
+async def check_number(phone: str):
+    """Check if a phone number is registered on WhatsApp."""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(f"{WA_BRIDGE_URL}/check-number/{phone}")
+            return resp.json()
+    except Exception as e:
+        return {"exists": False, "error": str(e)}
+
+
+@router.post("/sync-contacts")
+async def sync_contacts():
+    """Trigger a manual sync of contacts & groups to local cache."""
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(f"{WA_BRIDGE_URL}/sync-contacts")
+            return resp.json()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+@router.get("/contacts-cache")
+async def get_contacts_cache():
+    """Read locally cached contacts & groups (no live WA connection needed)."""
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(f"{WA_BRIDGE_URL}/contacts-cache")
+            return resp.json()
+    except Exception as e:
+        return {"contacts": [], "groups": [], "error": str(e)}
+
+
+@router.get("/profile-picture/{contact_id:path}")
+async def get_profile_picture(contact_id: str):
+    """Get a contact's profile picture URL."""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(f"{WA_BRIDGE_URL}/profile-picture/{contact_id}")
+            return resp.json()
+    except Exception as e:
+        return {"url": None, "error": str(e)}
+
+
+@router.post("/send-voice")
+async def send_voice_note(payload: dict):
+    """Send a voice note (PTT) to a contact."""
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(f"{WA_BRIDGE_URL}/send-voice", json=payload)
+            return resp.json()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/send-location")
+async def send_location(payload: dict):
+    """Send a GPS location to a contact."""
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(f"{WA_BRIDGE_URL}/send-location", json=payload)
+            return resp.json()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/send-contact")
+async def send_contact_vcard(payload: dict):
+    """Send a contact card (vCard) to a chat."""
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(f"{WA_BRIDGE_URL}/send-contact", json=payload)
+            return resp.json()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/send-sticker")
+async def send_sticker(payload: dict):
+    """Send a sticker image to a chat."""
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(f"{WA_BRIDGE_URL}/send-sticker", json=payload)
+            return resp.json()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/message-status/{message_id}")
+async def get_message_status(message_id: str):
+    """Check message delivery/read status (ACK)."""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(f"{WA_BRIDGE_URL}/message-status/{message_id}")
+            return resp.json()
+    except Exception as e:
+        return {"found": False, "error": str(e)}
+
+
+
+@router.get("/whitelist")
+async def get_whitelist_groups():
+    """Return all whitelist broadcast groups."""
+    data = _load_whitelist()
+    return {"groups": data.get("groups", [])}
+
+
+@router.post("/whitelist")
+async def create_whitelist_group(group: WhitelistGroup):
+    """Create a new whitelist broadcast group."""
+    data = _load_whitelist()
+    new_group = {
+        "name": group.name,
+        "members": [m.dict() for m in group.members],
+        "auto_reply": group.auto_reply,
+        "display_name": group.display_name,
+        "personality": group.personality,
+        "custom_prompt": group.custom_prompt
+    }
+    data["groups"].append(new_group)
+    _save_whitelist(data)
+    return {"status": "success", "index": len(data["groups"]) - 1, "group": new_group}
+
+
+@router.put("/whitelist/{group_id}")
+async def update_whitelist_group(group_id: int, update: UpdateGroupRequest):
+    """Update name or members of an existing whitelist group."""
+    data = _load_whitelist()
+    groups = data.get("groups", [])
+    if group_id < 0 or group_id >= len(groups):
+        raise HTTPException(status_code=404, detail="Group not found")
+    
+    if update.name is not None:
+        groups[group_id]["name"] = update.name
+    if update.members is not None:
+        groups[group_id]["members"] = [m.dict() for m in update.members]
+    if update.auto_reply is not None:
+        groups[group_id]["auto_reply"] = update.auto_reply
+    if update.display_name is not None:
+        groups[group_id]["display_name"] = update.display_name
+    if update.personality is not None:
+        groups[group_id]["personality"] = update.personality
+    if update.custom_prompt is not None:
+        groups[group_id]["custom_prompt"] = update.custom_prompt
+    
+    _save_whitelist(data)
+    return {"status": "success", "group": groups[group_id]}
+
+
+@router.delete("/whitelist/{group_id}")
+async def delete_whitelist_group(group_id: int):
+    """Delete a whitelist broadcast group."""
+    data = _load_whitelist()
+    groups = data.get("groups", [])
+    if group_id < 0 or group_id >= len(groups):
+        raise HTTPException(status_code=404, detail="Group not found")
+    
+    removed = groups.pop(group_id)
+    _save_whitelist(data)
+    return {"status": "success", "removed": removed}
+
+
+@router.post("/whitelist/{group_id}/send")
+async def send_to_whitelist_group(group_id: int, req: BulkSendRequest):
+    """Send a message to all members of a whitelist group."""
+    data = _load_whitelist()
+    groups = data.get("groups", [])
+    if group_id < 0 or group_id >= len(groups):
+        raise HTTPException(status_code=404, detail="Group not found")
+    
+    group = groups[group_id]
+    targets = [{"type": m["type"], "id": m["id"]} for m in group["members"]]
+    
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            payload = {"targets": targets, "body": req.message}
+            if req.media_path:
+                payload["media_path"] = req.media_path
+            resp = await client.post(f"{WA_BRIDGE_URL}/send-bulk", json=payload)
+            return resp.json()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/summary")
+async def get_whatsapp_summary():
+    """
+    Summary for Rafiq's context: contacts, WA groups, and whitelist groups.
+    Rafiq uses this to understand who the user can message.
+    """
+    whitelist = _load_whitelist()
+    
+    contacts = []
+    wa_groups = []
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            c_resp = await client.get(f"{WA_BRIDGE_URL}/contacts")
+            contacts = c_resp.json().get("contacts", [])
+    except Exception:
+        pass
+    
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            g_resp = await client.get(f"{WA_BRIDGE_URL}/groups")
+            wa_groups = g_resp.json().get("groups", [])
+    except Exception:
+        pass
+    
+    return {
+        "contacts_count": len(contacts),
+        "wa_groups_count": len(wa_groups),
+        "whitelist_groups": [
+            {
+                "name": g["name"],
+                "member_count": len(g["members"]),
+                "members_preview": [m["name"] for m in g["members"][:5]],
+                "auto_reply": g.get("auto_reply", True),
+                "display_name": g.get("display_name", "رفيق"),
+                "personality": g.get("personality", "default"),
+                "has_custom_prompt": bool(g.get("custom_prompt", ""))
+            }
+            for g in whitelist.get("groups", [])
+        ]
+    }

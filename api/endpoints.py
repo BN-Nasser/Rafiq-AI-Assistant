@@ -1,6 +1,6 @@
 
 from fastapi import APIRouter
-from .routes import file, email, memory, execution, integration, system
+from .routes import file, email, memory, execution, integration, system, whatsapp
 
 # Main Router
 router = APIRouter()
@@ -12,6 +12,7 @@ router.include_router(memory.router)
 router.include_router(execution.router)
 router.include_router(integration.router)
 router.include_router(system.router)
+router.include_router(whatsapp.router)
 
 # Note: The main FastAPI app in graph/main.py imports this 'router'
 # and mounts it. All logic has been migrated to the services layer 
