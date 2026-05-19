@@ -298,7 +298,13 @@ CORE RULES:
                     tool_name = decision_data.get("tool")
                     if tool_name and tool_name != "none":
                         state["current_action"] = f"Using {tool_name}..."
-                        tool_res = await mcp_server.call_tool(tool_name, decision_data.get("arguments", {}))
+                        if tool_name == "cronjob":
+                            args = decision_data.get("arguments", {})
+                            args["channel"] = state.get("channel", "telegram")
+                            args["chat_id"] = state.get("sender_id", "")
+                            tool_res = await mcp_server.call_tool(tool_name, args)
+                        else:
+                            tool_res = await mcp_server.call_tool(tool_name, decision_data.get("arguments", {}))
                         system += f"\n\n[TOOL RESULT: {tool_name}]\n{json.dumps(tool_res, ensure_ascii=False)}"
                         state["pipeline_log"].append({"agent": "ChatNode", "status": "tool_call", "action": f"Executed {tool_name}"})
         except Exception as e:

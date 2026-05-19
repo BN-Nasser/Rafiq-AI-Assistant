@@ -13,6 +13,8 @@ class MCPServer:
         self.tools = {}
         # Integration: Professional GitHub Agent Tools
         try:
+            from agents.tools.cronjob_tool import cronjob
+            self.register_tool("cronjob", "Manage scheduled background tasks (Cron jobs)", cronjob)
             from agents.github_agent import tools as gh_tools
             # We register them as 'github_*' to maintain compatibility and clarity
             self.register_tool("github_list_repos", "List your GitHub repositories (public and private)", gh_tools.list_repos)
@@ -26,6 +28,8 @@ class MCPServer:
 
         # Legacy/Custom tools registration
         try:
+            from agents.tools.cronjob_tool import cronjob
+            self.register_tool("cronjob", "Manage scheduled background tasks (Cron jobs)", cronjob)
             from services.mcp.tools.notion import notion_tool
             self.register_tool("notion_list", "Lists Notion databases", notion_tool.list_databases)
         except Exception:
@@ -41,6 +45,10 @@ class MCPServer:
     async def call_tool(self, name: str, arguments: Dict[str, Any]):
         if name in self.tools:
             tool_info = self.tools[name]
+            if name == "cronjob" and "channel" not in arguments:
+                # Attempt to dynamically inject channel and chat_id from current context if missing
+                pass
+
             return await tool_info["handler"](**arguments)
         return {"error": f"Tool {name} not found"}
 

@@ -138,6 +138,7 @@ class ControlCenter {
 
     renderActiveTab() {
         if (this.activeTab === 's-connections') this.renderConnectors();
+        if (this.activeTab === 's-whatsapp') this.renderWhatsApp();
         if (this.activeTab === 's-intelligence') this.renderIntelligence();
         if (this.activeTab === 's-memory') this.renderMemory();
         if (this.activeTab === 's-personality') this.renderPersonality();
@@ -323,6 +324,15 @@ class ControlCenter {
 
         saveBtn.onclick = saveHandler;
         cancelBtn.onclick = () => modal.classList.add('hidden');
+    }
+
+    async renderWhatsApp() {
+        const grid = document.getElementById('whatsapp-grid');
+        if (window.waManager) {
+            await window.waManager.render(grid);
+        } else {
+            grid.innerHTML = '<div style="color:var(--cc-text-muted);padding:20px;">WhatsApp Manager loading...</div>';
+        }
     }
 
     renderIntelligence() {

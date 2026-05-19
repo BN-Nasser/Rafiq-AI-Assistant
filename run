@@ -174,7 +174,7 @@ check_setup() {
 clean_zombies() {
     echo -e "${YELLOW}[INFO] Cleaning up lingering processes and locks...${NC}"
     # Kill any lingering puppeteer/chrome processes for rafiq
-    pkill -f "rafiq-bot" 2>/dev/null || true
+    pkill -f "session-rafiq-bot" 2>/dev/null || true
     # Kill GitHub MCP and WhatsApp bridge
     pkill -f "mcp-server-github" 2>/dev/null || true
     pkill -f "node server.js" 2>/dev/null || true
@@ -214,7 +214,13 @@ cmd_start_foreground() {
     echo -e "${GREEN}  Web UI: http://localhost:8000${NC}"
     echo -e "${GREEN}  Press Ctrl+C to stop${NC}"
     echo ""
+    
+    # Run python script in foreground and trap Ctrl+C
+    trap "echo -e '\n${YELLOW}Caught Ctrl+C, shutting down and cleaning up...${NC}'; clean_zombies; exit 0" INT TERM
+    
     "$PYTHON_BIN" "$MAIN_SCRIPT"
+    
+    clean_zombies
 }
 
 cmd_start_bg() {

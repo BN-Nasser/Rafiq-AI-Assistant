@@ -4,8 +4,10 @@ const express = require('express');
 const axios = require('axios');
 const path = require('path');
 const fs = require('fs');
+// Load environment variables explicitly using dotenv
 const mime = require('mime');
 const util = require('util');
+require('dotenv').config({ path: path.join(__dirname, '..', '..', '.env') });
 
 /** Last inbound user message (for reply-thread media send; helps some @lid / self-chat cases). */
 let lastInboundUserMessage = null;
@@ -196,6 +198,7 @@ const app = express();
 app.use(express.json());
 
 let lastQr = null;
+let lastQrBase64 = null;
 let clientStatus = 'initializing';
 const processedMessages = new Set();
 
@@ -249,19 +252,30 @@ client.on('auth_failure', (msg) => {
     }
 });
 
-client.on('disconnected', (reason) => {
-    console.log('Client disconnected:', reason);
-});
+// Note: main disconnected handler is at the bottom of the file (single handler to avoid duplicates)
 
 client.on('qr', (qr) => {
     lastQr = qr;
     clientStatus = 'qr';
     
-    // Save QR to image for the UI/User
+    // Save QR to image file for the UI
     const qrPath = path.join(__dirname, '../../ui/img/whatsapp_qr.png');
     qrcode.toFile(qrPath, qr, { scale: 10 }, (err) => {
         if (err) console.error('[WA] Failed to save QR image:', err);
         else console.log('[WA] QR Image saved to:', qrPath);
+    });
+
+    // Generate base64 data URL for API consumers
+    qrcode.toDataURL(qr, { width: 512, margin: 2 }, (err, dataUrl) => {
+        if (!err) {
+            lastQrBase64 = dataUrl;
+            console.log('[WA] QR base64 data URL generated');
+        }
+    });
+
+    // Emit to webhook subscribers
+    qrcode.toDataURL(qr, { width: 512, margin: 2 }, (err, dataUrl) => {
+        if (!err) emitWebhook('session.qr', { code: qr, image: dataUrl });
     });
 
     console.log('\n  [SCAN QR CODE - WhatsApp]\n');
@@ -271,22 +285,116 @@ client.on('qr', (qr) => {
 });
 
 client.on('ready', () => {
+    // Guard against duplicate 'ready' events (whatsapp-web.js can fire multiple times)
+    if (clientStatus === 'ready') {
+        return;
+    }
     lastQr = null;
+    lastQrBase64 = null;
     clientStatus = 'ready';
+    retries = 0;
     console.log('WhatsApp Client is ready!');
+    emitWebhook('session.status', { status: 'ready', phoneNumber: client.info?.wid?.user });
+
+    // Auto-sync contacts & groups on first ready
+    setTimeout(() => {
+        syncContactsAndGroups().catch(e => console.error('[WA] Auto-sync on ready failed:', e.message));
+    }, 5000);
 });
 
+// ── Local Contacts & Groups Cache ─────────────────────────────────
+const CONTACTS_CACHE_FILE = path.join(__dirname, '..', '..', 'data', 'whatsapp_contacts_cache.json');
+const SYNC_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000; // 1 week
+
+function _loadCache() {
+    try {
+        if (fs.existsSync(CONTACTS_CACHE_FILE)) {
+            return JSON.parse(fs.readFileSync(CONTACTS_CACHE_FILE, 'utf-8'));
+        }
+    } catch (e) {
+        console.error('[WA] Failed to load contacts cache:', e.message);
+    }
+    return { contacts: [], groups: [], lastSynced: null };
+}
+
+function _saveCache(data) {
+    try {
+        const dir = path.dirname(CONTACTS_CACHE_FILE);
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(CONTACTS_CACHE_FILE, JSON.stringify(data, null, 2), 'utf-8');
+    } catch (e) {
+        console.error('[WA] Failed to save contacts cache:', e.message);
+    }
+}
+
+async function syncContactsAndGroups() {
+    if (clientStatus !== 'ready') {
+        console.log('[WA] Sync skipped — client not ready.');
+        return null;
+    }
+    console.log('[WA] Syncing contacts & groups to local cache...');
+
+    const rawContacts = await client.getContacts();
+    const contacts = rawContacts
+        .filter(c => c.isMyContact && !c.isGroup && !c.isMe && c.name)
+        .map(c => ({
+            id: c.id._serialized,
+            name: c.name || c.pushname || c.number,
+            number: c.number,
+            pushname: c.pushname || '',
+            isBlocked: c.isBlocked || false,
+        }))
+        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+    const chats = await client.getChats();
+    const groups = chats
+        .filter(c => c.isGroup)
+        .map(c => ({
+            id: c.id._serialized,
+            name: c.name,
+            participantCount: c.participants?.length || 0,
+            description: c.description || '',
+            isReadOnly: c.isReadOnly || false,
+        }))
+        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+    const cacheData = {
+        contacts,
+        groups,
+        totalContacts: contacts.length,
+        totalGroups: groups.length,
+        lastSynced: new Date().toISOString(),
+    };
+    _saveCache(cacheData);
+    console.log(`[WA] Cache synced: ${contacts.length} contacts, ${groups.length} groups.`);
+    return cacheData;
+}
+
+// Weekly auto-sync timer
+setInterval(async () => {
+    if (clientStatus === 'ready') {
+        try {
+            await syncContactsAndGroups();
+        } catch (e) {
+            console.error('[WA] Weekly auto-sync failed:', e.message);
+        }
+    }
+}, SYNC_INTERVAL_MS);
+
 async function forwardMessage(msg) {
+    console.log(`[WA DEBUG] Message received: from=${msg.from}, to=${msg.to}, fromMe=${msg.fromMe}, body=${String(msg.body).slice(0, 30)}`);
     const mySerialized = client.info?.wid?._serialized || '';
     const myNumber = client.info?.wid?.user || '';
 
-    const ownerNumber = process.env.WHATSAPP_OWNER_NUMBER || '';
+    const ownerNumber = process.env.WHATSAPP_OWNER_NUMBER || process.env.DEFAULT_USER_CONTACT || '';
 
     // 1. SILENT PRIVACY CHECK: Only allow messages where YOU are the sender AND receiver (Self-Chat)
+    // In multi-device setups, messages sent from a linked device to yourself might have an @lid destination
     const isSelfChat = msg.fromMe && (
         msg.to === msg.from ||
         (myNumber && msg.to?.includes(myNumber)) ||
-        msg.to === mySerialized
+        msg.to === mySerialized ||
+        msg.to?.endsWith('@lid')
     );
 
     // 2. OWNER CHECK: If the bot runs on a different number, allow incoming messages from the owner.
@@ -335,10 +443,44 @@ client.on('message', forwardMessage);
 client.on('message_create', forwardMessage);
 
 app.get('/status', (req, res) => {
+    const info = clientStatus === 'ready' ? {
+        phoneNumber: client.info?.wid?.user || null,
+        pushName: client.info?.pushname || null,
+        platform: client.info?.platform || null,
+    } : {};
     res.json({
         status: clientStatus,
-        qr: lastQr
+        qr: lastQr,
+        qrBase64: lastQrBase64,
+        ...info,
     });
+});
+
+// Dedicated QR endpoint — returns base64 image or raw PNG
+app.get('/qr', (req, res) => {
+    if (clientStatus === 'ready') {
+        return res.json({ status: 'ready', message: 'Already authenticated, no QR needed' });
+    }
+    if (!lastQr) {
+        return res.status(404).json({ status: clientStatus, message: 'No QR code available yet' });
+    }
+    const format = req.query.format || 'json'; // json | png
+    if (format === 'png') {
+        // Return raw PNG binary
+        qrcode.toBuffer(lastQr, { width: 512, margin: 2, type: 'png' }, (err, buf) => {
+            if (err) return res.status(500).json({ error: err.message });
+            res.set('Content-Type', 'image/png');
+            res.set('Cache-Control', 'no-store');
+            res.send(buf);
+        });
+    } else {
+        // Return JSON with base64 data URL
+        res.json({
+            status: 'qr',
+            code: lastQr,
+            image: lastQrBase64 || null,
+        });
+    }
 });
 
 app.post('/reset', (req, res) => {
@@ -390,6 +532,392 @@ app.post('/send', async (req, res) => {
     }
 });
 
+// ═══════════════════════════════════════════════════════════════════
+// Enhanced WhatsApp API — Full-featured bridge (OpenWA-grade)
+// ═══════════════════════════════════════════════════════════════════
+
+// ── Message ACK Tracking ──────────────────────────────────────────
+const messageAcks = new Map(); // messageId -> { ack, ackName, timestamp }
+client.on('message_ack', (msg, ack) => {
+    const ackNames = { 0: 'error', 1: 'pending', 2: 'sent', 3: 'delivered', 4: 'read', 5: 'played' };
+    const id = msg?.id?._serialized;
+    if (id) {
+        messageAcks.set(id, { ack, ackName: ackNames[ack] || 'unknown', timestamp: Date.now() });
+        // Emit to webhook subscribers
+        emitWebhook('message.ack', { messageId: id, ack, ackName: ackNames[ack] || 'unknown' });
+    }
+    // Prune old entries (keep last 5000)
+    if (messageAcks.size > 5000) {
+        const oldest = messageAcks.keys().next().value;
+        if (oldest) messageAcks.delete(oldest);
+    }
+});
+
+// ── Webhook Event System ──────────────────────────────────────────
+const webhookSubscribers = []; // array of { url, events, secret, headers }
+
+function emitWebhook(event, data) {
+    for (const sub of webhookSubscribers) {
+        if (sub.events.includes('*') || sub.events.includes(event)) {
+            const payload = {
+                event,
+                timestamp: new Date().toISOString(),
+                data,
+            };
+            axios.post(sub.url, payload, {
+                headers: { ...sub.headers, 'Content-Type': 'application/json' },
+                timeout: 10000,
+            }).catch(e => console.error(`[WA] Webhook delivery failed (${sub.url}):`, e.message));
+        }
+    }
+}
+
+// Forward events to webhooks
+client.on('message', (msg) => {
+    if (!msg.fromMe) {
+        emitWebhook('message.received', {
+            messageId: msg.id?._serialized,
+            from: msg.from,
+            body: msg.body,
+            type: msg.type,
+            hasMedia: msg.hasMedia,
+            isGroup: msg.from?.endsWith('@g.us'),
+            timestamp: new Date(msg.timestamp * 1000).toISOString(),
+        });
+    }
+});
+
+client.on('message_create', (msg) => {
+    if (msg.fromMe) {
+        emitWebhook('message.sent', {
+            messageId: msg.id?._serialized,
+            to: msg.to,
+            body: msg.body,
+            type: msg.type,
+            timestamp: new Date(msg.timestamp * 1000).toISOString(),
+        });
+    }
+});
+
+// ── Contacts (Enhanced — with cache fallback) ─────────────────────
+app.get('/contacts', async (req, res) => {
+    try {
+        if (clientStatus !== 'ready') {
+            // Fall back to local cache
+            const cache = _loadCache();
+            return res.json({ contacts: cache.contacts || [], total: (cache.contacts || []).length, cached: true, lastSynced: cache.lastSynced });
+        }
+        const contacts = await client.getContacts();
+        const saved = contacts
+            .filter(c => c.isMyContact && !c.isGroup && !c.isMe && c.name)
+            .map(c => ({
+                id: c.id._serialized,
+                name: c.name || c.pushname || c.number,
+                number: c.number,
+                pushname: c.pushname || '',
+                isBlocked: c.isBlocked || false,
+            }))
+            .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        res.json({ contacts: saved, total: saved.length, cached: false });
+    } catch (err) {
+        console.error('[WA] Failed to list contacts:', err.message);
+        // Fall back to cache on error too
+        const cache = _loadCache();
+        res.json({ contacts: cache.contacts || [], total: (cache.contacts || []).length, cached: true, lastSynced: cache.lastSynced, error: err.message });
+    }
+});
+
+// ── Groups (Enhanced — with cache fallback) ───────────────────────
+app.get('/groups', async (req, res) => {
+    try {
+        if (clientStatus !== 'ready') {
+            const cache = _loadCache();
+            return res.json({ groups: cache.groups || [], total: (cache.groups || []).length, cached: true, lastSynced: cache.lastSynced });
+        }
+        const chats = await client.getChats();
+        const groups = chats
+            .filter(c => c.isGroup)
+            .map(c => ({
+                id: c.id._serialized,
+                name: c.name,
+                participantCount: c.participants?.length || 0,
+                description: c.description || '',
+                isReadOnly: c.isReadOnly || false,
+            }))
+            .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        res.json({ groups, total: groups.length, cached: false });
+    } catch (err) {
+        console.error('[WA] Failed to list groups:', err.message);
+        const cache = _loadCache();
+        res.json({ groups: cache.groups || [], total: (cache.groups || []).length, cached: true, lastSynced: cache.lastSynced, error: err.message });
+    }
+});
+
+// ── Manual Sync Trigger ───────────────────────────────────────────
+app.post('/sync-contacts', async (req, res) => {
+    try {
+        const result = await syncContactsAndGroups();
+        if (!result) {
+            return res.status(503).json({ error: 'Client not ready' });
+        }
+        res.json({ status: 'synced', ...result });
+    } catch (err) {
+        console.error('[WA] Manual sync failed:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ── Read Cached Contacts/Groups ───────────────────────────────────
+app.get('/contacts-cache', (req, res) => {
+    const cache = _loadCache();
+    res.json(cache);
+});
+
+// ── Group Info (detailed) ─────────────────────────────────────────
+app.get('/groups/:groupId', async (req, res) => {
+    try {
+        const chat = await client.getChatById(req.params.groupId);
+        if (!chat || !chat.isGroup) {
+            return res.status(404).json({ error: 'Group not found' });
+        }
+        const participants = chat.participants?.map(p => ({
+            id: p.id._serialized,
+            isAdmin: p.isAdmin || false,
+            isSuperAdmin: p.isSuperAdmin || false,
+        })) || [];
+        res.json({
+            id: chat.id._serialized,
+            name: chat.name,
+            description: chat.description || '',
+            participants,
+            participantCount: participants.length,
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ── Check Number on WhatsApp ──────────────────────────────────────
+app.get('/check-number/:phone', async (req, res) => {
+    try {
+        if (clientStatus !== 'ready') {
+            return res.json({ exists: false, error: 'WhatsApp client not ready' });
+        }
+        const phone = req.params.phone.replace(/\D/g, '');
+        const numberId = await client.getNumberId(phone);
+        if (numberId) {
+            res.json({ exists: true, chatId: numberId._serialized });
+        } else {
+            res.json({ exists: false, chatId: null });
+        }
+    } catch (err) {
+        res.status(500).json({ exists: false, error: err.message });
+    }
+});
+
+// ── Profile Picture ───────────────────────────────────────────────
+app.get('/profile-picture/:contactId', async (req, res) => {
+    try {
+        const url = await client.getProfilePicUrl(req.params.contactId);
+        res.json({ url: url || null });
+    } catch (err) {
+        res.json({ url: null, error: err.message });
+    }
+});
+
+// ── Send Voice Note (PTT) ─────────────────────────────────────────
+app.post('/send-voice', async (req, res) => {
+    const { to, audio_path } = req.body;
+    try {
+        if (!audio_path || !fs.existsSync(audio_path)) {
+            return res.status(404).json({ error: 'Audio file not found' });
+        }
+        const media = buildMessageMediaFromFile(audio_path);
+        const msg = await client.sendMessage(to, media, {
+            sendAudioAsVoice: true, // This is the PTT flag
+        });
+        console.log(`[WA] Voice note sent to ${to}`);
+        res.json({ status: 'success', messageId: msg?.id?._serialized });
+    } catch (err) {
+        console.error('[WA] Voice note send error:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ── Send Location ─────────────────────────────────────────────────
+app.post('/send-location', async (req, res) => {
+    const { to, latitude, longitude, description } = req.body;
+    try {
+        const { Location } = require('whatsapp-web.js');
+        const loc = new Location(latitude, longitude, description || '');
+        const msg = await client.sendMessage(to, loc);
+        console.log(`[WA] Location sent to ${to}: ${latitude},${longitude}`);
+        res.json({ status: 'success', messageId: msg?.id?._serialized });
+    } catch (err) {
+        console.error('[WA] Location send error:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ── Send Contact (vCard) ──────────────────────────────────────────
+app.post('/send-contact', async (req, res) => {
+    const { to, contactName, contactPhone } = req.body;
+    try {
+        // Build vCard 3.0 string
+        const cleanPhone = (contactPhone || '').replace(/\D/g, '');
+        const vcard = `BEGIN:VCARD\nVERSION:3.0\nFN:${contactName}\nTEL;type=CELL;type=VOICE;waid=${cleanPhone}:+${cleanPhone}\nEND:VCARD`;
+        const msg = await client.sendMessage(to, vcard, {
+            parseVCards: true,
+        });
+        console.log(`[WA] vCard sent to ${to}: ${contactName}`);
+        res.json({ status: 'success', messageId: msg?.id?._serialized });
+    } catch (err) {
+        console.error('[WA] vCard send error:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ── Send Sticker ──────────────────────────────────────────────────
+app.post('/send-sticker', async (req, res) => {
+    const { to, sticker_path } = req.body;
+    try {
+        if (!sticker_path || !fs.existsSync(sticker_path)) {
+            return res.status(404).json({ error: 'Sticker file not found' });
+        }
+        const media = buildMessageMediaFromFile(sticker_path);
+        const msg = await client.sendMessage(to, media, {
+            sendMediaAsSticker: true,
+            stickerAuthor: 'Rafiq',
+            stickerName: 'Rafiq Sticker',
+        });
+        console.log(`[WA] Sticker sent to ${to}`);
+        res.json({ status: 'success', messageId: msg?.id?._serialized });
+    } catch (err) {
+        console.error('[WA] Sticker send error:', err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ── Message ACK Status ────────────────────────────────────────────
+app.get('/message-status/:messageId', (req, res) => {
+    const info = messageAcks.get(req.params.messageId);
+    if (info) {
+        res.json({ found: true, ...info });
+    } else {
+        res.json({ found: false, ack: null, ackName: 'unknown' });
+    }
+});
+
+// ── Smart Bulk Send (with delay + template variables) ─────────────
+app.post('/send-bulk', async (req, res) => {
+    const {
+        targets,         // [{ type, id, name?, variables? }]
+        body,            // Message template, e.g. "مرحباً {name}!"
+        media_path,
+        options = {},
+    } = req.body;
+
+    if (!targets || !Array.isArray(targets) || targets.length === 0) {
+        return res.status(400).json({ error: 'No targets provided' });
+    }
+
+    const delayMs = Math.max(options.delayBetweenMessages || 3000, 1000);
+    const randomize = options.randomizeDelay !== false; // default true
+    const stopOnError = options.stopOnError === true;
+
+    const batchId = `batch_${Date.now()}`;
+    const results = [];
+    let sentCount = 0, failCount = 0;
+
+    // Respond immediately with batch ID
+    res.json({
+        status: 'processing',
+        batchId,
+        totalMessages: targets.length,
+        estimatedTimeMs: targets.length * (delayMs + (randomize ? 1000 : 0)),
+    });
+
+    // Process asynchronously
+    (async () => {
+        for (let i = 0; i < targets.length; i++) {
+            const t = targets[i];
+            try {
+                // Template variable substitution
+                let messageText = body || '';
+                if (t.variables && typeof t.variables === 'object') {
+                    for (const [key, val] of Object.entries(t.variables)) {
+                        messageText = messageText.replace(new RegExp(`\\{${key}\\}`, 'g'), val);
+                    }
+                }
+                // Fallback: replace {name} with t.name if present
+                if (t.name) {
+                    messageText = messageText.replace(/\{name\}/g, t.name);
+                }
+
+                if (media_path && fs.existsSync(media_path)) {
+                    await sendMediaToChat(client, t.id, media_path, messageText);
+                } else {
+                    await client.sendMessage(t.id, messageText);
+                }
+                sentCount++;
+                results.push({ id: t.id, status: 'sent' });
+                console.log(`[WA] Bulk [${batchId}] ${i + 1}/${targets.length} sent to ${t.id}`);
+            } catch (err) {
+                failCount++;
+                results.push({ id: t.id, status: 'failed', error: err.message });
+                console.error(`[WA] Bulk [${batchId}] failed for ${t.id}:`, err.message);
+                if (stopOnError) break;
+            }
+
+            // Smart delay between messages (skip after last)
+            if (i < targets.length - 1) {
+                const jitter = randomize ? Math.floor(Math.random() * 2000) : 0;
+                await new Promise(r => setTimeout(r, delayMs + jitter));
+            }
+        }
+
+        // Emit batch completion webhook
+        emitWebhook('batch.completed', {
+            batchId,
+            total: targets.length,
+            sent: sentCount,
+            failed: failCount,
+            results,
+        });
+        console.log(`[WA] Bulk [${batchId}] complete: ${sentCount} sent, ${failCount} failed`);
+    })();
+});
+
+// ── Webhook Management ────────────────────────────────────────────
+app.post('/webhooks', (req, res) => {
+    const { url, events = ['*'], secret, headers = {} } = req.body;
+    if (!url) return res.status(400).json({ error: 'Webhook URL required' });
+    // Prevent duplicates
+    const exists = webhookSubscribers.find(s => s.url === url);
+    if (exists) {
+        Object.assign(exists, { events, secret, headers });
+        return res.json({ status: 'updated', url });
+    }
+    webhookSubscribers.push({ url, events, secret, headers });
+    console.log(`[WA] Webhook registered: ${url} for events: ${events.join(', ')}`);
+    res.json({ status: 'created', url, events });
+});
+
+app.get('/webhooks', (req, res) => {
+    res.json({ webhooks: webhookSubscribers.map(s => ({ url: s.url, events: s.events })) });
+});
+
+app.delete('/webhooks', (req, res) => {
+    const { url } = req.body;
+    const idx = webhookSubscribers.findIndex(s => s.url === url);
+    if (idx >= 0) {
+        webhookSubscribers.splice(idx, 1);
+        res.json({ status: 'deleted', url });
+    } else {
+        res.status(404).json({ error: 'Webhook not found' });
+    }
+});
+
 // Graceful shutdown
 process.on('SIGINT', async () => {
     console.log('Shutting down WhatsApp client...');
@@ -424,13 +952,16 @@ async function initializeClient() {
         console.log(`[WA] Initializing WhatsApp client (attempt ${retries + 1}/${maxRetries})...`);
         clientStatus = 'initializing';
         
-        // Safety timeout: if it hangs for more than 90s, crash and let watchdog restart it
+        // Safety timeout: if it hangs for more than 180s in 'initializing' (not QR), crash and let watchdog restart
+        // If status is 'qr', the browser launched fine and is just waiting for QR scan — don't kill it!
         const timeoutId = setTimeout(() => {
             if (clientStatus === 'initializing') {
-                console.error('[WA] Initialization timed out (90s). Force exiting for watchdog recovery.');
+                console.error('[WA] Initialization timed out (180s). Force exiting for watchdog recovery.');
                 process.exit(1);
+            } else if (clientStatus === 'qr') {
+                console.log('[WA] QR displayed, still waiting for scan — keeping alive.');
             }
-        }, 90000);
+        }, 180000);
 
         await client.initialize();
         clearTimeout(timeoutId);
@@ -467,11 +998,28 @@ setInterval(async () => {
     }
 }, 30000);
 
-// Auto-restart on disconnect
-client.on('disconnected', (reason) => {
+// Auto-restart on disconnect (single handler — no duplicate listeners)
+client.on('disconnected', async (reason) => {
     console.warn('[WA] Client was disconnected:', reason);
     clientStatus = 'disconnected';
-    retries = 0; // Reset retries for fresh cycle
+    retries = 0;
+
+    // On LOGOUT, the session is invalidated — wipe it so next init starts fresh with QR
+    if (reason === 'LOGOUT' || reason === 'CONFLICT') {
+        console.log(`[WA] Reason is ${reason} — wiping stale session for clean re-auth...`);
+        try {
+            if (fs.existsSync(sessionDir)) {
+                fs.rmSync(sessionDir, { recursive: true, force: true });
+            }
+        } catch (e) {
+            console.error('[WA] Failed to wipe session:', e.message);
+        }
+    }
+
+    // Wait a moment before re-initializing to avoid rapid restart loops
+    console.log('[WA] Will re-initialize in 5 seconds...');
+    await new Promise(r => setTimeout(r, 5000));
+    isInitializing = false;
     initializeClient();
 });
 

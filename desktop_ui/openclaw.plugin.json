@@ -1,0 +1,41 @@
+{
+  "id": "openclaw-desktop-pet",
+  "name": "Event",
+  "description": "3D Event，Event OpenClaw，Event AI Event",
+  "version": "1.0.0",
+  "author": "44-99",
+  "license": "MIT",
+  "homepage": "https://github.com/44-99/openclaw-desktop-pet",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "enabled": {
+        "type": "boolean",
+        "default": true,
+        "description": "Event"
+      },
+      "alwaysOnTop": {
+        "type": "boolean",
+        "default": true,
+        "description": "Event"
+      },
+      "transparent": {
+        "type": "boolean",
+        "default": true,
+        "description": "Event"
+      },
+      "theme": {
+        "type": "string",
+        "default": "default",
+        "description": "Event/MOD Event"
+      },
+      "performanceMode": {
+        "type": "string",
+        "enum": ["normal", "low"],
+        "default": "normal",
+        "description": "Event（Event）"
+      }
+    }
+  }
+}

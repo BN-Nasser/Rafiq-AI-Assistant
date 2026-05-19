@@ -1,0 +1,591 @@
+/* ═══════════════════════════════════════════════════════
+   WhatsApp Manager — Premium RTL UI
+   ═══════════════════════════════════════════════════════ */
+
+.wa-mgr-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 24px 28px;
+    background: linear-gradient(135deg, rgba(37,211,102,0.08) 0%, rgba(37,211,102,0.02) 100%);
+    border: 1px solid rgba(37,211,102,0.15);
+    border-radius: 20px;
+    margin-bottom: 24px;
+}
+
+.wa-mgr-title-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.wa-mgr-icon {
+    width: 52px;
+    height: 52px;
+    background: rgba(37,211,102,0.12);
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.wa-mgr-title {
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: white;
+    letter-spacing: -0.02em;
+}
+
+.wa-mgr-subtitle {
+    font-size: 0.82rem;
+    color: var(--cc-text-muted, #9ba3af);
+    margin-top: 4px;
+}
+
+/* ── Buttons ── */
+.wa-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 20px;
+    border-radius: 12px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+}
+
+.wa-btn-primary {
+    background: linear-gradient(135deg, #25D366 0%, #128C7E 100%);
+    color: white;
+    box-shadow: 0 4px 15px rgba(37,211,102,0.25);
+}
+
+.wa-btn-primary:hover {
+    box-shadow: 0 8px 25px rgba(37,211,102,0.4);
+    transform: translateY(-1px);
+}
+
+.wa-btn-secondary {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: white;
+}
+
+.wa-btn-secondary:hover {
+    background: rgba(255,255,255,0.1);
+}
+
+.wa-btn-sm {
+    padding: 6px 14px;
+    font-size: 0.78rem;
+    border-radius: 8px;
+}
+
+.wa-btn-added {
+    background: rgba(37,211,102,0.15);
+    color: #25D366;
+    cursor: default;
+}
+
+.wa-icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.08);
+    color: var(--cc-text-muted, #9ba3af);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.wa-icon-btn:hover {
+    background: rgba(255,255,255,0.1);
+    color: white;
+}
+
+.wa-icon-btn-danger:hover {
+    background: rgba(239,68,68,0.2);
+    color: #ef4444;
+    border-color: rgba(239,68,68,0.3);
+}
+
+/* ── Group Cards ── */
+.wa-groups-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.wa-group-card {
+    background: rgba(255,255,255,0.025);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 20px;
+    padding: 24px;
+    transition: all 0.25s ease;
+}
+
+.wa-group-card:hover {
+    border-color: rgba(37,211,102,0.25);
+    background: rgba(255,255,255,0.04);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.2);
+}
+
+.wa-group-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+}
+
+.wa-group-name-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.wa-group-badge {
+    width: 40px;
+    height: 40px;
+    background: rgba(37,211,102,0.1);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #25D366;
+}
+
+.wa-group-name {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: white;
+}
+
+.wa-group-count {
+    font-size: 0.75rem;
+    color: var(--cc-text-muted, #9ba3af);
+    background: rgba(255,255,255,0.05);
+    padding: 4px 10px;
+    border-radius: 8px;
+}
+
+.wa-group-actions {
+    display: flex;
+    gap: 8px;
+}
+
+/* ── Tags ── */
+.wa-group-tags {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.wa-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    padding: 5px 12px;
+    border-radius: 8px;
+    font-weight: 600;
+}
+
+.wa-tag-active {
+    background: rgba(37,211,102,0.12);
+    color: #25D366;
+    border: 1px solid rgba(37,211,102,0.2);
+}
+
+.wa-tag-muted {
+    background: rgba(255,255,255,0.04);
+    color: var(--cc-text-muted, #9ba3af);
+    border: 1px solid rgba(255,255,255,0.06);
+}
+
+/* ── Member Chips ── */
+.wa-members-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 32px;
+    align-items: center;
+}
+
+.wa-member-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px;
+    padding: 6px 10px 6px 12px;
+    font-size: 0.8rem;
+    color: white;
+    transition: all 0.2s;
+}
+
+.wa-chip-group {
+    border-color: rgba(37,211,102,0.2);
+    background: rgba(37,211,102,0.06);
+}
+
+.wa-chip-icon {
+    color: var(--cc-text-muted, #9ba3af);
+    display: flex;
+}
+
+.wa-chip-icon svg {
+    width: 14px;
+    height: 14px;
+}
+
+.wa-chip-name {
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wa-chip-remove {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    background: transparent;
+    border: none;
+    color: var(--cc-text-muted, #9ba3af);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+    padding: 0;
+}
+
+.wa-chip-remove svg {
+    width: 12px;
+    height: 12px;
+}
+
+.wa-chip-remove:hover {
+    background: rgba(239,68,68,0.2);
+    color: #ef4444;
+}
+
+/* ── Modal ── */
+.wa-modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(8px);
+    z-index: 12000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.wa-modal-overlay.hidden {
+    display: none;
+}
+
+.wa-modal {
+    background: #0f1219;
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 24px;
+    width: 440px;
+    max-height: 80vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+    animation: waModalIn 0.25s ease-out;
+}
+
+.wa-modal-lg {
+    width: 540px;
+}
+
+@keyframes waModalIn {
+    from { opacity: 0; transform: scale(0.95) translateY(10px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.wa-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px 24px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+
+.wa-modal-title {
+    font-weight: 700;
+    font-size: 1.05rem;
+    color: white;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.wa-modal-body {
+    padding: 20px 24px;
+    overflow-y: auto;
+    flex: 1;
+}
+
+.wa-modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 16px 24px;
+    border-top: 1px solid rgba(255,255,255,0.06);
+}
+
+/* ── Tabs ── */
+.wa-modal-tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+
+.wa-tab-btn {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 14px;
+    background: transparent;
+    border: none;
+    color: var(--cc-text-muted, #9ba3af);
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    border-bottom: 2px solid transparent;
+}
+
+.wa-tab-btn:hover {
+    color: white;
+    background: rgba(255,255,255,0.03);
+}
+
+.wa-tab-btn.active {
+    color: #25D366;
+    border-bottom-color: #25D366;
+}
+
+/* ── Form Elements ── */
+.wa-label {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--cc-text-muted, #9ba3af);
+    margin-bottom: 6px;
+}
+
+.wa-input,
+.wa-textarea {
+    width: 100%;
+    background: rgba(0,0,0,0.3) !important;
+    border: 1px solid rgba(255,255,255,0.1) !important;
+    border-radius: 10px !important;
+    padding: 11px 14px !important;
+    color: white !important;
+    font-size: 0.9rem;
+    transition: border-color 0.2s;
+    box-sizing: border-box;
+}
+
+.wa-input:focus,
+.wa-textarea:focus {
+    border-color: #25D366 !important;
+    outline: none !important;
+    box-shadow: 0 0 0 3px rgba(37,211,102,0.1);
+}
+
+.wa-textarea {
+    resize: vertical;
+    font-family: inherit;
+    min-height: 80px;
+}
+
+.wa-hint {
+    font-size: 0.72rem;
+    color: rgba(255,255,255,0.35);
+    margin-top: 4px;
+    line-height: 1.5;
+}
+
+/* ── Toggle Switch ── */
+.wa-toggle-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.wa-switch {
+    position: relative;
+    width: 44px;
+    height: 24px;
+    display: inline-block;
+}
+
+.wa-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+    position: absolute;
+}
+
+.wa-slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(255,255,255,0.1);
+    border-radius: 24px;
+    transition: 0.3s;
+}
+
+.wa-slider::before {
+    content: '';
+    position: absolute;
+    height: 18px;
+    width: 18px;
+    left: 3px;
+    bottom: 3px;
+    background: white;
+    border-radius: 50%;
+    transition: 0.3s;
+}
+
+.wa-switch input:checked + .wa-slider {
+    background: #25D366;
+}
+
+.wa-switch input:checked + .wa-slider::before {
+    transform: translateX(20px);
+}
+
+/* ── Search ── */
+.wa-search-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 10px 14px;
+    margin: 16px 0 12px;
+    color: var(--cc-text-muted, #9ba3af);
+}
+
+.wa-search-input {
+    flex: 1;
+    background: transparent !important;
+    border: none !important;
+    color: white !important;
+    font-size: 0.9rem;
+    outline: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+
+/* ── Picker List ── */
+.wa-picker-list {
+    max-height: 340px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.wa-picker-list::-webkit-scrollbar {
+    width: 5px;
+}
+
+.wa-picker-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.wa-picker-list::-webkit-scrollbar-thumb {
+    background: rgba(255,255,255,0.1);
+    border-radius: 3px;
+}
+
+.wa-picker-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.02);
+    border: 1px solid rgba(255,255,255,0.05);
+    transition: all 0.15s;
+}
+
+.wa-picker-item:hover {
+    background: rgba(255,255,255,0.05);
+    border-color: rgba(255,255,255,0.1);
+}
+
+.wa-picker-added {
+    opacity: 0.5;
+}
+
+.wa-picker-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.wa-picker-icon {
+    color: var(--cc-text-muted, #9ba3af);
+    flex-shrink: 0;
+    display: flex;
+}
+
+.wa-picker-icon svg {
+    width: 18px;
+    height: 18px;
+}
+
+.wa-picker-name {
+    font-weight: 600;
+    color: white;
+    font-size: 0.88rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wa-picker-number {
+    font-size: 0.75rem;
+    color: var(--cc-text-muted, #9ba3af);
+    flex-shrink: 0;
+}
+
+/* ── Empty State ── */
+.wa-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 48px 20px;
+    text-align: center;
+}
+
+/* ── Utility ── */
+.hidden {
+    display: none !important;
+}

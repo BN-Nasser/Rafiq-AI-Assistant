@@ -18,11 +18,13 @@
     <link rel="stylesheet" href="css/task-planner.css?v=999">
     <link rel="stylesheet" href="css/control-center.css?v=999">
     <link rel="stylesheet" href="css/calendar.css?v=999">
+    <link rel="stylesheet" href="css/whatsapp-manager.css?v=999">
     <link rel="stylesheet" href="css/styles.css?v=999">
     <link rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/monokai-sublime.min.css">
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script src="js/whatsapp-manager.js?v=999" defer></script>
     <script src="js/control-center.js?v=999" defer></script>
     <script src="js/calendar.js?v=999" defer></script>
     <script>hljs.configure({ ignoreUnescapedHTML: true });</script>
@@ -200,6 +202,7 @@
                 </div>
                 <div class="cc-nav">
                     <div class="cc-nav-item active" data-tab="s-connections">Connections</div>
+                    <div class="cc-nav-item" data-tab="s-whatsapp">WhatsApp</div>
                     <div class="cc-nav-item" data-tab="s-intelligence">Intelligence</div>
                     <div class="cc-nav-item" data-tab="s-memory">Memory</div>
                     <div class="cc-nav-item" data-tab="s-personality">Personality</div>
@@ -210,6 +213,9 @@
             <div class="cc-main">
                 <div id="s-connections" class="cc-tab-pane active">
                     <div id="connections-grid" class="cc-grid"></div>
+                </div>
+                <div id="s-whatsapp" class="cc-tab-pane hidden">
+                    <div id="whatsapp-grid" class="cc-grid"></div>
                 </div>
                 <div id="s-intelligence" class="cc-tab-pane hidden">
                     <div id="intelligence-grid" class="cc-grid"></div>
