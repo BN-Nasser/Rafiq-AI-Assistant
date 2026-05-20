@@ -15,6 +15,8 @@ async def api_models_providers():
     from utils.model_router import SUPPORTED_API_PROVIDERS
     return SUPPORTED_API_PROVIDERS
 
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 @router.post("/companion/toggle")
 async def toggle_companion():
     # Check if running
@@ -35,7 +37,7 @@ async def toggle_companion():
         try:
             # Run electron app in background
             subprocess.Popen(
-                ["npx", "electron", "/home/mo/rafiq/desktop_ui"],
+                ["npx", "electron", os.path.join(PROJECT_ROOT, "desktop_ui")],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True
@@ -60,7 +62,7 @@ async def toggle_companion_autostart():
         content = f"""[Desktop Entry]
 Type=Application
 Name=Rafiq Desktop Companion
-Exec=bash -c "cd /home/mo/rafiq && ./run start && sleep 5 && npx /home/mo/rafiq/desktop_ui/node_modules/.bin/electron /home/mo/rafiq/desktop_ui"
+Exec=bash -c "cd {PROJECT_ROOT} && ./run start && sleep 5 && npx {PROJECT_ROOT}/desktop_ui/node_modules/.bin/electron {PROJECT_ROOT}/desktop_ui"
 Hidden=false
 NoDisplay=false
 X-GNOME-Autostart-enabled=true
