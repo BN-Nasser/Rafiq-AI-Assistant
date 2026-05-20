@@ -59,24 +59,31 @@ class WhatsAppManager {
     _renderMain(container) {
         const groupCards = this.groups.map((g, i) => this._groupCard(g, i)).join('');
         container.innerHTML = `
-            <div class="wa-mgr-header">
-                <div class="wa-mgr-title-row">
-                    <div class="wa-mgr-icon">${WA_ICONS.wa}</div>
-                    <div>
-                        <div class="wa-mgr-title">WhatsApp Group Management</div>
-                        <div class="wa-mgr-subtitle">Create custom broadcast groups and manage Rafiq replies for each group</div>
+            <div style="display: flex; flex-direction: column; width: 100%; height: 100%; animation: waFadeIn 0.4s ease-out;">
+                <div class="wa-mgr-header">
+                    <div class="wa-mgr-title-row">
+                        <div class="wa-mgr-icon">${WA_ICONS.wa}</div>
+                        <div>
+                            <div class="wa-mgr-title">WhatsApp Group Management</div>
+                            <div class="wa-mgr-subtitle">Create custom broadcast groups and manage Rafiq replies for each group</div>
+                        </div>
                     </div>
+                    <button class="wa-btn wa-btn-primary" id="wa-create-group-btn">${WA_ICONS.add} Create New Group</button>
                 </div>
-                <button class="wa-btn wa-btn-primary" id="wa-create-group-btn">${WA_ICONS.add} Create New Group</button>
+                <div class="wa-groups-list" id="wa-groups-list">
+                    ${groupCards || '<div class="wa-empty-state"><div class="wa-empty-icon">${WA_ICONS.group}</div><div>No groups yet — Create your first broadcast group</div></div>'}
+                </div>
+                <div id="wa-modal-overlay" class="wa-modal-overlay hidden"></div>
             </div>
-            <div class="wa-groups-list" id="wa-groups-list">
-                ${groupCards || '<div class="wa-empty-state"><div class="wa-empty-icon">${WA_ICONS.group}</div><div>No groups yet — Create your first broadcast group</div></div>'}
-            </div>
-            <div id="wa-modal-overlay" class="wa-modal-overlay hidden"></div>
         `;
         // fix empty state if no groups
         if (this.groups.length === 0) {
-            document.getElementById('wa-groups-list').innerHTML = `<div class="wa-empty-state"><div style="opacity:0.3;margin-bottom:12px">${WA_ICONS.group}</div><div style="color:var(--cc-text-muted)">No groups yet — Create your first broadcast group</div></div>`;
+            document.getElementById('wa-groups-list').innerHTML = `
+                <div class="wa-empty-state">
+                    <div class="wa-empty-icon">${WA_ICONS.group}</div>
+                    <div class="wa-empty-title">No Groups Yet</div>
+                    <div class="wa-empty-subtitle">Create your first broadcast group to customize Rafiq's behavior for specific contacts.</div>
+                </div>`;
         }
 
         document.getElementById('wa-create-group-btn').onclick = () => this._showCreateGroupModal(container);

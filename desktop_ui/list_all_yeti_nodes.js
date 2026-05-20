@@ -1,4 +1,8 @@
-import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 function readGLB(filePath) {
   const buffer = fs.readFileSync(filePath);
@@ -13,7 +17,7 @@ function readGLB(filePath) {
   return gltf;
 }
 
-const yeti = readGLB('/home/mo/rafiq/desktop_ui/renderer/models/yeti.glb');
+const yeti = readGLB(path.join(__dirname, 'renderer', 'models', 'yeti.glb'));
 
 console.log('=== ALL YETI NODES ===');
 yeti.nodes.forEach((node, i) => {

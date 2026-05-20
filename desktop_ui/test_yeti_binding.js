@@ -1,5 +1,10 @@
 import fs from 'fs';
 import * as THREE from 'three';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 // Mock browser globals so Three.js can run in Node without canvas
 global.window = {};
@@ -21,7 +26,7 @@ function readGLB(filePath) {
   return gltf;
 }
 
-const gltfData = readGLB('/home/mo/rafiq/desktop_ui/renderer/models/yeti.glb');
+const gltfData = readGLB(path.join(__dirname, 'renderer', 'models', 'yeti.glb'));
 
 // Reconstruct a mock three.js scene from the GLB nodes to check name resolution
 const scene = new THREE.Group();

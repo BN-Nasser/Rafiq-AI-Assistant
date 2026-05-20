@@ -10,6 +10,7 @@ if curl --connect-timeout 1 -s "$URL" > /dev/null; then
     exit 0
 else
     # Server is not running, start the application in the background
-    cd /home/mo/rafiq/desktop_ui
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    cd "$SCRIPT_DIR"
     nohup npm start > /dev/null 2>&1 &
 fi

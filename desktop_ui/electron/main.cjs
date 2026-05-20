@@ -450,8 +450,11 @@ ipcMain.handle('start-rafiq-backend', async (event) => {
   if (rafiqBackendProcess) return { success: true, message: 'Already running' };
   try {
     const { spawn } = require('child_process');
-    rafiqBackendProcess = spawn('/home/mo/rafiq/run', [], {
-      cwd: '/home/mo/rafiq',
+    const projectRoot = path.join(__dirname, '..');
+    const workspaceRoot = path.join(projectRoot, '..');
+    const rafiqRunPath = path.join(workspaceRoot, 'run');
+    rafiqBackendProcess = spawn(rafiqRunPath, [], {
+      cwd: workspaceRoot,
       detached: true, // Let it run independently
       stdio: 'ignore'
     });

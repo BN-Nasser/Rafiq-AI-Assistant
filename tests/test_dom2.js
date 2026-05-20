@@ -1,6 +1,9 @@
 const { JSDOM } = require('jsdom');
 const fs = require('fs');
-const html = fs.readFileSync('/home/mo/rafiq/ui/index.html', 'utf8');
+const path = require('path');
+const workspaceRoot = path.join(__dirname, '..');
+
+const html = fs.readFileSync(path.join(workspaceRoot, 'ui/index.html'), 'utf8');
 
 const options = {
     url: "http://localhost:8000/",
@@ -16,11 +19,11 @@ dom.window.localStorage.setItem('rafiq_sessions', JSON.stringify({
 dom.window.sessionStorage.setItem('rafiq_session_id', 'test_id');
 
 // Read app.js and components.js and run them in context
-const componentsJs = fs.readFileSync('/home/mo/rafiq/ui/js/components.js', 'utf8');
-const utilsJs = fs.readFileSync('/home/mo/rafiq/ui/js/utils.js', 'utf8');
-const apiJs = fs.readFileSync('/home/mo/rafiq/ui/js/api.js', 'utf8');
-const interestsJs = fs.readFileSync('/home/mo/rafiq/ui/js/interests.js', 'utf8');
-const appJs = fs.readFileSync('/home/mo/rafiq/ui/js/app.js', 'utf8');
+const componentsJs = fs.readFileSync(path.join(workspaceRoot, 'ui/js/components.js'), 'utf8');
+const utilsJs = fs.readFileSync(path.join(workspaceRoot, 'ui/js/utils.js'), 'utf8');
+const apiJs = fs.readFileSync(path.join(workspaceRoot, 'ui/js/api.js'), 'utf8');
+const interestsJs = fs.readFileSync(path.join(workspaceRoot, 'ui/js/interests.js'), 'utf8');
+const appJs = fs.readFileSync(path.join(workspaceRoot, 'ui/js/app.js'), 'utf8');
 
 // Combine everything into one giant script to avoid module issues
 const script = `
