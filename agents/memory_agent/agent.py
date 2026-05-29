@@ -111,6 +111,21 @@ async def memory_store_node(state: GraphState) -> dict:
             if file_paths:
                 _core_instance.log_event("file_analyzed", f"Analyzed file: {file_paths[0]}", {"file_path": file_paths[0]})
                 _core_instance.index_documents(file_paths)
+
+        # 3. Compact conversation buffer if too large (saves 50-70% tokens)
+        try:
+            from utils.compactor import get_compactor
+            manager = _core_instance.get_manager()
+            if manager and hasattr(manager, 'get_conversation_buffer'):
+                buffer = manager.get_conversation_buffer()
+                compactor = get_compactor()
+                if compactor.needs_compaction(buffer):
+                    compacted = await compactor.compact(buffer)
+                    if hasattr(manager, '_conversation_buffer'):
+                        manager._conversation_buffer = compacted
+                    logger.info(f"[Compactor] Buffer compacted: {len(buffer)} → {len(compacted)} turns")
+        except Exception as ce:
+            logger.debug(f"[Compactor] Compaction skipped: {ce}")
                 
         emit(DONE, "Conversation archived.")
         return {"current_step": "memory_store"}

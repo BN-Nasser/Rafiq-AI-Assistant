@@ -11,47 +11,68 @@ class TaskCore:
     def __init__(self):
         self.engine = TaskExecutionEngine()
 
+    def _parse_raw_task_input(self, user_input: str) -> List[Dict[str, Any]]:
+        """Parse user task text without rewriting it.
+
+        Supports numbered hierarchies like 1, 1.1, 1.1.1 and preserves the
+        original task titles as written by the user.
+        """
+        text = (user_input or "").strip()
+        if not text:
+            return []
+
+        structured_lines = []
+        for raw_line in text.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+
+            line = re.sub(r'^[\-\*•]\s+', '', line)
+            match = re.match(r'^(\d+(?:\.\d+)*)(?:[\)\.\-:\s]+)(.+)$', line)
+            if match:
+                structured_lines.append((match.group(1), match.group(2).strip()))
+
+        if not structured_lines:
+            return [{"title": text, "subtasks": []}]
+
+        tasks: List[Dict[str, Any]] = []
+        stack: List[tuple[int, Dict[str, Any]]] = []
+
+        for number, title in structured_lines:
+            level = len(number.split('.'))
+            node = {"title": title, "subtasks": []}
+
+            if level == 1:
+                tasks.append(node)
+                stack = [(level, node)]
+                continue
+
+            while stack and stack[-1][0] >= level:
+                stack.pop()
+
+            if stack:
+                stack[-1][1].setdefault("subtasks", []).append(node)
+            else:
+                tasks.append(node)
+
+            stack.append((level, node))
+
+        return tasks or [{"title": text, "subtasks": []}]
+
     def generate_task_breakdown(self, user_input: str) -> List[Dict]:
         """
-        Uses LLM to break down complex, multi-project requests into a deep hierarchy.
-        Ensures high granularity so the user knows EXACTLY what will happen.
-        """
-        from utils.llm import chat
-        prompt = f"""
-        You are a Master Program Manager. The user has a complex request that may involve multiple large-scale projects.
-        The user may provide input using a numbering convention (e.g., 1 Task, 1.1 Sub-task, 1.1.1 Detail).
-        Respect their structure and expand it into a highly detailed, professional execution plan.
-        
-        Request: "{user_input}"
-        
-        Rules:
-        - Identify if there are multiple distinct projects and group tasks accordingly.
-        - For each task, provide a crystal-clear, actionable title.
-        - Provide detailed subtasks (minimum 3 per main task) that explain exactly HOW Rafiq will execute it.
-        - Ensure the output is strictly in ENGLISH.
-        - Maintain a logical sequence (e.g., Setup -> Analysis -> Implementation -> Testing -> Reporting).
-        
-        Return ONLY a JSON array:
-        [
-          {{
-            "title": "Project Phase/Task Title",
-            "subtasks": [
-                "Detailed step 1 (Explaining exactly what will be done)",
-                "Detailed step 2 (Tools and methods used)",
-                "Detailed step 3 (Expected outcome)"
-            ]
-          }}
-        ]
+        Parse the user's task text as-is into a task hierarchy.
+
+        This intentionally avoids LLM rewriting so the plan keeps the exact
+        task wording provided by the user.
         """
         try:
-            response = chat(prompt, system="MASTER PROGRAM MANAGER. STRIFT ENGLISH ONLY. NEVER USE ARABIC. Output highly detailed JSON.", agent_name="DeepTaskPlanner")
-            response = response.strip()
-            match = re.search(r'\[.*\]', response, re.DOTALL)
-            if match: response = match.group()
-            return json.loads(response)
+            parsed = self._parse_raw_task_input(user_input)
+            return parsed or [{"title": (user_input or "").strip() or "Untitled Task", "subtasks": []}]
         except Exception as e:
-            logger.error(f"Deep task breakdown error: {e}")
-            return [{"title": "General Project Execution", "subtasks": ["Initial analysis", "Incremental implementation", "Final verification"]}]
+            logger.error(f"Task parsing error: {e}")
+            cleaned = (user_input or "").strip() or "Untitled Task"
+            return [{"title": cleaned, "subtasks": []}]
 
     def apply_text_edit_to_plan(self, filepath: str, edit_request: str) -> str:
         """

@@ -160,7 +160,8 @@ async def handle_telegram_update(update, token, allowed_users):
                 sender_id=std_input.sender_id,
                 channel="telegram",
                 has_files=std_input.has_files,
-                uploaded_files=std_input.files
+                uploaded_files=std_input.files,
+                is_voice_call=std_input.is_voice
             )
             result = await pipeline.ainvoke(initial_state)
 
@@ -168,7 +169,8 @@ async def handle_telegram_update(update, token, allowed_users):
             if std_input.is_voice:
                 from agents.tools.voice.tts import text_to_speech
                 voice_path = f"data/reports/reply_{uuid.uuid4().hex}.mp3"
-                await text_to_speech(result.get("chat_reply", ""), voice_path)
+                pref_voice = result.get("preferred_voice", "default")
+                await text_to_speech(result.get("chat_reply", ""), voice_path, voice_profile=pref_voice)
                 result["voice_reply_path"] = voice_path
 
             await send_response(result, "telegram", std_input.sender_id)
@@ -287,11 +289,25 @@ def _prewarm_memory():
         logger.warning(f"Memory pre-warm failed (non-critical): {e}")
 
 
+def _run_migrations():
+    """Ensure database schema is created and migrated before startup."""
+    try:
+        from database.migrate import migrate
+        logger.info("Database: Running schema migrations...")
+        migrate()
+        logger.info("Database: Schema migrations completed successfully.")
+    except Exception as e:
+        logger.warning(f"Database: Migration failed (non-critical): {e}")
+
+
 async def run_all():
     config = load_config()
     channels = config.get("channels", {})
 
     logger.info("Rafiq AI Assistant — Starting")
+    
+    # Run database migrations first to ensure all tables exist
+    _run_migrations()
 
     # 0. Pre-warm memory (loads ChromaDB + SentenceTransformers once)
     threading.Thread(target=_prewarm_memory, daemon=True).start()

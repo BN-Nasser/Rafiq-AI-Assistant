@@ -12,10 +12,10 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800;900&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="css/chat.css?v=999">
+    <link rel="stylesheet" href="css/chat.css?v=1001">
     <link rel="stylesheet" href="css/interests.css?v=999">
     <link rel="stylesheet" href="css/pipeline.css?v=999">
-    <link rel="stylesheet" href="css/task-planner.css?v=999">
+    <link rel="stylesheet" href="css/task-planner.css?v=1005">
     <link rel="stylesheet" href="css/control-center.css?v=999">
     <link rel="stylesheet" href="css/calendar.css?v=999">
     <link rel="stylesheet" href="css/whatsapp-manager.css?v=1000">
@@ -118,6 +118,66 @@
                     <div class="input-top-area">
                         <textarea id="chat-input" class="chat-textarea"
                             placeholder="Ask Rafiq... How can I help you today?" rows="1"></textarea>
+                        <!-- WhatsApp-Style Voice Recording Bar -->
+                        <div id="voice-record-bar" class="voice-record-bar hidden">
+                            <button id="rec-delete-btn" class="rec-control-btn rec-delete" title="Delete Recording">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                    <polyline points="3 6 5 6 21 6"></polyline>
+                                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                                    <path d="M10 11v6"></path>
+                                    <path d="M14 11v6"></path>
+                                </svg>
+                            </button>
+                            <div class="rec-timer-display">
+                                <span class="rec-dot"></span>
+                                <span id="rec-timer" class="rec-timer">00:00</span>
+                            </div>
+                            <div class="rec-waveform" id="rec-waveform">
+                                <div class="rec-wave-bar"></div><div class="rec-wave-bar"></div>
+                                <div class="rec-wave-bar"></div><div class="rec-wave-bar"></div>
+                                <div class="rec-wave-bar"></div><div class="rec-wave-bar"></div>
+                                <div class="rec-wave-bar"></div><div class="rec-wave-bar"></div>
+                                <div class="rec-wave-bar"></div><div class="rec-wave-bar"></div>
+                                <div class="rec-wave-bar"></div><div class="rec-wave-bar"></div>
+                                <div class="rec-wave-bar"></div><div class="rec-wave-bar"></div>
+                                <div class="rec-wave-bar"></div><div class="rec-wave-bar"></div>
+                                <div class="rec-wave-bar"></div><div class="rec-wave-bar"></div>
+                                <div class="rec-wave-bar"></div><div class="rec-wave-bar"></div>
+                                <div class="rec-wave-bar"></div><div class="rec-wave-bar"></div>
+                                <div class="rec-wave-bar"></div><div class="rec-wave-bar"></div>
+                                <div class="rec-wave-bar"></div><div class="rec-wave-bar"></div>
+                                <div class="rec-wave-bar"></div><div class="rec-wave-bar"></div>
+                                <div class="rec-wave-bar"></div><div class="rec-wave-bar"></div>
+                            </div>
+                            <button id="rec-pause-btn" class="rec-control-btn rec-pause" title="Pause Recording">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="pause-icon">
+                                    <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+                                    <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+                                </svg>
+                                <svg viewBox="0 0 24 24" fill="currentColor" class="resume-icon hidden">
+                                    <polygon points="5,3 19,12 5,21"></polygon>
+                                </svg>
+                            </button>
+                            <button id="rec-send-btn" class="rec-control-btn rec-send" title="Send Voice Message">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                    <line x1="22" y1="2" x2="11" y2="13"></line>
+                                    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                                </svg>
+                            </button>
+                        </div>
+                        <button id="mic-btn" class="voice-action-btn" title="Record Voice">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                                <line x1="12" y1="19" x2="12" y2="23"/>
+                                <line x1="8" y1="23" x2="16" y2="23"/>
+                            </svg>
+                        </button>
+                        <button id="call-btn" class="voice-action-btn" title="Advanced Voice Call">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                <path d="M15.05 5A5 5 0 0 1 19 8.95M15.05 1A9 9 0 0 1 23 8.94m-1 7.98v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+                            </svg>
+                        </button>
                         <button id="send-btn" class="send-btn-modern">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                                 <line x1="12" y1="19" x2="12" y2="5"></line>
@@ -125,6 +185,7 @@
                             </svg>
                         </button>
                     </div>
+
                     <div class="input-toolbar">
                         <div class="toolbar-left">
                             <button id="attach-btn" class="action-icon-btn" title="Attach Files">
@@ -417,7 +478,7 @@
     <input type="file" id="audio-input" class="hidden" multiple accept="audio/*">
 
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <script type="module" src="js/app.js?v=999"></script>
+    <script type="module" src="js/app.js?v=1005"></script>
     <script src="js/model-settings.js?v=999"></script>
     <script src="js/settings-manager.js?v=999"></script>
     <!-- Professional Calendar Dashboard Modal -->
@@ -522,6 +583,78 @@
                     <button id="cancel-event-btn" class="btn-secondary">Cancel</button>
                     <button id="save-event-btn" class="btn-primary-grad">Schedule Event</button>
                 </div>
+            </div>
+        </div>
+    </div>
+    <!-- Glowing Premium voice call overlay -->
+    <div id="voice-call-overlay" class="voice-call-overlay hidden">
+        <div class="voice-call-panel">
+            <div class="call-glow-avatar">
+                <div class="glowing-avatar-ring ring-1"></div>
+                <div class="glowing-avatar-ring ring-2"></div>
+                <div class="glowing-avatar-ring ring-3"></div>
+                <div class="avatar-center">
+                    <div class="falcon-center-glow" style="width: 64px; height: 64px; background: url('assets/icon.svg') no-repeat center; background-size: contain;"></div>
+                </div>
+            </div>
+            <h2 class="call-status-title">Connecting to Rafiq...</h2>
+            <p class="call-subtitle">Advanced Voice Mode</p>
+            <div class="call-lang-selector">
+                <button id="call-lang-ar" class="lang-pill active" data-lang="ar-EG">العربية</button>
+                <button id="call-lang-en" class="lang-pill" data-lang="en-US">English</button>
+            </div>
+            <div class="call-voice-selector">
+                <button id="call-voice-shakir" class="voice-pill active" data-voice="edge_male" title="شاكر — صوت مصري ذكر">
+                    <span class="voice-icon">🧔</span><span class="voice-label">شاكر</span>
+                </button>
+                <button id="call-voice-salma" class="voice-pill" data-voice="edge_female" title="سلمى — صوت مصري أنثى">
+                    <span class="voice-icon">👩</span><span class="voice-label">سلمى</span>
+                </button>
+                <button id="call-voice-guy" class="voice-pill" data-voice="edge_en_male" title="Guy — English Male">
+                    <span class="voice-icon">👨‍💼</span><span class="voice-label">Guy</span>
+                </button>
+                <button id="call-voice-jenny" class="voice-pill" data-voice="edge_en_female" title="Jenny — English Female">
+                    <span class="voice-icon">👩‍💼</span><span class="voice-label">Jenny</span>
+                </button>
+            </div>
+            
+            <div class="call-visualizer hidden">
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+            </div>
+            
+            <div id="call-transcript-container" class="call-transcript-container">
+                <p id="call-transcript-user" class="transcript-line user-line"></p>
+                <p id="call-transcript-rafiq" class="transcript-line rafiq-line"></p>
+            </div>
+            
+            <div class="call-controls-container">
+                <button id="mute-call-btn" class="mute-call-btn-modern" title="Mute Microphone">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="mute-icon-on hidden">
+                        <line x1="1" y1="1" x2="23" y2="23"></line>
+                        <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"></path>
+                        <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"></path>
+                        <line x1="12" y1="19" x2="12" y2="23"></line>
+                        <line x1="8" y1="23" x2="16" y2="23"></line>
+                    </svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="mute-icon-off">
+                        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                        <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                        <line x1="12" y1="19" x2="12" y2="23"></line>
+                        <line x1="8" y1="23" x2="16" y2="23"></line>
+                    </svg>
+                </button>
+                <button id="end-call-btn" class="end-call-btn-modern" title="End Call">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                        <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91" />
+                    </svg>
+                </button>
             </div>
         </div>
     </div>

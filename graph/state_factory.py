@@ -9,7 +9,8 @@ def create_initial_state(
     uploaded_files: List[Any] = None,
     session_id: str = None,
     user_id: str = "default_user",
-    current_step: str = "init"
+    current_step: str = "init",
+    is_voice_call: bool = False
 ) -> Dict[str, Any]:
     """
     Unified template constructor for all incoming channels (Telegram, WhatsApp, Web UI, Discord, Slack, etc.).
@@ -23,5 +24,6 @@ def create_initial_state(
         "uploaded_files": uploaded_files or [],
         "session_id": session_id or f"{channel}_{sender_id}",
         "user_id": user_id,
-        "current_step": current_step
+        "current_step": current_step,
+        "is_voice_call": is_voice_call
     }

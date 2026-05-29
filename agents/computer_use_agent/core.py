@@ -39,16 +39,16 @@ Respond with EXACTLY one word: SIMPLE or COMPLEX."""
 
     async def execute_task_loop(self, user_input: str, on_step_callback: Any = None) -> List[Dict[str, Any]]:
         """Main loop: Dynamic Plan -> Execute -> Observe -> Continue."""
+        from utils.loop_detector import ToolLoopDetector
         task_context = f"Initial Task: {user_input}\n"
         results = []
+        loop_detector = ToolLoopDetector(warning_threshold=3, critical_threshold=5)
         
         # Start with initial plan
         plan = self.planner.plan_task(user_input)
         
         for i in range(7): # Max 7 steps
             if i >= len(plan):
-                # If we finished the plan but might need more, could ask planner here.
-                # For now, just break if plan is done.
                 break
 
             step = plan[i]
@@ -88,10 +88,18 @@ Respond with EXACTLY one word: SIMPLE or COMPLEX."""
             # 1. Execute
             res = await self.execute_tool(action, params)
             
-            # 2. Update Context with result
+            # 2. Loop Detection — check for no-progress patterns
+            loop_detector.record(action, params, str(res)[:500])
+            check = loop_detector.check()
+            if check.stuck:
+                logger.warning(f"[ComputerUse] {check.message}")
+                results.append({"step": "LOOP_DETECTED", "description": check.message, "verified": False})
+                break
+            
+            # 3. Update Context with result
             task_context += f"\nStep {i+1} ({description}) Result:\n{str(res)[:1000]}\n"
             
-            # 3. Verify
+            # 4. Verify
             # (Simplified verification for now to save time)
             success = "Error" not in str(res) and "Failed" not in str(res)
             
@@ -176,6 +184,10 @@ Respond with EXACTLY one word: SIMPLE or COMPLEX."""
                 return await asyncio.to_thread(shell.run_shell, params.get("command"), sandbox=params.get("sandbox", False))
             elif action == "list_files":
                 return await asyncio.to_thread(file_manager.list_files, params.get("directory", "."))
+            elif action == "take_screenshot":
+                path = params.get("save_path", "/tmp/screenshot.png")
+                await asyncio.to_thread(screen.take_screenshot, path)
+                return f"Screenshot successfully saved to {path}"
             elif action == "web_browser":
                 return await asyncio.to_thread(
                     browser.run_browser,

@@ -12,18 +12,42 @@ logger = logging.getLogger(__name__)
 _whisper_model = None
 
 def _get_model():
-    """Lazy-load the Whisper model once and cache it globally."""
+    """Lazy-load the best suited Whisper model based on current system hardware."""
     global _whisper_model
     if _whisper_model is not None:
         return _whisper_model
+    
+    from faster_whisper import WhisperModel
+    
+    # 1. Try Premium/Balanced Whisper on CUDA (GPU)
+    # We try 'medium' first. If VRAM is too tight, we catch the error and try 'small'.
+    for model_name in ["medium", "small"]:
+        try:
+            logger.info(f"[STT] Attempting to load Whisper '{model_name}' on CUDA (GPU)...")
+            _whisper_model = WhisperModel(model_name, device="cuda", compute_type="float16")
+            logger.info(f"[STT] Whisper '{model_name}' model loaded successfully on CUDA (GPU).")
+            return _whisper_model
+        except Exception as gpu_err:
+            logger.warning(f"[STT] CUDA loading for '{model_name}' failed: {gpu_err}.")
+            
+    # 2. CPU Fallback
+    # On CPU, 'medium' is too slow. Use 'small' as high-CPU fallback, then 'base'.
+    for model_name in ["small", "base"]:
+        try:
+            logger.info(f"[STT] GPU unavailable or failed. Loading balanced CPU Whisper '{model_name}'...")
+            _whisper_model = WhisperModel(model_name, device="cpu", compute_type="int8")
+            logger.info(f"[STT] Whisper '{model_name}' model loaded successfully on CPU.")
+            return _whisper_model
+        except Exception as cpu_err:
+            logger.warning(f"[STT] CPU loading for '{model_name}' failed: {cpu_err}")
+            
+    # 3. Absolute Fallback
     try:
-        from faster_whisper import WhisperModel
-        logger.info("[STT] Loading Whisper 'small' model...")
-        _whisper_model = WhisperModel("small", device="cpu", compute_type="int8")
-        logger.info("[STT] Whisper model loaded successfully.")
+        logger.warning("[STT] All loads failed. Trying absolute fallback: 'tiny' on CPU...")
+        _whisper_model = WhisperModel("tiny", device="cpu", compute_type="int8")
         return _whisper_model
-    except Exception as e:
-        logger.error(f"[STT] Failed to load Whisper model: {e}")
+    except Exception as fe:
+        logger.critical(f"[STT] Absolute Whisper fallback failed: {fe}")
         return None
 
 
@@ -46,7 +70,9 @@ def transcribe_audio(audio_path, language="ar"):
             language=language,
             vad_filter=True,
             vad_parameters=dict(
-                min_silence_duration_ms=500,
+                min_silence_duration_ms=300,
+                speech_pad_ms=200,
+                threshold=0.4,
             ),
         )
         raw_text = " ".join([segment.text.strip() for segment in segments if segment.text]).strip()

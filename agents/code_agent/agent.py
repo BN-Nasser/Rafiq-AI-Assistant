@@ -31,6 +31,7 @@ class CodeAgent:
             return await self._run_direct(user_input)
 
     async def _run_direct(self, user_input: str) -> dict:
+        from utils.loop_detector import ToolLoopDetector
         language = self.core.detect_language(user_input)
         self._emit("code", RUNNING, f"Writing {language} code...")
 
@@ -43,6 +44,7 @@ class CodeAgent:
         last_error = None
         best_result = None
         max_retries = 3
+        loop_detector = ToolLoopDetector(warning_threshold=2, critical_threshold=3)
 
         for attempt in range(max_retries):
             self._emit("code", RUNNING, f"Attempt {attempt+1}/{max_retries}...")
@@ -55,6 +57,12 @@ class CodeAgent:
                 break
             else:
                 last_error = result.get("stderr") or result.get("stdout") or str(result)
+                loop_detector.record("code_exec", {"code": current_code[:200]}, last_error)
+                check = loop_detector.check()
+                if check.stuck:
+                    self._emit("code", RUNNING, f"Loop detected: {check.message}")
+                    logger.warning(f"[CodeAgent] {check.message}")
+                    break
                 self._emit("code", RUNNING, f"Error in attempt {attempt+1} — fixing...")
 
         self.core.cleanup_sandbox(sandbox_id)

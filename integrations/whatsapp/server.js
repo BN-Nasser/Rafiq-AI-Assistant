@@ -8,6 +8,7 @@ const fs = require('fs');
 const mime = require('mime');
 const util = require('util');
 require('dotenv').config({ path: path.join(__dirname, '..', '..', '.env') });
+require('dotenv').config({ path: path.join(__dirname, '..', '..', 'config', 'envs', 'services.env') });
 
 /** Last inbound user message (for reply-thread media send; helps some @lid / self-chat cases). */
 let lastInboundUserMessage = null;
@@ -296,6 +297,20 @@ client.on('ready', () => {
     console.log('WhatsApp Client is ready!');
     emitWebhook('session.status', { status: 'ready', phoneNumber: client.info?.wid?.user });
 
+    // Enable browser console & error logging for debugging
+    if (client.pupPage) {
+        client.pupPage.on('console', msg => {
+            const text = msg.text();
+            // Filter out extremely noisy or irrelevant messages if needed, but print errors
+            if (msg.type() === 'error' || text.includes('Error') || text.includes('fail')) {
+                console.log(`[WA-BROWSER-CONSOLE-ERROR] [${msg.type()}] ${text}`);
+            }
+        });
+        client.pupPage.on('pageerror', err => {
+            console.error('[WA-BROWSER-PAGEERROR]', err.message);
+        });
+    }
+
     // Auto-sync contacts & groups on first ready
     setTimeout(() => {
         syncContactsAndGroups().catch(e => console.error('[WA] Auto-sync on ready failed:', e.message));
@@ -327,6 +342,23 @@ function _saveCache(data) {
     }
 }
 
+function promiseWithTimeout(promise, ms, defaultValue = []) {
+    let timeoutId;
+    const timeoutPromise = new Promise((resolve) => {
+        timeoutId = setTimeout(() => {
+            console.warn(`[WA] Sync operation timed out after ${ms}ms. Proceeding with default values.`);
+            resolve(defaultValue);
+        }, ms);
+    });
+    return Promise.race([
+        promise.then((res) => {
+            clearTimeout(timeoutId);
+            return res;
+        }),
+        timeoutPromise
+    ]);
+}
+
 async function syncContactsAndGroups() {
     if (clientStatus !== 'ready') {
         console.log('[WA] Sync skipped — client not ready.');
@@ -334,7 +366,7 @@ async function syncContactsAndGroups() {
     }
     console.log('[WA] Syncing contacts & groups to local cache...');
 
-    const rawContacts = await client.getContacts();
+    const rawContacts = await promiseWithTimeout(client.getContacts(), 15000, []);
     const contacts = rawContacts
         .filter(c => c.isMyContact && !c.isGroup && !c.isMe && c.name)
         .map(c => ({
@@ -346,7 +378,8 @@ async function syncContactsAndGroups() {
         }))
         .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 
-    const chats = await client.getChats();
+    const chats = await promiseWithTimeout(client.getChats(), 15000, []);
+
     const groups = chats
         .filter(c => c.isGroup)
         .map(c => ({
@@ -382,30 +415,61 @@ setInterval(async () => {
 }, SYNC_INTERVAL_MS);
 
 async function forwardMessage(msg) {
-    console.log(`[WA DEBUG] Message received: from=${msg.from}, to=${msg.to}, fromMe=${msg.fromMe}, body=${String(msg.body).slice(0, 30)}`);
     const mySerialized = client.info?.wid?._serialized || '';
     const myNumber = client.info?.wid?.user || '';
-
     const ownerNumber = process.env.WHATSAPP_OWNER_NUMBER || process.env.DEFAULT_USER_CONTACT || '';
 
+    let myLid = '';
+    try {
+        if (client.pupPage) {
+            myLid = await client.pupPage.evaluate(() => {
+                return window.require('WAWebUserPrefsMeUser')?.getMaybeMeLidUser()?._serialized || '';
+            });
+        }
+    } catch (e) {
+        // Suppress
+    }
+
+    let senderNumber = '';
+    try {
+        const contact = await msg.getContact();
+        senderNumber = contact.number || '';
+    } catch (err) {
+        console.error('[WA] Failed to get contact number:', err.message);
+    }
+    if (!senderNumber && msg.from) {
+        const digits = msg.from.split('@')[0].replace(/\D/g, '');
+        if (digits) {
+            senderNumber = digits;
+        }
+    }
+
+    console.log(`[WA DEBUG TRACE] msg.from=${msg.from}, msg.to=${msg.to}, msg.fromMe=${msg.fromMe}, myNumber=${myNumber}, mySerialized=${mySerialized}, myLid=${myLid}, ownerNumber=${ownerNumber}, senderNumber=${senderNumber}`);
+
     // 1. SILENT PRIVACY CHECK: Only allow messages where YOU are the sender AND receiver (Self-Chat)
-    // In multi-device setups, messages sent from a linked device to yourself might have an @lid destination
-    const isSelfChat = msg.fromMe && (
-        msg.to === msg.from ||
-        (myNumber && msg.to?.includes(myNumber)) ||
-        msg.to === mySerialized ||
-        msg.to?.endsWith('@lid')
-    );
+    const isSelfChat = 
+        (msg.from === mySerialized && msg.to === mySerialized) ||
+        (myLid && msg.from === myLid && msg.to === myLid) ||
+        (msg.fromMe && (
+            msg.to === msg.from ||
+            (myNumber && msg.to?.includes(myNumber)) ||
+            msg.to === mySerialized ||
+            (myLid && msg.to === myLid)
+        ));
 
     // 2. OWNER CHECK: If the bot runs on a different number, allow incoming messages from the owner.
-    // Important: !msg.fromMe ensures that if the bot is on your phone, it doesn't reply when YOU text a friend.
-    const isFromOwnerToBot = ownerNumber && msg.from.includes(ownerNumber) && !msg.fromMe;
+    const isFromOwnerToBot = ownerNumber && (
+        msg.from.includes(ownerNumber) || 
+        senderNumber === ownerNumber ||
+        (myLid && msg.from === myLid)
+    ) && !msg.fromMe;
 
     if (!isSelfChat && !isFromOwnerToBot) {
-        // RETURN IMMEDIATELY WITHOUT LOGGING ANYTHING. 
+        console.log(`[WA] Ignoring unauthorized message from JID: ${msg.from} (senderNumber: ${senderNumber})`);
         return;
     }
 
+    console.log(`[WA DEBUG] Message received: from=${msg.from}, to=${msg.to}, fromMe=${msg.fromMe}, body=${String(msg.body).slice(0, 30)}`);
     const msgId = msg?.id?._serialized || `${msg.from}-${msg.timestamp}-${(msg.body || '').slice(0, 32)}`;
     if (processedMessages.has(msgId)) return;
     processedMessages.add(msgId);
@@ -423,8 +487,13 @@ async function forwardMessage(msg) {
     try {
         console.log(`[WA] Incoming self-message: ${String(msg.body || '').slice(0, 50)}`);
         lastInboundUserMessage = msg;
+        
+        // Normalize the sender number to ownerNumber if authorized to bypass backend security blocks
+        const finalSenderNumber = (isSelfChat || senderNumber === ownerNumber) ? ownerNumber : senderNumber;
+
         const response = await axios.post('http://localhost:8000/api/chat/whatsapp', {
             from: msg.from,
+            senderNumber: finalSenderNumber,
             body: msg.body,
             hasMedia: msg.hasMedia,
             media: msg.hasMedia ? await msg.downloadMedia() : null
@@ -455,6 +524,38 @@ app.get('/status', (req, res) => {
         ...info,
     });
 });
+
+app.get('/screenshot', async (req, res) => {
+    try {
+        if (!client || !client.pupPage) {
+            return res.status(404).json({ error: 'Puppeteer page not available yet' });
+        }
+        const buffer = await client.pupPage.screenshot({ type: 'png' });
+        res.set('Content-Type', 'image/png');
+        res.send(buffer);
+    } catch (err) {
+        res.status(500).json({ error: 'Failed to capture screenshot: ' + err.message });
+    }
+});
+
+app.post('/eval', async (req, res) => {
+    try {
+        if (!client || !client.pupPage) {
+            return res.status(404).json({ error: 'Puppeteer page not available yet' });
+        }
+        const result = await client.pupPage.evaluate((code) => {
+            try {
+                return eval(code);
+            } catch (evalErr) {
+                return 'Eval Error: ' + evalErr.message;
+            }
+        }, req.body.code);
+        res.json({ result });
+    } catch (err) {
+        res.status(500).json({ error: 'Failed to evaluate: ' + err.message });
+    }
+});
+
 
 // Dedicated QR endpoint — returns base64 image or raw PNG
 app.get('/qr', (req, res) => {

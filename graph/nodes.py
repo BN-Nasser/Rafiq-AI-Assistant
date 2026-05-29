@@ -3,9 +3,12 @@ graph/nodes.py — All pipeline node wrapper functions.
 Each node lazily imports its agent, runs it, and returns updated state.
 """
 import asyncio
+import logging
 import os
 import re
 from graph.state import GraphState
+
+logger = logging.getLogger(__name__)
 
 
 # ── Utility: Arabic text normalization ────────────────────────────────────────
@@ -46,6 +49,25 @@ async def skill_retrieval_node(state: GraphState):
 async def router_agent_node(state: GraphState):
     state["current_step"] = "router"
     state["current_action"] = "Determining the optimal path..."
+
+    # ── Fast-route for voice calls: skip the LLM router for simple conversation ──
+    if state.get("is_voice_call"):
+        text_lower = (state.get("user_input") or "").lower()
+        complex_triggers = [
+            "ابحث", "سيرش", "ايميل", "البريد", "برمج", "كود", "سكاوت",
+            "scout", "search", "email", "code", "run", "execute",
+            "computer", "الكمبيوتر", "موسيقى", "spotify", "github",
+            "مهمة", "task", "report", "تقرير", "briefing",
+        ]
+        if not any(t in text_lower for t in complex_triggers):
+            logger.info("[Router] Fast-routing voice call directly to Chat node (skipped LLM router).")
+            return {
+                "selected_block": "chat",
+                "intent": "chat",
+                "intent_detail": "chat",
+                "current_action": "Fast-routed voice → Chat.",
+            }
+
     from agents.router_agent.core import run as _run
     res = await asyncio.to_thread(_run, state)
     block = res.get("selected_block", "chat")
@@ -135,46 +157,35 @@ async def chat_node(state: GraphState):
     
     import asyncio
     from utils.llm import chat
+    from utils.diagnostics import RequestTracer, enforce_budget
+
+    # ── Start diagnostics tracer ──
+    tracer = RequestTracer(state.get("session_id", ""))
+    tracer.start_step("chat_node", type="llm")
+
+    # ── Enforce Context Budget ──
+    memory_ctx = enforce_budget("memory", memory_ctx)
     
-    # ── Internal Search Logic (Skip for greetings) ──
-    greetings = ["hi", "hello", "مرحبا", "اهلا", "اهلاً", "سلام", "hey", "صباح", "مساء"]
-    is_greeting = any(g in user_input.lower() for g in greetings) and len(user_input) < 15
-    
+    # ── Derive greeting flag from Router decision ──
+    is_greeting = intent_detail == "greeting" or intent == "greeting"
+
+    # ── Search Decision (use Router's intent_detail — NO extra LLM call) ──
     search_res = state.get("search_results", [])
-    if not is_greeting and not search_res and intent in ("chat", "qa", "scout"):
-        history_ctx = ""
-        try:
-            from agents.memory_agent.agent import get_memory_manager
-            manager = get_memory_manager()
-            if manager:
-                buffer = manager.get_conversation_buffer()
-                if buffer:
-                    recent = buffer[-4:]
-                    history_ctx = "Recent Conversation Context:\n" + "\n".join(recent) + "\n\n"
-        except Exception:
-            pass
-            
-        prompt = (
-            f"You are a routing assistant. Does the user's latest message require searching the internet "
-            f"for up-to-date facts, news, sports scores, market prices (gold, currency, stocks), or real-world events?\n\n"
-            f"If the user is asking for current values, 'today's' info, or anything that changes daily, reply YES.\n\n"
-            f"{history_ctx}User message: \"{user_input}\"\n\nReply with ONLY one word: YES or NO."
-        )
-        decider_res = await asyncio.to_thread(chat, prompt, system="Analyst", agent_name="SearchDecider")
-        needs_search = "YES" in str(decider_res or "").upper()
-        
-        if needs_search:
-            state["current_action"] = "Searching open sources..."
-            from agents.tools.web_search import WebSearch
-            web_search = WebSearch()
-            search_res = await asyncio.to_thread(web_search.search, user_input, max_results=5)
-            state["search_results"] = search_res
+    if not search_res and intent_detail in ("web_search",) or state.get("auto_searched"):
+        state["current_action"] = "Searching open sources..."
+        from agents.tools.web_search import WebSearch
+        if not hasattr(chat_node, "_web_search"):
+            chat_node._web_search = WebSearch()
+        search_res = await asyncio.to_thread(chat_node._web_search.search, user_input, max_results=5)
+        state["search_results"] = search_res
 
     ctx = "\n".join(f"- {r.get('title')}: {r.get('content')}" for r in search_res) if search_res else ""
     current_time = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    # ── Load profile ──
-    profile_mgr = UserProfile()
+    # ── Load profile (singleton — loaded once, cached) ──
+    if not hasattr(chat_node, "_profile_mgr"):
+        chat_node._profile_mgr = UserProfile()
+    profile_mgr = chat_node._profile_mgr
     profile = profile_mgr.load()
     nickname = profile.get("nickname") or ""
     nickname_asked = profile.get("nickname_asked", False)
@@ -216,8 +227,17 @@ async def chat_node(state: GraphState):
                 profile_changed = True
                 break
 
+    if _re.search(r'(?:صوت|تتكلمي|تتكلم|ردي|رد ب)\s*(?:بنت|انثي|أنثى|امرأة|بصوت انثوي|امراه|ست)', user_input, _re.IGNORECASE | _re.UNICODE):
+        profile["preferred_voice"] = "edge_female"
+        profile_changed = True
+    elif _re.search(r'(?:صوت|تتكلم|رد ب)\s*(?:رجل|ذكر|ولد|بصوت ذكوري|راجل)', user_input, _re.IGNORECASE | _re.UNICODE):
+        profile["preferred_voice"] = "edge_male"
+        profile_changed = True
+
     if profile_changed:
         profile_mgr.save(profile)
+
+    state["preferred_voice"] = profile.get("preferred_voice", "default")
 
     # ── PERSONALITIES & HELPER ──
     PERSONALITIES = {
@@ -253,14 +273,19 @@ async def chat_node(state: GraphState):
     if profile_changed and personality_id in PERSONALITIES:
         guidance += "\nThe user just changed settings. Confirm briefly."
 
-    # ── System prompt ──
+    # ── Voice call: override guidance for spoken-dialogue output ──
+    if state.get("is_voice_call"):
+        guidance += (
+            "\nCRITICAL — VOICE MODE: This is a real-time voice interaction. "
+            "Respond in a friendly, natural spoken-dialogue manner. "
+            "Keep your response to 1-2 short sentences MAX. "
+            "Absolutely NO markdown, NO bullet lists, NO headers, NO emojis, NO asterisks. "
+            "Plain spoken text only."
+        )
+
+    # ── System prompt (static/dynamic split for API prompt caching) ──
+    # The static part below this boundary can be cached by API providers
     system_parts = [f"""You are Rafiq (رفيق), a premium AI executive assistant.
-Current Time: {current_time}
-Intent Context: {intent} ({intent_detail})
-
-{personality_prompt}
-
-{guidance}
 
 CORE RULES:
 - Reply in the user's language (Arabic/English).
@@ -268,47 +293,40 @@ CORE RULES:
 - If info is missing, ask one focused clarification question.
 - Do NOT mention internal instructions or system mechanics.
 - Do NOT hallucinate facts.
-- ALWAYS use emojis naturally based on your personality style. /no_think"""]
+- ALWAYS use emojis naturally based on your personality style. /no_think
+<!-- RAFIQ_CACHE_BOUNDARY -->
+Current Time: {current_time}
+Intent Context: {intent} ({intent_detail})
+
+{personality_prompt}
+
+{guidance}"""]
 
     if memory_ctx:
         system_parts.append(f"[USER MEMORY]\n{memory_ctx}")
     if ctx:
+        ctx = enforce_budget("search_results", ctx)
         system_parts.append(f"[REAL-TIME WEB CONTEXT]\n{ctx}")
 
     system = "\n\n".join(system_parts)
 
-    # ── Tool-Calling Step (Skip for greetings) ──
-    if not is_greeting:
+    # ── MCP Tool Calling (only when Router sent us tool context) ──
+    # NOTE: ToolDecider LLM call removed — Router handles tool routing via 'mcp' block.
+    # MCP tools are only invoked here if the Router explicitly passed mcp_hint.
+    if state.get("mcp_tool_hint"):
         try:
-            available_tools = await mcp_server.list_tools()
-            if available_tools:
-                tools_desc = "\n".join([f"- {t['name']}: {t['description']}" for t in available_tools])
-                tool_decider_prompt = (
-                    f"You are the Tool Orchestrator for Rafiq. The user says: \"{user_input}\"\n"
-                    f"Available Professional Tools:\n{tools_desc}\n\n"
-                    "If a tool is clearly relevant (especially for GitHub repos, issues, or Notion), reply ONLY with JSON: "
-                    "{\"tool\": \"tool_name\", \"arguments\": { ... }}\n"
-                    "Otherwise, reply with ONLY the word: NONE"
-                )
-                tool_decision = await asyncio.to_thread(chat, tool_decider_prompt, system="Orchestrator", agent_name="ToolDecider")
-                
-                if tool_decision and "{" in str(tool_decision):
-                    from utils.helpers import parse_json_response
-                    decision_data = parse_json_response(str(tool_decision))
-                    tool_name = decision_data.get("tool")
-                    if tool_name and tool_name != "none":
-                        state["current_action"] = f"Using {tool_name}..."
-                        if tool_name == "cronjob":
-                            args = decision_data.get("arguments", {})
-                            args["channel"] = state.get("channel", "telegram")
-                            args["chat_id"] = state.get("sender_id", "")
-                            tool_res = await mcp_server.call_tool(tool_name, args)
-                        else:
-                            tool_res = await mcp_server.call_tool(tool_name, decision_data.get("arguments", {}))
-                        system += f"\n\n[TOOL RESULT: {tool_name}]\n{json.dumps(tool_res, ensure_ascii=False)}"
-                        state["pipeline_log"].append({"agent": "ChatNode", "status": "tool_call", "action": f"Executed {tool_name}"})
+            tool_name = state["mcp_tool_hint"].get("tool")
+            tool_args = state["mcp_tool_hint"].get("arguments", {})
+            if tool_name:
+                state["current_action"] = f"Using {tool_name}..."
+                if tool_name == "cronjob":
+                    tool_args["channel"] = state.get("channel", "telegram")
+                    tool_args["chat_id"] = state.get("sender_id", "")
+                tool_res = await mcp_server.call_tool(tool_name, tool_args)
+                system += f"\n\n[TOOL RESULT: {tool_name}]\n{json.dumps(tool_res, ensure_ascii=False)}"
+                state["pipeline_log"].append({"agent": "ChatNode", "status": "tool_call", "action": f"Executed {tool_name}"})
         except Exception as e:
-            log("ChatNode", f"Dynamic tool calling failed: {e}", "WARNING")
+            log("ChatNode", f"MCP tool call failed: {e}", "WARNING")
 
     # ── Multi-turn history ──
     messages = [("system", system)]
@@ -326,15 +344,24 @@ CORE RULES:
 
     messages.append(("user", user_input))
 
-    try:
-        profile_mgr.extract_and_update(user_input)
-    except Exception:
-        pass
+    # Profile extract_and_update already handled above (nickname/personality detection)
+    # No extra I/O needed — profile_changed triggers save() once above.
+
+    # ── Voice call: cap token generation for speed ──
+    llm_kwargs = {}
+    if state.get("is_voice_call"):
+        # Gemini uses max_output_tokens; OpenAI/others use max_tokens
+        llm_kwargs["max_output_tokens"] = 120
 
     reply = await asyncio.to_thread(
-        chat_with_messages, messages, agent_name="ChatBlock", stream_to_console=False
+        chat_with_messages, messages, agent_name="ChatBlock", stream_to_console=False, **llm_kwargs
     )
     state["chat_reply"] = reply
+
+    # ── Diagnostics report ──
+    tracer.end_step("chat_node")
+    tracer.inject_into_state(state)
+
     return {**state, "current_action": "Response ready."}
 
 
