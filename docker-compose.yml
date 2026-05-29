@@ -38,12 +38,14 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
     volumes:
-      - mysql_data:/var/lib/mysql
+      - ./data/mysql:/var/lib/mysql
     ports:
       - "3306:3306"
 
   redis:
     image: redis:7-alpine
+    volumes:
+      - ./data/redis:/data
     ports:
       - "6379:6379"
 
@@ -52,8 +54,4 @@ services:
     ports:
       - "8001:8000"
     volumes:
-      - chroma_data:/chroma/chroma
-
-volumes:
-  mysql_data:
-  chroma_data:
+      - ./data/chroma:/chroma/chroma

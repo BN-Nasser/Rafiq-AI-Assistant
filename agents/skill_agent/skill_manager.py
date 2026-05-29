@@ -10,7 +10,8 @@ class SkillManager:
     def __init__(self, skills_dir: str = "data/skills", chroma_path: str = "data/memory"):
         self.skills_dir = Path(skills_dir)
         self.skills_dir.mkdir(parents=True, exist_ok=True)
-        self.chroma_client = chromadb.PersistentClient(path=chroma_path)
+        from utils.chromadb_singleton import get_chroma_client
+        self.chroma_client = get_chroma_client(chroma_path)
         self.skills_collection = self.chroma_client.get_or_create_collection(name="rafiq_skills")
 
     def extract_skill(

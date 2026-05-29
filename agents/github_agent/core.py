@@ -51,7 +51,12 @@ Rules:
 
 
 def github_node(state: GraphState) -> GraphState:
-    return asyncio.run(_github_node_async(state))
+    """Safe sync wrapper — creates a new event loop for the thread."""
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(_github_node_async(state))
+    finally:
+        loop.close()
 
 
 async def _github_node_async(state: GraphState) -> GraphState:

@@ -9,6 +9,49 @@ from graph.nodes import (
     skill_retrieval_node, skill_extraction_node,
     spotify_node, wallet_node, swe_node, mcp_node, gamification_node, github_node
 )
+import asyncio
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+# ── Parallel Init Node ─────────────────────────────────────────────────────────
+# Runs memory_recall and skill_retrieval concurrently to save ~500ms-1s per request
+
+async def parallel_init_node(state: GraphState) -> dict:
+    """
+    Fan-out: runs memory_recall and skill_retrieval concurrently.
+    Merges results into the state before passing to the router.
+    """
+    async def _safe_memory(s):
+        try:
+            return await memory_recall_node(s)
+        except Exception as e:
+            logger.warning(f"[ParallelInit] memory_recall failed: {e}")
+            return {}
+
+    async def _safe_skills(s):
+        try:
+            return await skill_retrieval_node(s)
+        except Exception as e:
+            logger.warning(f"[ParallelInit] skill_retrieval failed: {e}")
+            return {}
+
+    # Run both concurrently
+    memory_result, skill_result = await asyncio.gather(
+        _safe_memory(state),
+        _safe_skills(state)
+    )
+
+    # Merge results (memory first, then skills overlay)
+    merged = {}
+    if memory_result:
+        merged.update(memory_result)
+    if skill_result:
+        merged.update(skill_result)
+    
+    merged["current_step"] = "parallel_init_done"
+    return merged
 
 
 def route_after_router(state: GraphState) -> str:
@@ -63,8 +106,11 @@ def route_after_file(state: GraphState) -> str:
 def build_pipeline():
     g = StateGraph(GraphState)
 
-    g.add_node("memory_recall",   memory_recall_node)
-    g.add_node("router",          router_agent_node)
+    # ── Phase 1: Parallel Init (memory + skills concurrently) ──
+    g.add_node("parallel_init",  parallel_init_node)
+    g.add_node("router",         router_agent_node)
+
+    # ── Phase 2: Agent Nodes ──
     g.add_node("chat",            chat_node)
     g.add_node("briefing",        briefing_node)
     g.add_node("task_aggregator", task_aggregator_node)
@@ -79,9 +125,6 @@ def build_pipeline():
     g.add_node("scout_search",    scout_search_node)
     g.add_node("scout_filter",    scout_filter_node)
     g.add_node("scout_report",    scout_report_node)
-    g.add_node("skill_retrieval", skill_retrieval_node)
-    g.add_node("skill_extraction", skill_extraction_node)
-    g.add_node("memory_store",    memory_store_node)
     g.add_node("spotify",         spotify_node)
     g.add_node("wallet",          wallet_node)
     g.add_node("swe_runner",      swe_node)
@@ -90,9 +133,14 @@ def build_pipeline():
     g.add_node("task_planner",    task_planner_node)
     g.add_node("gamification",    gamification_node)
 
-    g.set_entry_point("memory_recall")
-    g.add_edge("memory_recall", "skill_retrieval")
-    g.add_edge("skill_retrieval", "router")
+    # ── Phase 3: Post-processing ──
+    g.add_node("skill_extraction", skill_extraction_node)
+    g.add_node("memory_store",     memory_store_node)
+
+    # ── Edges ──
+    # Entry: parallel_init (memory + skills run together) → router
+    g.set_entry_point("parallel_init")
+    g.add_edge("parallel_init", "router")
 
     g.add_conditional_edges("router", route_after_router, {
         "briefing":        "briefing",
@@ -140,3 +188,4 @@ def build_pipeline():
     g.add_edge("memory_store", END)
 
     return g.compile()
+

@@ -64,6 +64,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from sse_starlette.sse import EventSourceResponse
 
 from config.config import get_active_profile, get_active_profile_name, get_available_models, load_model_profile, get_reports_dir
+from config.task_payload import normalize_task_payload
+from config.task_rewriter import apply_targeted_rewrite
 from graph.pipeline import build_pipeline
 from api.endpoints import router as api_router
 from agents.memory_agent.agent import get_memory_manager
@@ -98,6 +100,40 @@ jobs = {}
 
 # Build the pipeline
 pipeline = build_pipeline()
+
+# ─── Gateway API Endpoints ────────────────────────────────────────
+@app.get("/api/gateway/status")
+async def gateway_status():
+    """Get Gateway status including active sessions and channels."""
+    from integrations.gateway.gateway import get_gateway
+    gw = get_gateway()
+    return gw.get_status()
+
+@app.post("/api/gateway/approve")
+async def gateway_approve_pairing(request: Request):
+    """Approve a DM pairing code."""
+    data = await request.json()
+    channel = data.get("channel", "")
+    code = data.get("code", "")
+    if not channel or not code:
+        return JSONResponse(status_code=400, content={"error": "channel and code required"})
+    from integrations.gateway.gateway import get_gateway
+    gw = get_gateway()
+    sender_id = gw.approve_pairing(channel, code)
+    if sender_id:
+        return {"status": "approved", "sender_id": sender_id}
+    return JSONResponse(status_code=404, content={"error": "Invalid or expired code"})
+
+@app.get("/api/gateway/sessions")
+async def gateway_sessions():
+    """List all active sessions."""
+    from integrations.gateway.gateway import get_gateway
+    gw = get_gateway()
+    return {"sessions": [
+        {"id": s.id, "channel": s.channel, "trust": s.trust.value,
+         "messages": s.message_count, "last_active": s.last_active}
+        for s in gw.sessions.list_active()
+    ]}
 
 @app.get("/api/health")
 async def health_check():
@@ -596,8 +632,9 @@ async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundT
         
         # Security: Only reply to the configured owner
         owner_number = os.environ.get("WHATSAPP_OWNER_NUMBER", "***REMOVED***")
-        if owner_number and not std_input.sender_id.startswith(owner_number):
-            logger.info(f"[WhatsApp] Ignored message from unauthorized sender: {std_input.sender_id}")
+        sender_number = payload.get("senderNumber") or std_input.sender_id
+        if owner_number and not sender_number.startswith(owner_number):
+            logger.info(f"[WhatsApp] Ignored message from unauthorized sender: {std_input.sender_id} (number: {sender_number})")
             return
         
         typing_active = True
@@ -645,7 +682,8 @@ async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundT
                 sender_id=std_input.sender_id,
                 channel="whatsapp",
                 has_files=std_input.has_files,
-                uploaded_files=std_input.files
+                uploaded_files=std_input.files,
+                is_voice_call=std_input.is_voice
             )
             result = await pipeline_exec.ainvoke(initial_state)
             
@@ -666,8 +704,9 @@ async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundT
                         reports_dir = BASE_DIR / "data" / "reports"
                         reports_dir.mkdir(parents=True, exist_ok=True)
                         voice_reply_path = str(reports_dir / f"wa_reply_{uuid.uuid4().hex}.mp3")
+                        pref_voice = result.get("preferred_voice", "default")
                         
-                        await text_to_speech(reply_text, voice_reply_path)
+                        await text_to_speech(reply_text, voice_reply_path, voice_profile=pref_voice)
                         
                         # Only attach if file exists and is non-empty
                         if os.path.exists(voice_reply_path) and os.path.getsize(voice_reply_path) > 0:
@@ -698,16 +737,46 @@ async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundT
     background_tasks.add_task(process_whatsapp_message, data)
     return {"status": "processing"}
 
+@app.post("/api/tts")
+async def tts_endpoint(request: Request):
+    """Server-side TTS for the voice call UI. Returns audio/mpeg."""
+    import uuid as _uuid
+    data = await request.json()
+    text = (data.get("text") or "").strip()
+    lang = data.get("lang", "ar")
+    pref_voice = data.get("voice_profile", "default")
+
+    if not text:
+        return JSONResponse(status_code=400, content={"error": "No text"})
+
+    try:
+        from agents.tools.voice.tts import text_to_speech
+        BASE_DIR = Path(__file__).resolve().parent.parent
+        reports_dir = BASE_DIR / "data" / "reports"
+        reports_dir.mkdir(parents=True, exist_ok=True)
+        out = str(reports_dir / f"tts_{_uuid.uuid4().hex}.mp3")
+        result = await text_to_speech(text, out, lang=lang, voice_profile=pref_voice)
+        if result and os.path.exists(result) and os.path.getsize(result) > 0:
+            return FileResponse(result, media_type="audio/mpeg")
+        return JSONResponse(status_code=500, content={"error": "TTS failed"})
+    except Exception as e:
+        logger.error(f"[TTS API] Error: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
 @app.post("/api/chat")
 async def chat_endpoint(
     background_tasks: BackgroundTasks,
     title: str = Form(""),
     session_id: str = Form(""),
+    is_voice_call: str = Form(""),
+    preferred_voice: str = Form(None),
     files: list[UploadFile] = File(None),
     local_paths: list[str] = Form(None)
 ):
     job_id = str(uuid.uuid4())
-    print(f"DEBUG: Received chat request. Title: {title}, Files count: {len(files) if files else 0}")
+    voice_flag = is_voice_call.lower() in ("true", "1", "yes") if is_voice_call else False
+    print(f"DEBUG: Received chat request. Title: {title}, Files count: {len(files) if files else 0}, voice={voice_flag}")
     
     # Process files if any
     uploaded_files = []
@@ -721,21 +790,45 @@ async def chat_endpoint(
                 with open(file_path, "wb") as buffer:
                     buffer.write(await f.read())
                 uploaded_files.append(str(file_path))
+
+                # Auto-detect voice recordings from Web UI
+                if f.filename.lower().endswith((".webm", ".ogg", ".mp3", ".wav", ".m4a")):
+                    voice_flag = True
                 
     if local_paths:
         for p in local_paths:
             if os.path.exists(p):
                 uploaded_files.append(p)
 
+    # Transcribe voice audio files before pipeline (like WhatsApp/Telegram)
+    user_text = title
+    if voice_flag and uploaded_files:
+        try:
+            from agents.tools.voice.stt import transcribe_audio
+            for fpath in uploaded_files:
+                if fpath.lower().endswith((".webm", ".ogg", ".mp3", ".wav", ".m4a")):
+                    logger.info(f"[WebUI] STT transcribing: {fpath}")
+                    transcribed = transcribe_audio(fpath)
+                    if transcribed and transcribed.strip():
+                        user_text = transcribed.strip()
+                        uploaded_files = [f for f in uploaded_files if f != fpath]
+                        logger.info(f"[WebUI] STT result: {user_text[:80]}...")
+                    break
+        except Exception as stt_err:
+            logger.error(f"[WebUI] STT Error: {stt_err}")
+
     # Initial State
     from graph.state_factory import create_initial_state
     state = create_initial_state(
-        user_input=title,
+        user_input=user_text,
         sender_id="web_user",
         channel="web",
         uploaded_files=uploaded_files,
-        session_id=session_id or "default_session"
+        session_id=session_id or "default_session",
+        is_voice_call=voice_flag
     )
+    if preferred_voice:
+        state["preferred_voice"] = preferred_voice
 
     jobs[job_id] = {
         "status": "pending",
@@ -780,6 +873,7 @@ async def get_status(job_id: str):
                     "data": json.dumps({
                         "reply": job.get("reply", ""),
                         "state": {
+                            "preferred_voice": state.get("preferred_voice"),
                             "report_path_word": state.get("report_path_word"),
                             "report_path_pdf": state.get("report_path_pdf"),
                             "briefing_report_word": state.get("briefing_report_word"),
@@ -1057,45 +1151,20 @@ async def compact_memory():
 # ─── Task Planner API ─────────────────────────────────────────────
 @app.post("/api/tasks/generate")
 async def generate_task_plan(request: Request):
-    """Takes a list of task descriptions, uses LLM to break each into steps."""
+    """Takes a list of task descriptions and preserves them as entered."""
     data = await request.json()
-    tasks_text = data.get("tasks", [])  # list of task title strings
+    tasks_text = data.get("tasks", [])
     
     if not tasks_text:
         return JSONResponse(status_code=400, content={"error": "No tasks provided"})
     
     from agents.task_runner.engine import TaskExecutionEngine
-    from utils.llm import chat
-    import re as re_mod
     
     all_tasks = []
-    for task_title in tasks_text:
-        prompt = f"""Break this task into clear executable steps.
-Task: {task_title}
-
-Return JSON only:
-{{
-  "title": "main task title",
-  "subtasks": ["step 1", "step 2", "step 3"]
-}}
-
-Rules:
-- Max 6 subtasks
-- Each subtask must be a single specific action
-- Use English ONLY for the output, even if the input is in another language
-- Return ONLY the JSON object"""
-        
-        try:
-            response = chat(prompt, system="Task breakdown expert. Return only JSON.", agent_name="TaskBreaker")
-            response = response.strip()
-            if "```" in response:
-                match = re_mod.search(r'\{.*\}', response, re_mod.DOTALL)
-                if match:
-                    response = match.group()
-            parsed = json.loads(response)
-            all_tasks.append(parsed)
-        except Exception:
-            all_tasks.append({"title": task_title, "subtasks": []})
+    for task_item in tasks_text:
+        normalized = normalize_task_payload(task_item)
+        if normalized.get("title"):
+            all_tasks.append(normalized)
     
     # Create the MD file
     engine = TaskExecutionEngine()
@@ -1107,6 +1176,118 @@ Rules:
         "filepath": filepath,
         "id": os.path.basename(filepath).replace(".md", "")
     }
+
+
+@app.post("/api/tasks/preview")
+async def preview_project(request: Request):
+    """Preview a single project: accepts {project: {title, subtasks, attachments}}.
+    Uses LLM to expand subtasks when enabled; otherwise returns the input unchanged."""
+    data = await request.json()
+    project = data.get("project")
+    edit_instruction = (data.get("edit_instruction") or "").strip()
+    if not project or not project.get("title"):
+        return JSONResponse(status_code=400, content={"error": "No project provided"})
+
+    # If LLM summarizer/expander enabled, attempt to expand subtasks
+    use_llm = os.environ.get('ENABLE_LLM_SUMMARIZER', '1') in ('1', 'true', 'True')
+    expanded = None
+
+    # Targeted rewrite mode: rewrite only user-selected points (e.g. 2:, 2.1:)
+    if edit_instruction:
+        def llm_rewrite_one(old_title: str, user_comment: str) -> str:
+            if not use_llm:
+                return f"{old_title} ({user_comment})"
+            try:
+                from utils.llm import chat
+                prompt = f"""
+                Rewrite exactly one task title based on user intent.
+                Keep it concise and actionable.
+                Do not change other tasks.
+
+                Original task: {old_title}
+                User comment: {user_comment}
+
+                Return only the rewritten task title (single line).
+                """
+                res = chat(prompt, system="Task Rewriter", agent_name="ProjectPointRewrite")
+                if isinstance(res, str) and res.strip():
+                    first = res.strip().splitlines()[0].strip()
+                    if first:
+                        return first
+            except Exception:
+                pass
+            return f"{old_title} ({user_comment})"
+
+        rewritten, applied_paths = apply_targeted_rewrite(project, edit_instruction, llm_rewrite_one)
+        return {"project": rewritten, "applied_paths": applied_paths}
+
+    if use_llm:
+        try:
+            from utils.llm import chat
+            prompt = f"""
+            You are a concise task expander. Given a project title and optional short subtasks,
+            expand each subtask into clear executable steps (up to 6), keeping the original
+            wording and hierarchy. Return JSON object:
+            {{ "title": "...", "subtasks": ["step1", "step2", ...] }}
+
+            Project: {project.get('title')}
+            Current subtasks: {project.get('subtasks', [])}
+            """
+            resp = chat(prompt, system="Task Expander", agent_name="ProjectPreview")
+            if isinstance(resp, str) and resp.strip():
+                import re as _re
+                m = _re.search(r'\{.*\}', resp, _re.DOTALL)
+                jtxt = m.group() if m else resp
+                try:
+                    expanded = json.loads(jtxt)
+                except Exception:
+                    expanded = None
+        except Exception:
+            expanded = None
+
+    if not expanded:
+        # Normalize into expected shape
+        expanded = {
+            "title": str(project.get('title')),
+            "subtasks": project.get('subtasks', []) or [],
+            "attachments": project.get('attachments', []) or []
+        }
+
+    return {"project": expanded}
+
+
+@app.post("/api/tasks/commit")
+async def commit_project(request: Request):
+    """Append a project to an MD file. If filepath is not provided, create a new file.
+    Expects { project: {...}, filepath: optional }
+    Returns {status:'ok', filepath: '...'}"""
+    data = await request.json()
+    project = data.get('project')
+    filepath = data.get('filepath')
+    title = data.get('plan_title') or (project.get('title') if isinstance(project, dict) else 'Plan')
+
+    engine = TaskExecutionEngine()
+    try:
+        if not filepath:
+            filepath = engine.create_empty_md(title, channel='web')
+
+        ok = engine.append_project_to_md(filepath, project)
+        if not ok:
+            # If file doesn't exist or append failed, try to recreate and append again
+            try:
+                filepath = engine.create_empty_md(title, channel='web')
+                ok = engine.append_project_to_md(filepath, project)
+            except Exception as e:
+                logging.exception('Retry append_project_to_md failed')
+                return JSONResponse(status_code=500, content={"error": "Failed to append project after retry", "exception": str(e)})
+
+        if not ok:
+            return JSONResponse(status_code=500, content={"error": "Failed to append project (unknown)"})
+
+        return {"status": "ok", "filepath": filepath}
+    except Exception as exc:
+        logging.exception('commit_project error')
+        return JSONResponse(status_code=500, content={"error": "commit_project exception", "exception": str(exc)})
 
 @app.get("/api/tasks/list")
 async def list_task_plans():
@@ -1153,12 +1334,25 @@ channel: {existing.get('channel', 'web')}
 ## المهام
 
 """
+    def attachments_comment(attachments):
+        if not attachments:
+            return ""
+        try:
+            return f" <!-- attachments: {json.dumps(attachments, ensure_ascii=False)} -->"
+        except Exception:
+            return ""
+
     for task in tasks:
         main_title = task.get("title", "Untitled")
-        content += f"- [ ] **{main_title}** `[pending]`\n"
+        content += f"- [ ] **{main_title}** `[pending]`{attachments_comment(task.get('attachments', []))}\n"
         for sub in task.get("subtasks", []):
-            sub_title = sub if isinstance(sub, str) else sub.get("title", "")
-            content += f"  - [ ] {sub_title} `[pending]`\n"
+            if isinstance(sub, dict):
+                sub_title = sub.get("title", "")
+                sub_attachments = sub.get("attachments", [])
+            else:
+                sub_title = sub
+                sub_attachments = []
+            content += f"  - [ ] {sub_title} `[pending]`{attachments_comment(sub_attachments)}\n"
         content += "\n"
 
     content += """## سجل التنفيذ
@@ -1216,6 +1410,61 @@ async def approve_task_plan(request: Request, background_tasks: BackgroundTasks)
     background_tasks.add_task(run_task_execution, job_id)
     return {"job_id": job_id, "status": "started"}
 
+
+@app.post("/api/tasks/upload")
+async def upload_task_attachment(
+    file: UploadFile = File(...),
+    project_id: str = Form("default"),
+    task_id: str = Form(None),
+):
+    """Upload a file and store it under data/uploads/<project_id>/<task_id>/
+    Returns JSON with `stored_path` and a public url under `/data/uploads`.
+    """
+    try:
+        # Security: enforce allowed extensions and max size
+        ALLOWED_EXTS = {'.txt', '.md', '.pdf', '.docx', '.doc', '.png', '.jpg', '.jpeg', '.gif', '.csv', '.xlsx', '.pptx'}
+        MAX_MB = int(os.environ.get('MAX_UPLOAD_MB', '20'))
+        MAX_BYTES = MAX_MB * 1024 * 1024
+        from config.config import get_uploads_dir
+        from pathlib import Path
+
+        uploads_dir = get_uploads_dir()
+        # Normalize inputs
+        proj = project_id or "default"
+        tid = task_id or "unassigned"
+
+        target_dir = uploads_dir / str(proj) / str(tid)
+        target_dir.mkdir(parents=True, exist_ok=True)
+
+        # Sanitize filename
+        filename = os.path.basename(file.filename or "upload")
+        safe_name = filename.replace("..", "_").replace('/', '_').replace('\\', '_')
+        dest_path = target_dir / safe_name
+
+        contents = await file.read()
+        if len(contents) > MAX_BYTES:
+            return JSONResponse(status_code=413, content={"error": f"File too large (max {MAX_MB} MB)"})
+
+        ext = os.path.splitext(safe_name)[1].lower()
+        if ext not in ALLOWED_EXTS:
+            return JSONResponse(status_code=400, content={"error": f"File type not allowed: {ext}"})
+
+        with open(dest_path, "wb") as out_f:
+            out_f.write(contents)
+
+        # Build a public url (served from /data/uploads)
+        public_url = "/data/uploads/" + "/".join([str(proj), str(tid), safe_name])
+
+        return {
+            "status": "ok",
+            "filename": safe_name,
+            "stored_path": str(dest_path),
+            "url": public_url
+        }
+    except Exception as e:
+        logger.error(f"Upload error: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
 # Mount Static UI
 
 import os
@@ -1228,6 +1477,12 @@ analysis_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data/a
 if not os.path.exists(analysis_path):
     os.makedirs(analysis_path)
 app.mount("/data/analysis", StaticFiles(directory=analysis_path), name="analysis")
+
+# Mount uploads so uploaded attachments are served statically under /data/uploads
+uploads_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data/uploads")
+if not os.path.exists(uploads_path):
+    os.makedirs(uploads_path)
+app.mount("/data/uploads", StaticFiles(directory=uploads_path), name="uploads")
 
 @app.on_event("startup")
 async def startup_event():

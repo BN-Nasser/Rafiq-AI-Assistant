@@ -171,24 +171,24 @@ class TaskAgent:
         
         if channel in ("whatsapp", "telegram"):
             reply = (
-                "🚀 **مهندس المشاريع (وضع الموبايل)**\n\n"
-                "لبناء خطة مشروعك، يرجى كتابة قائمة المهام باستخدام هذا التنسيق:\n"
-                "• `1` المشروع الأساسي / المرحلة\n"
-                "• `1.1` مهمة فرعية\n"
-                "• `1.1.1` تفصيل فرعي\n\n"
+                "🚀 **Project Architect (Mobile Mode)**\n\n"
+                "To build your project plan, please write your task list using this format:\n"
+                "• `1` Main project / phase\n"
+                "• `1.1` Subtask\n"
+                "• `1.1.1` Nested detail\n\n"
                 "Example:\n"
                 "1 Build a Website\n"
                 "1.1 Design Landing Page\n"
                 "1.1.1 Create Header Section\n\n"
-                "أرسل قائمتك الآن بالعربية أو الإنجليزية، وسأقوم ببناء الخطة التقنية الكاملة لك بالإنجليزية!"
+                "Send your list now in Arabic or English, and I will build the full technical plan in English for you."
             )
             return {"chat_reply": reply, "requires_confirmation": False}
         else:
             # Web/Desktop Mode
             reply = (
-                "🚀 **تم تفعيل وضع مهندس المشاريع**\n\n"
-                "أنا جاهز لمساعدتك في تخطيط مشروعك القادم! يرجى كتابة قائمة المهام في الواجهة أدناه (مهمة واحدة في كل سطر).\n\n"
-                "**ملاحظة:** يمكنك الكتابة بالعربية، وسأقوم بتحويلها إلى خطة عمل احترافية بالإنجليزية لضمان أفضل النتائج التقنية."
+                "🚀 **Project Architect mode activated**\n\n"
+                "I am ready to help you plan your next project. Write your task list in the panel below, one task per line.\n\n"
+                "**Note:** You can write in Arabic, and I will convert it into a professional English plan for the best technical results."
             )
             self.state["show_task_input"] = True
             return {"chat_reply": reply, "show_task_input": True, "requires_confirmation": False}

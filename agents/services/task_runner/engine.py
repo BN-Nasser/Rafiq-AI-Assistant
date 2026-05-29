@@ -1,5 +1,6 @@
 import os
 import re
+import json
 import yaml
 import time
 from datetime import datetime
@@ -8,6 +9,14 @@ import logging
 from agents.services.task_runner.classifier import TaskClassifier
 from agents.services.task_runner.tracker import TaskTracker
 from agents.services.task_runner.notifier import TaskNotifier
+from agents.services.task_runner.file_parsers import (
+    extract_text_from_file,
+    summarize_text,
+)
+try:
+    from agents.services.task_runner.llm_summarizer import summarize_with_llm
+except Exception:
+    summarize_with_llm = None
 
 logger = logging.getLogger(__name__)
 
@@ -57,8 +66,17 @@ class TaskExecutionEngine:
         lines = content.split('\n')
         current_main_task = None
         
-        main_task_pattern = r'^\- \[[ xX]\] \*\*(.*?)\*\* `\[(.*?)\]`'
-        subtask_pattern = r'^\s+\- \[[ xX]\] (.*?) `\[(.*?)\]`'
+        main_task_pattern = r'^\- \[[ xX]\] \*\*(.*?)\*\* `\[(.*?)\]`(?:\s*<!--\s*attachments:\s*(.*?)\s*-->)?'
+        subtask_pattern = r'^\s+\- \[[ xX]\] (.*?) `\[(.*?)\]`(?:\s*<!--\s*attachments:\s*(.*?)\s*-->)?'
+
+        def parse_attachments(blob):
+            if not blob:
+                return []
+            try:
+                parsed = json.loads(blob.strip())
+                return parsed if isinstance(parsed, list) else []
+            except Exception:
+                return []
 
         main_index = 0
         for line in lines:
@@ -69,7 +87,8 @@ class TaskExecutionEngine:
                     "index": str(main_index),
                     "title": main_match.group(1),
                     "status": main_match.group(2),
-                    "subtasks": []
+                    "subtasks": [],
+                    "attachments": parse_attachments(main_match.group(3) or "")
                 }
                 tasks.append(current_main_task)
                 continue
@@ -80,7 +99,8 @@ class TaskExecutionEngine:
                 current_main_task["subtasks"].append({
                     "index": f"{current_main_task['index']}.{sub_index}",
                     "title": sub_match.group(1),
-                    "status": sub_match.group(2)
+                    "status": sub_match.group(2),
+                    "attachments": parse_attachments(sub_match.group(3) or "")
                 })
 
         # Parse Log
@@ -130,13 +150,75 @@ channel: {channel}
 ## Tasks
 
 """
-        for i, task in enumerate(tasks, 1):
-            main_title = task.get("title", "Untitled")
-            content += f"- [ ] **{i}. {main_title}** `[pending]`\n"
-            for j, sub in enumerate(task.get("subtasks", []), 1):
-                content += f"  - [ ] {i}.{j} {sub} `[pending]`\n"
-            content += "\n"
+        def attachments_comment(attachments):
+            if not attachments:
+                return ""
+            try:
+                return f" <!-- attachments: {json.dumps(attachments, ensure_ascii=False)} -->"
+            except Exception:
+                return ""
 
+        def render_task_branch(items, depth=0, prefix=""):
+            rendered = ""
+            for idx, item in enumerate(items, 1):
+                if not isinstance(item, dict):
+                    continue
+                title_text = str(item.get("title", "")).strip() or "Untitled"
+                index = f"{prefix}.{idx}" if prefix else str(idx)
+                indent = "  " * depth
+                # Bold top-level project titles for clarity
+                if depth == 0:
+                    rendered += f"{indent}- [ ] **{index}. {title_text}** `[pending]`{attachments_comment(item.get('attachments', []))}\n"
+                else:
+                    rendered += f"{indent}- [ ] {index} {title_text} `[pending]`{attachments_comment(item.get('attachments', []))}\n"
+                children = item.get("subtasks", []) or []
+                if children:
+                    rendered += render_task_branch(children, depth + 1, index)
+            return rendered
+
+        # Render each top-level project and separate with horizontal rule for clarity
+        for i, t in enumerate(tasks):
+            content += render_task_branch([t])
+            if i < len(tasks) - 1:
+                content += "\n---\n\n"
+        # Attachments summary: extract small summaries from attached files so plans can refer to them
+        attachments_section = []
+        try:
+            for task in tasks:
+                atts = task.get('attachments', []) or []
+                for a in atts:
+                    if isinstance(a, dict):
+                        stored = a.get('stored_path') or a.get('path') or a.get('storedKey') or a.get('url')
+                        filename = a.get('name') or a.get('filename') or os.path.basename(str(stored))
+                        summary = ""
+                        if stored and os.path.exists(str(stored)):
+                            try:
+                                text = extract_text_from_file(str(stored), max_chars=30000)
+                                # Prefer LLM summarizer when enabled and available
+                                use_llm = os.environ.get('ENABLE_LLM_SUMMARIZER', '1') in ('1', 'true', 'True')
+                                if use_llm and summarize_with_llm:
+                                    summary = summarize_with_llm(text)
+                                else:
+                                    summary = summarize_text(text, max_length=800)
+                            except Exception:
+                                summary = "(failed to extract)"
+                        else:
+                            summary = a.get('note') or a.get('summary') or "(stored externally)"
+
+                        attachments_section.append({
+                            'file': filename,
+                            'path': stored,
+                            'summary': summary
+                        })
+        except Exception:
+            # don't fail MD generation for parser errors
+            pass
+
+        if attachments_section:
+            content += "## Attachments Summary\n\n"
+            for a in attachments_section:
+                content += f"- **{a.get('file')}**: {a.get('summary') or '(no summary)'}\n"
+            content += "\n"
         content += """## Execution Log
 
 | Time | Task | Status |
@@ -147,6 +229,73 @@ channel: {channel}
             f.write(content)
 
         return os.path.abspath(filepath)
+
+    def create_empty_md(self, title: str, channel: str) -> str:
+        """Create a new MD file with frontmatter and Tasks header, returns filepath."""
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        slug = re.sub(r'[^a-z0-9]', '_', title.lower())[:30].strip('_')
+        task_id = f"task_{timestamp}"
+        filename = f"{task_id}_{slug}.md"
+        filepath = os.path.join(self.tasks_dir, filename)
+
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        content = f"""---
+id: {task_id}
+title: {title}
+created_at: {now_str}
+status: pending
+approved_at: null
+channel: {channel}
+---
+
+# {title}
+
+## Tasks
+
+"""
+        with open(filepath, 'w', encoding='utf-8') as f:
+            f.write(content)
+        return os.path.abspath(filepath)
+
+    def append_project_to_md(self, filepath: str, project: dict) -> bool:
+        """Append a single project (dict with title/subtasks/attachments) to an existing MD file."""
+        if not os.path.exists(filepath):
+            return False
+        try:
+            def attachments_comment_local(attachments):
+                if not attachments:
+                    return ""
+                try:
+                    return f" <!-- attachments: {json.dumps(attachments, ensure_ascii=False)} -->"
+                except Exception:
+                    return ""
+
+            def render_branch_local(item, depth=0, prefix=""):
+                rendered = ""
+                # normalize item to dict-like shape
+                if not isinstance(item, dict):
+                    item = {"title": str(item)}
+                title_text = str(item.get("title", "")).strip() or "Untitled"
+                index = prefix or ""
+                indent = "  " * depth
+                if depth == 0:
+                    rendered += f"{indent}- [ ] **{title_text}** `[pending]`{attachments_comment_local(item.get('attachments', []))}\n"
+                else:
+                    rendered += f"{indent}- [ ] {title_text} `[pending]`{attachments_comment_local(item.get('attachments', []))}\n"
+                children = item.get('subtasks', []) or []
+                for child in children:
+                    # normalize string children into dicts
+                    if not isinstance(child, dict):
+                        child = {"title": str(child)}
+                    rendered += render_branch_local(child, depth + 1, '')
+                return rendered
+
+            with open(filepath, 'a', encoding='utf-8') as f:
+                f.write(render_branch_local(project))
+                f.write('\n')
+            return True
+        except Exception:
+            return False
 
     def approve(self, filepath: str) -> bool:
         """Sets status = 'approved' and approved_at = now."""
@@ -199,10 +348,14 @@ channel: {channel}
         }
 
         all_steps = []
-        for task in plan.get("tasks", []):
-            all_steps.append(task)
-            for sub in task.get("subtasks", []):
-                all_steps.append(sub)
+        def collect_steps(items):
+            for task in items:
+                all_steps.append(task)
+                for sub in task.get("subtasks", []):
+                    if isinstance(sub, dict):
+                        collect_steps([sub])
+
+        collect_steps(plan.get("tasks", []))
 
         results["total"] = len(all_steps)
 

@@ -24,11 +24,9 @@ class MemoryCore:
         
         from agents.memory_agent.tools.memory_manager import MemoryManager
         from utils.helpers import get_embedding_model
+        from utils.chromadb_singleton import get_chroma_client
         
-        client = chromadb.PersistentClient(
-            path="./data/memory",
-            settings=Settings(anonymized_telemetry=False)
-        )
+        client = get_chroma_client()
         self._manager = MemoryManager(client, get_embedding_model())
         return self._manager
 

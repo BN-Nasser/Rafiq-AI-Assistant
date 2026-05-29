@@ -79,17 +79,24 @@ def chat_with_messages(messages, agent_name="Rafiq", stream_to_console=True, **k
     try:
         llm = get_model_router().get_llm_for_task("chat")
         
+        # Enable Qwen reasoning tokens disable helper
+        # If the first system message exists, append /no_think
+        if messages and len(messages) > 0 and messages[0][0] == "system":
+            sys_msg = messages[0][1]
+            if "/no_think" not in sys_msg:
+                messages[0] = ("system", sys_msg.rstrip() + " /no_think")
+        
         if stream_to_console:
             print(f"\n\033[96m[{agent_name}]\033[0m ", end="", flush=True)
             full_response = ""
-            for chunk in llm.stream(messages):
+            for chunk in llm.stream(messages, **kwargs):
                 piece = _normalize_llm_content(getattr(chunk, "content", chunk))
                 print(piece, end="", flush=True)
                 full_response += piece
             print("\n")
             return full_response
         else:
-            response = llm.invoke(messages)
+            response = llm.invoke(messages, **kwargs)
             return _normalize_llm_content(getattr(response, "content", response))
     except Exception as exc:
         log(agent_name, f"Error in chat_with_messages: {exc}", level="ERROR")

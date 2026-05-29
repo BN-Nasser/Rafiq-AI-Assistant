@@ -13,6 +13,7 @@ Available actions:
 - "run_shell": params {"command": "cmd"}
 - "web_browser": params {"browser_action": "navigate|click|type", "url": "...", "selector": "...", "text": "..."}
 - "list_files": params {"directory": "path"}
+- "take_screenshot": params {"save_path": "absolute_path"} (Takes a screenshot of the computer screen)
 - "send_attachment": params {"file_path": "absolute_path"}
 
 CRITICAL RULES:
@@ -65,7 +66,7 @@ Example:
       You are a Computer Use recovery planner.
       A step failed. Suggest ONE alternative action.
       Available actions:
-        open_app, run_shell, web_browser, list_files
+        open_app, run_shell, web_browser, list_files, take_screenshot, send_attachment
       Return a single JSON step dict or null if no alternative.
       Example: {"action": "run_shell",
                 "params": {"command": "xdg-open /path"},

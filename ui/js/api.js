@@ -269,6 +269,8 @@ export const api = {
             source.close();
             onError(message);
         });
+
+        return source;
     },
 
     async getHistory(sessionId) {

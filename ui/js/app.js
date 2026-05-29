@@ -14,7 +14,7 @@ import {
 import { renderBriefingDashboard } from './dashboards/briefing.js';
 import { renderScoutDashboard } from './dashboards/scout.js';
 import { renderReportDashboard } from './dashboards/report.js';
-import { renderTaskPlan, showTaskInput } from './task_planner.js';
+import { renderTaskPlan, showTaskInput } from './task_planner.js?v=1005';
 import { InterestsManager } from './interests.js';
 import { initConnections } from './connections.js';
 
@@ -26,7 +26,10 @@ let sessions = {};
 
 const state = {
   files: [],
-  sessionId
+  sessionId,
+  isGenerating: false,
+  activeEventSource: null,
+  activeJobId: null
 };
 window.__rafiqComponents = { addChatMessage };
 const HEADER_ICONS = {
@@ -614,7 +617,71 @@ function closeImageViewer() {
 
 window.openImageViewer = openImageViewer;
 
+function updateSendButtonState(isGenerating) {
+  const sendBtn = byId('send-btn');
+  if (!sendBtn) return;
+  
+  if (isGenerating) {
+    sendBtn.innerHTML = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <rect x="5" y="5" width="14" height="14" rx="2" ry="2" fill="currentColor"></rect>
+      </svg>
+    `;
+    sendBtn.title = "Stop Generating";
+    sendBtn.classList.add('generating');
+  } else {
+    sendBtn.innerHTML = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <line x1="12" y1="19" x2="12" y2="5"></line>
+          <polyline points="5 12 12 5 19 12"></polyline>
+      </svg>
+    `;
+    sendBtn.title = "Send Message";
+    sendBtn.classList.remove('generating');
+  }
+}
+
+function stopGeneration() {
+  if (!state.isGenerating) return;
+  
+  if (state.activeEventSource) {
+    try {
+      state.activeEventSource.close();
+    } catch (e) {
+      console.warn("Error closing EventSource:", e);
+    }
+    state.activeEventSource = null;
+  }
+  
+  state.isGenerating = false;
+  state.activeJobId = null;
+  
+  removeTypingIndicator();
+  updateSendButtonState(false);
+  
+  const messages = byId('chat-messages');
+  if (messages) {
+    const trackers = messages.querySelectorAll('.pipeline-tracker-modern');
+    if (trackers.length > 0) {
+      const lastTracker = trackers[trackers.length - 1];
+      const statusText = lastTracker.querySelector('.pill-status-text');
+      const statusIcon = lastTracker.querySelector('.pill-status-icon');
+      if (statusText) statusText.textContent = "Thought process stopped by user.";
+      if (statusIcon) {
+        statusIcon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>`;
+      }
+    }
+    
+    addChatMessage(messages, 'ai', "⚠️ تم إيقاف توليد الرد من قبل المستخدم.", 'Rafiq');
+  }
+}
+
 async function sendMessage() {
+  if (state.isGenerating) {
+    stopGeneration();
+    return;
+  }
+
   const input = byId('chat-input');
   const messages = byId('chat-messages');
   if (!input || !messages) return;
@@ -637,7 +704,6 @@ async function sendMessage() {
   state.files.forEach((f) => fd.append('files', f));
   state.files = [];
   renderFilePreview();
-  // Create the tracker as a separate block in the chat
   const tracker = showPipelineTracker(messages, 'Rafiq thought process');
   const startedAt = Date.now();
   let aiMsg = null;
@@ -647,6 +713,10 @@ async function sendMessage() {
     let finalPayload = res || {};
 
     if (res?.job_id) {
+      state.isGenerating = true;
+      state.activeJobId = res.job_id;
+      updateSendButtonState(true);
+
       let activeNode = null;
       const seenNodes = new Set();
       const timer = setInterval(() => {
@@ -657,7 +727,7 @@ async function sendMessage() {
       let currentNodeStart = startedAt;
 
       finalPayload = await new Promise((resolve, reject) => {
-        api.listenToProgress(
+        const source = api.listenToProgress(
           res.job_id,
           (evt) => {
             const node = evt?.node || evt?.step || 'processing';
@@ -710,6 +780,7 @@ async function sendMessage() {
             reject(new Error(errMsg || 'stream error'));
           }
         );
+        state.activeEventSource = source;
       });
     }
 
@@ -750,7 +821,6 @@ async function sendMessage() {
     // PRIORITY: Show task input widget if requested
     if (finalPayload.show_task_input || st.show_task_input) {
       console.log("!!! SIGNAL RECEIVED !!!", finalPayload);
-      alert("PROJECT ARCHITECT SIGNAL RECEIVED!"); // HARD DIAGNOSTIC
       
       if (window.showTaskInput) {
           window.showTaskInput(messages);
@@ -794,7 +864,17 @@ async function sendMessage() {
           renderTaskPlan(container, tasks, filepath, messages);
       }
     }
+    
+    state.isGenerating = false;
+    state.activeEventSource = null;
+    state.activeJobId = null;
+    updateSendButtonState(false);
   } catch (e) {
+    state.isGenerating = false;
+    state.activeEventSource = null;
+    state.activeJobId = null;
+    updateSendButtonState(false);
+    
     removeTypingIndicator();
     const errTxt = `Error: ${e.message || 'failed to send message'}`;
     if (aiMsg) {
@@ -1013,6 +1093,610 @@ function init() {
     adjustInputHeight();
     sendMessage();
   };
+
+  // ── Voice Input & Advanced Continuous Voice Call Mode ──
+  const micBtn = byId('mic-btn');
+  const callBtn = byId('call-btn');
+  const callOverlay = byId('voice-call-overlay');
+  const endCallBtn = byId('end-call-btn');
+  const muteCallBtn = byId('mute-call-btn');
+  const langArBtn = byId('call-lang-ar');
+  const langEnBtn = byId('call-lang-en');
+  const callStatusTitle = callOverlay?.querySelector('.call-status-title');
+  const callVisualizer = callOverlay?.querySelector('.call-visualizer');
+  const callUserTranscript = byId('call-transcript-user');
+  const callRafiqTranscript = byId('call-transcript-rafiq');
+  let isMuted = false;
+  let voiceLang = 'ar-EG';
+  let currentVoiceProfile = 'edge_male';
+  let isSpeakingOrThinking = false;
+
+  let recognition = null;
+  let isRecordingMic = false;
+  let isCalling = false;
+  let callSpeechSynth = window.speechSynthesis;
+  let currentUtterance = null;
+  let chromeResumeInterval = null; // Chrome workaround: periodic resume()
+
+  // Pre-load voices (Chrome loads them async)
+  if (callSpeechSynth) {
+    callSpeechSynth.getVoices();
+    if (callSpeechSynth.onvoiceschanged !== undefined) {
+      callSpeechSynth.onvoiceschanged = () => { callSpeechSynth.getVoices(); };
+    }
+  }
+
+  // Initialize Speech Recognition API
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRecognition) {
+    recognition = new SpeechRecognition();
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.lang = 'ar-EG'; // Set to Arabic as primary, falls back safely
+  }
+
+  // ── 1. WhatsApp-Style Voice Recording (MediaRecorder) ──
+  const voiceRecordBar = byId('voice-record-bar');
+  const recTimerEl = byId('rec-timer');
+  const recDot = voiceRecordBar?.querySelector('.rec-dot');
+  const recWaveform = byId('rec-waveform');
+  const recWaveBars = recWaveform ? Array.from(recWaveform.querySelectorAll('.rec-wave-bar')) : [];
+  const recDeleteBtn = byId('rec-delete-btn');
+  const recPauseBtn = byId('rec-pause-btn');
+  const recSendBtn = byId('rec-send-btn');
+  const inputTopArea = micBtn?.closest('.input-top-area');
+
+  let mediaRecorder = null;
+  let audioChunks = [];
+  let recStream = null;
+  let recStartTime = 0;
+  let recElapsed = 0;
+  let recTimerInterval = null;
+  let recIsPaused = false;
+  let recAnalyser = null;
+  let recAnimFrame = null;
+
+  function formatRecTime(totalSec) {
+    const m = Math.floor(totalSec / 60).toString().padStart(2, '0');
+    const s = Math.floor(totalSec % 60).toString().padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  function startRecTimer() {
+    recStartTime = Date.now() - (recElapsed * 1000);
+    recTimerInterval = setInterval(() => {
+      recElapsed = (Date.now() - recStartTime) / 1000;
+      if (recTimerEl) recTimerEl.textContent = formatRecTime(recElapsed);
+    }, 100);
+  }
+
+  function stopRecTimer() {
+    clearInterval(recTimerInterval);
+    recTimerInterval = null;
+  }
+
+  function showRecordingUI() {
+    if (!voiceRecordBar || !inputTopArea) return;
+    inputTopArea.classList.add('is-recording');
+    voiceRecordBar.classList.remove('hidden');
+  }
+
+  function hideRecordingUI() {
+    if (!voiceRecordBar || !inputTopArea) return;
+    inputTopArea.classList.remove('is-recording');
+    voiceRecordBar.classList.add('hidden');
+    // Reset pause state
+    recIsPaused = false;
+    if (recPauseBtn) {
+      recPauseBtn.classList.remove('is-paused');
+      const pauseIcon = recPauseBtn.querySelector('.pause-icon');
+      const resumeIcon = recPauseBtn.querySelector('.resume-icon');
+      if (pauseIcon) pauseIcon.classList.remove('hidden');
+      if (resumeIcon) resumeIcon.classList.add('hidden');
+    }
+    if (recDot) recDot.classList.remove('paused');
+    if (recTimerEl) { recTimerEl.classList.remove('paused'); recTimerEl.textContent = '00:00'; }
+    if (recWaveform) recWaveform.classList.remove('paused');
+    recElapsed = 0;
+    // Reset waveform bars
+    recWaveBars.forEach(bar => bar.style.height = '4px');
+  }
+
+  function visualizeWaveform() {
+    if (!recAnalyser || !recWaveBars.length) return;
+    const bufferLength = recAnalyser.frequencyBinCount;
+    const dataArray = new Uint8Array(bufferLength);
+
+    function draw() {
+      if (!mediaRecorder || mediaRecorder.state === 'inactive') return;
+      recAnimFrame = requestAnimationFrame(draw);
+      if (recIsPaused) return;
+      recAnalyser.getByteFrequencyData(dataArray);
+      const step = Math.floor(bufferLength / recWaveBars.length);
+      for (let i = 0; i < recWaveBars.length; i++) {
+        const val = dataArray[i * step] || 0;
+        const h = Math.max(4, (val / 255) * 36);
+        recWaveBars[i].style.height = h + 'px';
+      }
+    }
+    draw();
+  }
+
+  async function startRecording() {
+    try {
+      recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const source = audioCtx.createMediaStreamSource(recStream);
+      recAnalyser = audioCtx.createAnalyser();
+      recAnalyser.fftSize = 128;
+      source.connect(recAnalyser);
+
+      mediaRecorder = new MediaRecorder(recStream, { mimeType: 'audio/webm;codecs=opus' });
+      audioChunks = [];
+      mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) audioChunks.push(e.data); };
+      mediaRecorder.start(250);
+
+      showRecordingUI();
+      startRecTimer();
+      visualizeWaveform();
+    } catch (err) {
+      console.error('[Rafiq] Mic access denied or error:', err);
+      alert('Could not access microphone. Please allow mic permissions.');
+    }
+  }
+
+  function cancelRecording() {
+    stopRecTimer();
+    cancelAnimationFrame(recAnimFrame);
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+      mediaRecorder.stop();
+    }
+    if (recStream) {
+      recStream.getTracks().forEach(t => t.stop());
+      recStream = null;
+    }
+    mediaRecorder = null;
+    audioChunks = [];
+    hideRecordingUI();
+  }
+
+  function pauseRecording() {
+    if (!mediaRecorder || mediaRecorder.state !== 'recording') return;
+    mediaRecorder.pause();
+    recIsPaused = true;
+    stopRecTimer();
+    if (recPauseBtn) {
+      recPauseBtn.classList.add('is-paused');
+      const pauseIcon = recPauseBtn.querySelector('.pause-icon');
+      const resumeIcon = recPauseBtn.querySelector('.resume-icon');
+      if (pauseIcon) pauseIcon.classList.add('hidden');
+      if (resumeIcon) resumeIcon.classList.remove('hidden');
+      recPauseBtn.title = 'Resume Recording';
+    }
+    if (recDot) recDot.classList.add('paused');
+    if (recTimerEl) recTimerEl.classList.add('paused');
+    if (recWaveform) recWaveform.classList.add('paused');
+  }
+
+  function resumeRecording() {
+    if (!mediaRecorder || mediaRecorder.state !== 'paused') return;
+    mediaRecorder.resume();
+    recIsPaused = false;
+    startRecTimer();
+    if (recPauseBtn) {
+      recPauseBtn.classList.remove('is-paused');
+      const pauseIcon = recPauseBtn.querySelector('.pause-icon');
+      const resumeIcon = recPauseBtn.querySelector('.resume-icon');
+      if (pauseIcon) pauseIcon.classList.remove('hidden');
+      if (resumeIcon) resumeIcon.classList.add('hidden');
+      recPauseBtn.title = 'Pause Recording';
+    }
+    if (recDot) recDot.classList.remove('paused');
+    if (recTimerEl) recTimerEl.classList.remove('paused');
+    if (recWaveform) recWaveform.classList.remove('paused');
+  }
+
+  function finishAndSendRecording() {
+    if (!mediaRecorder || mediaRecorder.state === 'inactive') return;
+    stopRecTimer();
+    cancelAnimationFrame(recAnimFrame);
+
+    mediaRecorder.onstop = () => {
+      const blob = new Blob(audioChunks, { type: 'audio/webm' });
+      const duration = formatRecTime(recElapsed);
+      const file = new File([blob], `voice_${Date.now()}.webm`, { type: 'audio/webm' });
+      state.files.push(file);
+      renderFilePreview();
+
+      if (recStream) {
+        recStream.getTracks().forEach(t => t.stop());
+        recStream = null;
+      }
+      mediaRecorder = null;
+      audioChunks = [];
+      hideRecordingUI();
+
+      // Auto-send
+      if (chatInput) {
+        if (!chatInput.value.trim()) {
+          chatInput.value = `🎙️ Voice message (${duration})`;
+        }
+      }
+      sendMessage();
+    };
+
+    mediaRecorder.stop();
+  }
+
+  // Bind mic button to start recording
+  if (micBtn) {
+    micBtn.addEventListener('click', () => {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        cancelRecording();
+        return;
+      }
+      startRecording();
+    });
+  }
+
+  // Bind recording controls
+  if (recDeleteBtn) recDeleteBtn.addEventListener('click', cancelRecording);
+  if (recPauseBtn) recPauseBtn.addEventListener('click', () => {
+    if (recIsPaused) resumeRecording();
+    else pauseRecording();
+  });
+  if (recSendBtn) recSendBtn.addEventListener('click', finishAndSendRecording);
+
+  // ── 2. Continuous Voice Mode (Advanced Call Mode) ──
+  let currentAudioPlayback = null;
+  let interruptRecognition = null;
+  let lastSpokenText = null;
+  let lastSpokenCallback = null;
+
+  const speakText = async (text, onEndCallback, voiceProfile = "default") => {
+    console.log('[Rafiq Voice] speakText called with:', (text || '').substring(0, 80) + '...', 'voice:', voiceProfile);
+    if (!text?.trim()) { if (onEndCallback) onEndCallback(); return; }
+
+    lastSpokenText = text;
+    lastSpokenCallback = onEndCallback;
+
+    if (recognition) { try { recognition.abort(); } catch (_) {} }
+    isSpeakingOrThinking = true;
+
+    const cleanText = text
+      .replace(/[*#`_\-]/g, '')
+      .replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F900}-\u{1F9FF}\u{1F1E0}-\u{1F1FF}]/gu, '')
+      .trim();
+
+    if (!cleanText) { isSpeakingOrThinking = false; if (onEndCallback) onEndCallback(); return; }
+
+    const arabicRatio = (cleanText.match(/[\u0600-\u06FF]/g) || []).length / cleanText.length;
+    const lang = arabicRatio > 0.3 ? 'ar' : 'en';
+
+    if (callStatusTitle) callStatusTitle.textContent = lang === 'ar' ? 'رفيق يتحدث...' : 'Speaking...';
+    if (callVisualizer) callVisualizer.classList.remove('hidden');
+
+    try {
+      const resp = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: cleanText, lang, voice_profile: voiceProfile })
+      });
+      if (!resp.ok) throw new Error(`TTS ${resp.status}`);
+      if (!isCalling) { isSpeakingOrThinking = false; return; }
+
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      currentAudioPlayback = audio;
+      let interrupted = false;
+
+      // Start interrupt listener so user can barge in
+      if (SpeechRecognition) {
+        interruptRecognition = new SpeechRecognition();
+        interruptRecognition.continuous = false;
+        interruptRecognition.interimResults = false;
+        interruptRecognition.lang = voiceLang;
+        interruptRecognition.onresult = (ev) => {
+          interrupted = true;
+          audio.pause(); audio.currentTime = 0;
+          let inp = '';
+          for (let i = 0; i < ev.results.length; i++) inp += ev.results[i][0].transcript;
+          inp = inp.trim();
+          console.log('[Rafiq Voice] INTERRUPTED by user:', inp);
+          isSpeakingOrThinking = false;
+          if (callVisualizer) callVisualizer.classList.add('hidden');
+          URL.revokeObjectURL(url);
+          currentAudioPlayback = null;
+          if (inp && isCalling) {
+            processVoiceInput(inp);
+          } else if (onEndCallback) { onEndCallback(); }
+        };
+        interruptRecognition.onerror = () => {};
+        interruptRecognition.onend = () => {
+          if (!interrupted && audio && !audio.paused && isCalling) {
+            try { interruptRecognition.start(); } catch (_) {}
+          }
+        };
+      }
+
+      audio.onended = () => {
+        if (interruptRecognition) { try { interruptRecognition.stop(); } catch (_) {} interruptRecognition = null; }
+        isSpeakingOrThinking = false;
+        if (callVisualizer) callVisualizer.classList.add('hidden');
+        URL.revokeObjectURL(url);
+        currentAudioPlayback = null;
+        if (!interrupted && onEndCallback) onEndCallback();
+      };
+      audio.onerror = () => {
+        if (interruptRecognition) { try { interruptRecognition.stop(); } catch (_) {} interruptRecognition = null; }
+        isSpeakingOrThinking = false;
+        if (callVisualizer) callVisualizer.classList.add('hidden');
+        URL.revokeObjectURL(url);
+        currentAudioPlayback = null;
+        if (!interrupted && onEndCallback) onEndCallback();
+      };
+
+      await audio.play();
+      // Start interrupt listening 500ms after playback begins
+      if (interruptRecognition) {
+        setTimeout(() => { try { interruptRecognition.start(); } catch (_) {} }, 500);
+      }
+    } catch (err) {
+      console.error('[Rafiq Voice] Server TTS failed, using browser fallback:', err);
+      // Browser fallback for when server TTS is unavailable
+      if (callSpeechSynth) {
+        try { callSpeechSynth.cancel(); } catch (_) {}
+        setTimeout(() => {
+          if (!isCalling) { isSpeakingOrThinking = false; return; }
+          const utt = new SpeechSynthesisUtterance(cleanText);
+          utt.lang = lang === 'ar' ? 'ar-SA' : 'en-US';
+          utt.rate = 1.05;
+          utt.onend = () => { isSpeakingOrThinking = false; if (callVisualizer) callVisualizer.classList.add('hidden'); if (onEndCallback) onEndCallback(); };
+          utt.onerror = () => { isSpeakingOrThinking = false; if (callVisualizer) callVisualizer.classList.add('hidden'); if (onEndCallback) onEndCallback(); };
+          callSpeechSynth.speak(utt);
+        }, 100);
+      } else {
+        isSpeakingOrThinking = false;
+        if (callVisualizer) callVisualizer.classList.add('hidden');
+        if (onEndCallback) onEndCallback();
+      }
+    }
+  };
+
+  const processVoiceInput = async (userInput) => {
+    if (!userInput || !isCalling) { isSpeakingOrThinking = false; startCallCycle(); return; }
+
+    isSpeakingOrThinking = true;
+    if (callUserTranscript) callUserTranscript.textContent = `You: "${userInput}"`;
+    if (callStatusTitle) callStatusTitle.textContent = voiceLang === 'en-US' ? "Rafiq is thinking..." : "رفيق يفكر...";
+
+    const isInputEnglish = /[a-zA-Z]/.test(userInput);
+    let modifiedInput = userInput;
+    if (isInputEnglish || voiceLang === 'en-US') {
+      modifiedInput += "\n\n(Voice call — reply in English, short and concise, NO emojis, NO markdown.)";
+    } else {
+      modifiedInput += "\n\n(مكالمة صوتية — رد بالعربي، مختصر وواضح، بدون إيموجي، بدون ماركداون.)";
+    }
+
+    const fd = new FormData();
+    fd.append('title', modifiedInput);
+    fd.append('session_id', state.sessionId);
+    fd.append('is_voice_call', 'true');
+    fd.append('preferred_voice', currentVoiceProfile);
+
+    try {
+      const res = await api.sendMessage(fd);
+      let finalPayload = res || {};
+
+      if (res?.job_id) {
+        finalPayload = await new Promise((resolve, reject) => {
+          api.listenToProgress(
+            res.job_id,
+            (evt) => {
+              const action = evt?.current_action || evt?.step || 'Thinking...';
+              if (callStatusTitle) callStatusTitle.textContent = `Rafiq: ${action}`;
+            },
+            (data) => resolve(data || {}),
+            (errMsg) => reject(new Error(errMsg || 'stream error'))
+          );
+        });
+      }
+
+      const reply = String(finalPayload.reply || finalPayload.chat_reply || 'لا يوجد رد متاح حالياً.').trim();
+      if (callRafiqTranscript) callRafiqTranscript.textContent = `Rafiq: "${reply}"`;
+      const prefVoice = finalPayload?.state?.preferred_voice || currentVoiceProfile;
+      currentVoiceProfile = prefVoice; // Keep UI in sync with backend state
+
+      speakText(reply, () => { if (isCalling) startCallCycle(); }, prefVoice);
+    } catch (err) {
+      console.error("Call message dispatch failed:", err);
+      speakText("عذراً، حدث خطأ. سأستمع إليك مجدداً.", () => { if (isCalling) startCallCycle(); }, currentVoiceProfile);
+    }
+  };
+
+  const startCallCycle = () => {
+    if (!isCalling || !recognition || isMuted || isSpeakingOrThinking) return;
+
+    recognition.lang = voiceLang;
+    if (callStatusTitle) {
+      callStatusTitle.textContent = voiceLang === 'en-US' ? "Listening to you..." : "أنا أستمع إليك...";
+    }
+    if (callVisualizer) callVisualizer.classList.add('hidden');
+
+    recognition.onresult = async (event) => {
+      isSpeakingOrThinking = true;
+      try { recognition.stop(); } catch (_) {}
+
+      let userInput = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal || event.results[i][0].transcript) {
+          userInput += event.results[i][0].transcript;
+        }
+      }
+      userInput = userInput.trim();
+
+      if (!userInput) { isSpeakingOrThinking = false; startCallCycle(); return; }
+      processVoiceInput(userInput);
+    };
+
+    recognition.onerror = (e) => {
+      console.warn("Call speech error:", e.error);
+      if (isCalling && !isSpeakingOrThinking) setTimeout(startCallCycle, 1000);
+    };
+
+    recognition.onend = () => {
+      if (isCalling && !isSpeakingOrThinking) {
+        try { recognition.start(); } catch (_) {}
+      }
+    };
+
+    try { recognition.start(); } catch (_) {}
+  };
+
+  if (callBtn && recognition) {
+    callBtn.addEventListener('click', () => {
+      isCalling = true;
+      isMuted = false;
+      voiceLang = 'ar-EG';
+      if (langArBtn) langArBtn.classList.add('active');
+      if (langEnBtn) langEnBtn.classList.remove('active');
+      if (muteCallBtn) {
+        muteCallBtn.classList.remove('muted');
+        muteCallBtn.title = "Mute Microphone";
+        const iconOn = muteCallBtn.querySelector('.mute-icon-on');
+        const iconOff = muteCallBtn.querySelector('.mute-icon-off');
+        if (iconOn) iconOn.classList.add('hidden');
+        if (iconOff) iconOff.classList.remove('hidden');
+      }
+      if (callOverlay) callOverlay.classList.remove('hidden');
+      if (callStatusTitle) callStatusTitle.textContent = "Connecting to Rafiq...";
+      if (callUserTranscript) callUserTranscript.textContent = "";
+      if (callRafiqTranscript) callRafiqTranscript.textContent = "";
+      if (callVisualizer) callVisualizer.classList.add('hidden');
+
+      setTimeout(() => {
+        if (!isCalling) return;
+        speakText("مرحباً بك يا محمد. أنا رفيق، جاهز للحديث معك. كيف يمكنني مساعدتك؟", () => {
+          if (isCalling) startCallCycle();
+        }, currentVoiceProfile);
+      }, 800);
+    });
+  }
+
+  if (endCallBtn) {
+    endCallBtn.addEventListener('click', () => {
+      isCalling = false;
+      isMuted = false;
+      isSpeakingOrThinking = false;
+      voiceLang = 'ar-EG';
+      if (langArBtn) langArBtn.classList.add('active');
+      if (langEnBtn) langEnBtn.classList.remove('active');
+      if (muteCallBtn) {
+        muteCallBtn.classList.remove('muted');
+        const iconOn = muteCallBtn.querySelector('.mute-icon-on');
+        const iconOff = muteCallBtn.querySelector('.mute-icon-off');
+        if (iconOn) iconOn.classList.add('hidden');
+        if (iconOff) iconOff.classList.remove('hidden');
+      }
+      // Stop server TTS audio playback
+      if (currentAudioPlayback) {
+        try { currentAudioPlayback.pause(); currentAudioPlayback.currentTime = 0; } catch (_) {}
+        currentAudioPlayback = null;
+      }
+      if (interruptRecognition) {
+        try { interruptRecognition.stop(); } catch (_) {}
+        interruptRecognition = null;
+      }
+      // Stop browser fallback TTS
+      if (callSpeechSynth) { try { callSpeechSynth.cancel(); } catch (_) {} }
+      if (recognition) {
+        recognition.onresult = null;
+        recognition.onerror = null;
+        recognition.onend = null;
+        try { recognition.stop(); } catch (_) {}
+      }
+      if (callOverlay) callOverlay.classList.add('hidden');
+    });
+  }
+
+  if (muteCallBtn) {
+    muteCallBtn.addEventListener('click', () => {
+      if (!isCalling) return;
+      isMuted = !isMuted;
+      const iconOn = muteCallBtn.querySelector('.mute-icon-on');
+      const iconOff = muteCallBtn.querySelector('.mute-icon-off');
+      if (isMuted) {
+        muteCallBtn.classList.add('muted');
+        muteCallBtn.title = "Unmute Microphone";
+        if (iconOn) iconOn.classList.remove('hidden');
+        if (iconOff) iconOff.classList.add('hidden');
+        if (callStatusTitle) callStatusTitle.textContent = "Microphone Paused";
+        if (recognition) { try { recognition.stop(); } catch (_) {} }
+      } else {
+        muteCallBtn.classList.remove('muted');
+        muteCallBtn.title = "Mute Microphone";
+        if (iconOn) iconOn.classList.add('hidden');
+        if (iconOff) iconOff.classList.remove('hidden');
+        if (callStatusTitle) callStatusTitle.textContent = "Listening to you...";
+        startCallCycle();
+      }
+    });
+  }
+
+  if (langArBtn && langEnBtn) {
+    langArBtn.addEventListener('click', () => {
+      voiceLang = 'ar-EG';
+      langArBtn.classList.add('active');
+      langEnBtn.classList.remove('active');
+      if (recognition) {
+        recognition.lang = 'ar-EG';
+        if (callStatusTitle) callStatusTitle.textContent = "أنا أستمع إليك...";
+        if (isCalling && !isMuted && !isSpeakingOrThinking) {
+          try { recognition.stop(); } catch (_) {}
+        }
+      }
+    });
+    langEnBtn.addEventListener('click', () => {
+      voiceLang = 'en-US';
+      langEnBtn.classList.add('active');
+      langArBtn.classList.remove('active');
+      if (recognition) {
+        recognition.lang = 'en-US';
+        if (callStatusTitle) callStatusTitle.textContent = "Listening to you...";
+        if (isCalling && !isMuted && !isSpeakingOrThinking) {
+          try { recognition.stop(); } catch (_) {}
+        }
+      }
+    });
+  }
+
+  const voicePills = callOverlay ? callOverlay.querySelectorAll('.voice-pill') : [];
+  if (voicePills.length) {
+    voicePills.forEach(pill => {
+      pill.addEventListener('click', () => {
+        const newVoice = pill.dataset.voice;
+        if (newVoice === currentVoiceProfile) return;
+        currentVoiceProfile = newVoice;
+        voicePills.forEach(p => p.classList.remove('active'));
+        pill.classList.add('active');
+
+        // If currently speaking, stop and re-synthesize with new voice
+        if (currentAudioPlayback && !currentAudioPlayback.paused) {
+          try { currentAudioPlayback.pause(); currentAudioPlayback.currentTime = 0; } catch (_) {}
+          if (interruptRecognition) { try { interruptRecognition.stop(); } catch (_) {} interruptRecognition = null; }
+          const savedUrl = currentAudioPlayback.src;
+          currentAudioPlayback = null;
+          isSpeakingOrThinking = false;
+          if (savedUrl) try { URL.revokeObjectURL(savedUrl); } catch (_) {}
+          if (lastSpokenText) {
+            speakText(lastSpokenText, lastSpokenCallback, newVoice);
+          }
+        }
+      });
+    });
+  }
 }
 
 document.addEventListener('DOMContentLoaded', init);
+

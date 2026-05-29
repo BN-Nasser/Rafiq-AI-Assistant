@@ -1,6 +1,6 @@
 import json
 import os
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from pathlib import Path
 
 
@@ -120,46 +120,55 @@ LIGHT_TASKS = ["chat", "router", "memory"]
 class ModelRouter:
   def __init__(self, config: dict):
     self.config = config["model_config"]
-    self._llm_cache = {}  # Cache LLM instances to avoid re-creating HTTP clients
+    self._llm_cache = {}  # Cache LLM instances by model/task
 
   def get_llm_for_task(self, task: str):
     """
-    الوظيفة الرئيسية — كل agent يستدعيها بدل ما يبني الـ LLM مباشرة.
-    task: "chat"|"router"|"memory"|"scout_synthesis"|"report"|"dynamic_planner"|"github"
-    يرجع: LLM instance جاهز للاستخدام (cached)
+    Smart Model Routing — returns the optimized LLM instance for a specific task.
+    Supports task_models override in config.json.
     """
-    mode = self.config["mode"]
+    mode = self.config.get("mode", "api_only")
+    task_models = self.config.get("task_models", {})
 
-    # Determine cache key
+    # Check if there is a specific model assigned for this task
+    task_model = task_models.get(task)
+
+    # Determine destination (api/local)
     if mode == "local_only":
-      cache_key = "local"
+      destination = "local"
     elif mode == "api_only":
-      cache_key = "api"
+      destination = "api"
     elif mode == "hybrid":
-      task_destination = self.config["task_routing"].get(task, "local")
-      cache_key = f"api" if task_destination == "api" else "local"
+      destination = self.config.get("task_routing", {}).get(task, "local")
     else:
-      cache_key = "local"
+      destination = "local"
+
+    # Resolve target model name
+    if task_model:
+      model_name = task_model
+    else:
+      model_name = self.config.get("api_model") if destination == "api" else self.config.get("local_model")
+
+    cache_key = f"{destination}_{task}_{model_name}"
 
     # Return cached instance if available
     if cache_key in self._llm_cache:
       return self._llm_cache[cache_key]
 
     # Create and cache
-    if cache_key == "api":
-      llm = self._get_api_llm()
+    if destination == "api":
+      llm = self._get_api_llm(model=model_name)
     else:
-      llm = self._get_local_llm()
-    
+      llm = self._get_local_llm(model=model_name)
+
     self._llm_cache[cache_key] = llm
     return llm
 
-  def _get_local_llm(self):
+  def _get_local_llm(self, model: Optional[str] = None):
     from config.config import get_active_profile
     profile = get_active_profile()
 
-    # نستخدم الموديل المحدد في الـ config.json لو موجود، وإلا نستخدم الافتراضي من البروفايل
-    model = self.config.get("local_model") or profile.get("model_name")
+    model = model or self.config.get("local_model") or profile.get("model_name")
     base_url = profile.get("base_url") or ""
 
     # Validate: only accept local/Ollama models (no fallback to OpenAI or other providers)
@@ -201,9 +210,9 @@ class ModelRouter:
     )
     return SafeLLMWrapper(llm, provider="openai")
 
-  def _get_api_llm(self):
+  def _get_api_llm(self, model: Optional[str] = None):
     provider = self.config["api_provider"]
-    model    = self.config["api_model"]
+    model    = model or self.config["api_model"]
     api_key  = self.config.get("api_key") or ""
 
     # Also get the active profile's api_key as fallback
@@ -350,14 +359,78 @@ class ModelRouter:
       return {"success": False, "error": str(e)}
 
   def get_current_status(self) -> dict:
+    from utils.model_fallback import get_health_status
     return {
       "mode": self.config.get("mode", "local_only"),
       "local_model": self.config.get("local_model", ""),
       "api_model": self.config.get("api_model", ""),
       "api_provider": self.config.get("api_provider", ""),
       "task_routing": self.config.get("task_routing", {}),
-      "supported_providers": SUPPORTED_API_PROVIDERS
+      "supported_providers": SUPPORTED_API_PROVIDERS,
+      "model_health": get_health_status(),
     }
+
+  # ── Fallback-Aware Invocation ─────────────────────────────────────────
+  def get_llm_with_fallback(self, task: str):
+    """
+    Returns an LLM instance, using the fallback chain if the primary model fails.
+    This wraps get_llm_for_task with automatic retry across alternative models.
+    """
+    from utils.model_fallback import get_fallback_chain, mark_cooldown, clear_cooldown
+
+    def _create_llm_for_model(model_name: str):
+      """Create an LLM instance for a specific model name."""
+      # Check if it's a local model (contains ':' like 'qwen3:4b')
+      if ":" in model_name and "http" not in model_name:
+        from langchain_openai import ChatOpenAI
+        from config.config import get_active_profile
+        profile = get_active_profile()
+        llm = ChatOpenAI(
+          model=model_name,
+          api_key=profile.get("api_key") or "local-key",
+          base_url=profile.get("base_url") or None,
+          temperature=0.7, timeout=30
+        )
+        return SafeLLMWrapper(llm, provider="ollama")
+      elif model_name.startswith("gemini"):
+        from langchain_google_genai import ChatGoogleGenerativeAI
+        from config.config import get_active_profile
+        profile = get_active_profile()
+        resolved_key = (
+          self.config.get("api_key")
+          or os.getenv("GEMINI_API_KEY")
+          or os.getenv("GOOGLE_API_KEY")
+          or profile.get("api_key", "")
+        )
+        llm = ChatGoogleGenerativeAI(
+          model=model_name, google_api_key=resolved_key,
+          temperature=0.7, request_timeout=30
+        )
+        return SafeLLMWrapper(llm, provider="gemini")
+      else:
+        # Fallback to default
+        return self.get_llm_for_task(task)
+
+    # Try primary first
+    try:
+      return self.get_llm_for_task(task)
+    except Exception as primary_err:
+      logger.warning(f"[Fallback] Primary model for '{task}' failed: {primary_err}")
+      # Try fallback chain
+      chain = get_fallback_chain(task)
+      for model_name in chain:
+        try:
+          logger.info(f"[Fallback] Trying {model_name} for task '{task}'")
+          llm = _create_llm_for_model(model_name)
+          clear_cooldown(model_name)
+          return llm
+        except Exception as e:
+          mark_cooldown(model_name, duration=60.0)
+          logger.warning(f"[Fallback] {model_name} also failed: {e}")
+          continue
+      # All failed — return primary anyway (let caller handle error)
+      raise primary_err
+
 
 # Singleton with reload support
 _instance = None
@@ -374,9 +447,12 @@ def reload_model_router():
   """Force reload the model router (called when config changes).
   Clears all cached LLM instances so the next request builds fresh ones."""
   global _instance
+  from utils.model_fallback import clear_all_cooldowns
   # Clear old cache if it exists
   if _instance is not None:
     _instance._llm_cache.clear()
+  clear_all_cooldowns()
   _instance = None
   return get_model_router(force_reload=True)
+
 

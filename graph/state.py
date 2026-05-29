@@ -46,6 +46,8 @@ class GraphState(TypedDict):
     chat_reply: Optional[str]
     attachment: Optional[str]
     voice_reply_path: Optional[str]
+    preferred_voice: Optional[str]
+    is_voice_call: Optional[bool]
 
     # --- report ---
     report_language: Optional[str]

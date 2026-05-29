@@ -19,6 +19,7 @@ class UserProfile:
         "nickname": "",
         "nickname_asked": False,
         "personality": "friendly",
+        "preferred_voice": "default",
         "age": "",
         "language": "Arabic",
         "occupation": "",
@@ -54,7 +55,8 @@ class UserProfile:
             
             return dict(self.PROFILE_SCHEMA)
         except Exception as e:
-            print(f"DB Load failed: {e}. Falling back to schema.")
+            import logging
+            logging.getLogger(__name__).debug(f"DB Load: {e}. Using default profile.")
             return dict(self.PROFILE_SCHEMA)
         finally:
             db.close()
@@ -77,8 +79,8 @@ class UserProfile:
             db.commit()
         except Exception as e:
             db.rollback()
-            print(f"DB Save failed: {e}")
-            raise e
+            import logging
+            logging.getLogger(__name__).warning(f"DB Save failed: {e}")
         finally:
             db.close()
 
@@ -181,6 +183,14 @@ class UserProfile:
             profile["language"] = "Arabic"
             changed = True
 
+        # --- Voice preference detection ---
+        if re.search(r'(?:صوت|تتكلمي|تتكلم|ردي|رد ب)\s*(?:بنت|انثي|أنثى|امرأة|بصوت انثوي|امراه|ست)', text, re.IGNORECASE | re.UNICODE):
+            profile["preferred_voice"] = "edge_female"
+            changed = True
+        elif re.search(r'(?:صوت|تتكلم|رد ب)\s*(?:رجل|ذكر|ولد|بصوت ذكوري|راجل)', text, re.IGNORECASE | re.UNICODE):
+            profile["preferred_voice"] = "edge_male"
+            changed = True
+        
         if changed:
             self.save(profile)
         return profile

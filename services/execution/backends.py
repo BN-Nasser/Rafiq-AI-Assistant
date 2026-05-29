@@ -68,46 +68,74 @@ class DockerBackend(BaseBackend):
         try:
             import docker
             self.client = docker.from_env()
-        except:
+            self.client.ping()
+            logger.info("[DockerBackend] Connected to Docker successfully.")
+        except Exception as e:
             self.client = None
+            logger.warning(f"[DockerBackend] Docker not available: {e}")
 
-    async def execute(self, code: str, language: str = "python") -> ExecutionResult:
+    async def execute(self, code: str, language: str = "python", network_disabled: bool = True, mem_limit: str = "256m") -> ExecutionResult:
         if not self.client:
             return ExecutionResult(1, "", "Docker not available")
 
-        # Docker provides isolation, so we don't strictly need _check_safety, 
-        # but we keep it for extra layer
+        # Local safety filter as an added guardrail
         safety_error = self._check_safety(code)
         if safety_error:
             return ExecutionResult(1, "", safety_error)
 
+        import time
         container = None
         try:
             container_name = f"rafiq-exec-{uuid.uuid4().hex[:8]}"
+            cmd = ["python3", "-c", code] if language == "python" else ["bash", "-c", code]
+            
+            # nano_cpus: 500,000,000 equals 0.5 CPU core maximum
             container = self.client.containers.run(
                 self.image,
-                command="sleep 300", # Keep it alive
+                command=cmd,
                 detach=True,
                 name=container_name,
-                mem_limit="512m",
-                network_disabled=True
+                mem_limit=mem_limit,
+                nano_cpus=500000000,
+                network_disabled=network_disabled,
+                pids_limit=50,
+                labels={"owner": "rafiq"}
             )
 
-            filename = "exec_code.py" if language == "python" else "exec_code.sh"
-            # In a real scenario, we'd copy the file. For simplicity in this tool call:
-            exec_cmd = ["python3", "-c", code] if language == "python" else ["bash", "-c", code]
+            # Wait with a strict 30 second timeout
+            exit_status = None
+            timeout = 30.0
+            start_time = time.time()
             
-            # Using exec_run
-            res = container.exec_run(exec_cmd)
-            return ExecutionResult(res.exit_code, res.output.decode(), "")
+            while time.time() - start_time < timeout:
+                container.reload()
+                if container.status == "exited":
+                    exit_status = container.attrs["State"]["ExitCode"]
+                    break
+                await asyncio.sleep(0.5)
+
+            if exit_status is None:
+                # Execution timed out
+                try:
+                    container.kill()
+                except Exception:
+                    pass
+                return ExecutionResult(1, "", "Timeout: Execution exceeded 30s limit")
+
+            # Collect output logs
+            logs_stdout = container.logs(stdout=True, stderr=False).decode("utf-8", errors="replace")
+            logs_stderr = container.logs(stdout=False, stderr=True).decode("utf-8", errors="replace")
+
+            return ExecutionResult(exit_status, logs_stdout, logs_stderr)
         except Exception as e:
+            logger.error(f"[DockerBackend] Execution error: {e}")
             return ExecutionResult(1, "", str(e))
         finally:
             if container:
                 try:
-                    container.stop(timeout=1)
-                    container.remove()
-                except: pass
+                    container.remove(force=True)
+                except Exception:
+                    pass
 
 class SSHBackend(BaseBackend):
     def __init__(self, host: str, username: str, password: Optional[str] = None):
@@ -116,8 +144,7 @@ class SSHBackend(BaseBackend):
         self.password = password
 
     async def execute(self, code: str, language: str = "python") -> ExecutionResult:
-        # Placeholder for SSH execution using paramiko
-        return ExecutionResult(1, "", "SSH Backend: Not fully implemented (Requires paramiko)")
+        return ExecutionResult(1, "", "SSH Backend: Not implemented")
 
 class ExecutionManager:
     def __init__(self):
@@ -126,8 +153,33 @@ class ExecutionManager:
             "docker": DockerBackend(),
         }
 
-    async def run(self, code: str, language: str = "python", backend: str = "local") -> ExecutionResult:
+    async def run(self, code: str, language: str = "python", backend: Optional[str] = None, trust_level: str = "standard") -> ExecutionResult:
+        # Determine best available backend
+        has_docker = self.backends["docker"].client is not None
+        
+        if backend is None:
+            backend = "docker" if has_docker else "local"
+
+        # Force Docker for lower trust levels to ensure complete isolation
+        if trust_level in ["restricted", "pending", "blocked"] and has_docker:
+            backend = "docker"
+
         engine = self.backends.get(backend, self.backends["local"])
-        return await engine.execute(code, language)
+
+        # Trust level policies: standard and trusted gets customized permissions
+        network_disabled = True
+        mem_limit = "256m"
+
+        if trust_level == "trusted":
+            network_disabled = False  # Trusted execution can use network/APIs
+            mem_limit = "512m"
+        elif trust_level == "standard":
+            network_disabled = True   # Standard execution runs local/offline only
+
+        if isinstance(engine, DockerBackend):
+            return await engine.execute(code, language, network_disabled=network_disabled, mem_limit=mem_limit)
+        else:
+            return await engine.execute(code, language)
 
 execution_manager = ExecutionManager()
+
