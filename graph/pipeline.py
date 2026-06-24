@@ -7,7 +7,8 @@ from graph.nodes import (
     task_aggregator_node, task_planner_node,
     scout_setup_node, scout_search_node, scout_filter_node, scout_report_node,
     skill_retrieval_node, skill_extraction_node,
-    spotify_node, wallet_node, swe_node, mcp_node, gamification_node, github_node
+    spotify_node, wallet_node, swe_node, mcp_node, gamification_node, github_node,
+    presentation_agent_node
 )
 import asyncio
 import logging
@@ -72,6 +73,7 @@ def route_after_router(state: GraphState) -> str:
         "swe_runner":        "swe_runner",
         "mcp":               "mcp",
         "gamification":      "gamification",
+        "presentation":      "presentation",
         
         # Legacy / Alias Mappings
         "meeting_notes":     "meeting",
@@ -130,6 +132,7 @@ def build_pipeline():
     g.add_node("github",          github_node)
     g.add_node("task_planner",    task_planner_node)
     g.add_node("gamification",    gamification_node)
+    g.add_node("presentation",    presentation_agent_node)
 
     # ── Phase 3: Post-processing ──
     g.add_node("skill_extraction", skill_extraction_node)
@@ -158,6 +161,7 @@ def build_pipeline():
         "github":          "github",
         "gamification":    "gamification",
         "task_planner":    "task_planner",
+        "presentation":    "presentation",
         "done":            "skill_extraction",
     })
 
@@ -177,7 +181,7 @@ def build_pipeline():
         "done":        "skill_extraction",
     })
 
-    for node in ("chat", "meeting", "memory_op", "dynamic", "computer_use", "code", "spotify", "wallet", "swe_runner", "mcp", "github", "gamification", "task_planner"):
+    for node in ("chat", "meeting", "memory_op", "dynamic", "computer_use", "code", "spotify", "wallet", "swe_runner", "mcp", "github", "gamification", "task_planner", "presentation"):
         g.add_edge(node, "skill_extraction")
 
     g.add_edge("scout_report",    "skill_extraction")

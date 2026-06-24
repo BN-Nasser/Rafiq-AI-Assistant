@@ -5,7 +5,7 @@ from utils.helpers import parse_json_response
 from pydantic import BaseModel, Field
 
 class RouterDecision(BaseModel):
-    block: str = Field(description="The target block to route to. Options: chat, github, computer_use, code_execution, task_execution, daily_briefing, topic_report, deep_report, file_intelligence, email, meeting, spotify, wallet, swe_runner, mcp, gamification")
+    block: str = Field(description="The target block to route to. Options: chat, github, computer_use, code_execution, task_execution, daily_briefing, topic_report, deep_report, file_intelligence, email, meeting, spotify, wallet, swe_runner, mcp, gamification, presentation")
     intent_detail: str = Field(description="Specific intent if applicable (eda, report, summary, qa, menu, clean, risk, task_plan), or 'null'")
     confidence: float = Field(description="Confidence score from 0.0 to 1.0")
     reason: str = Field(description="A short one sentence reason for the routing decision")
@@ -61,7 +61,11 @@ RULE: When user asks to BUILD, CREATE, or CONSTRUCT a project/system/app (e.g. "
 12) code_execution
 Purpose: Run a single code snippet or script (not full projects).
 
-13) email / meeting / topic_report / deep_report
+13) presentation
+Purpose: Create, generate, or build presentation slides (PPTX, PDF, HTML slides).
+RULE: If user asks to make a presentation, slides, عرض تقديمي, سلايدات, or anything related to presentations, ALWAYS use this block.
+
+14) email / meeting / topic_report / deep_report
 (Standard operational blocks)
 
 === Decision rules (high priority) ===
@@ -76,7 +80,7 @@ Purpose: Run a single code snippet or script (not full projects).
 
 === Output JSON schema ===
 {
-    "block": "chat|github|daily_briefing|topic_report|deep_report|file_intelligence|email|meeting|computer_use|code_execution|task_execution|spotify|wallet|swe_runner|mcp|gamification",
+    "block": "chat|github|daily_briefing|topic_report|deep_report|file_intelligence|email|meeting|computer_use|code_execution|task_execution|spotify|wallet|swe_runner|mcp|gamification|presentation",
     "intent_detail": "string_or_null",
     "confidence": 0.0,
     "reason": "one sentence",
@@ -182,6 +186,7 @@ def _normalize_intent_detail(block: str, intent_detail: str | None) -> str:
         "github": {"null"},
         "gamification": {"null"},
         "task_execution": {"null", "task_plan"},
+        "presentation": {"null"},
     }
 
     # Common synonyms normalization
