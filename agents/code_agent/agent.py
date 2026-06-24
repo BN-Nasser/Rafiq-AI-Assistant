@@ -80,6 +80,14 @@ class CodeAgent:
                 "chat_reply": f"Failed to execute code after {max_retries} attempts.\n\n```{language}\n{current_code}\n```"
             }
 
+    async def _run_with_plan(self, state: GraphState) -> dict:
+        """
+        Fallback handler for complex requests requiring a multi-step plan.
+        For now reuse the direct execution path using the original user_input.
+        """
+        user_input = state.get("user_input", "") if isinstance(state, dict) else getattr(state, 'get', lambda k, d=None: d)("user_input", "")
+        return await self._run_direct(user_input)
+
     def _emit(self, step, status, action="", elapsed=0.0):
         if self.state is None: return
         event = build_agent_event(step, status, action, elapsed)

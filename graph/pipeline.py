@@ -52,8 +52,6 @@ async def parallel_init_node(state: GraphState) -> dict:
     
     merged["current_step"] = "parallel_init_done"
     return merged
-
-
 def route_after_router(state: GraphState) -> str:
     block = state.get("selected_block")
     BLOCK_TO_NODE = {

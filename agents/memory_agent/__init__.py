@@ -5,7 +5,9 @@ from agents.memory_agent.agent import (
     get_memory_manager
 )
 from agents.memory_agent.tools.memory_manager import (
-    MemoryManager
+    MemoryManager,
+    MemoryContext,
+    MODEL_CONTEXT_LIMITS,
 )
 from agents.memory_agent.tools.user_profile import (
     UserProfile
@@ -23,6 +25,8 @@ __all__ = [
     "run",
     "get_memory_manager",
     "MemoryManager",
+    "MemoryContext",
+    "MODEL_CONTEXT_LIMITS",
     "UserProfile",
     "DocumentRAG",
     "FactExtractor"

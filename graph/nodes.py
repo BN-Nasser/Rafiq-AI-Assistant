@@ -18,7 +18,7 @@ def _normalize_arabic(text: str) -> str:
     text = re.sub(r'[إأآا]', 'ا', text)
     text = text.replace('ة', 'ه')
     text = text.replace('ى', 'ي')
-    text = re.sub(r'[\u064B-\u065F\u0670]', '', text)  # remove tashkeel
+    text = re.sub(r'[\u064B-\u065F\u0670]', '', text)  
     return text
 
 
