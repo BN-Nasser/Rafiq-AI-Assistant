@@ -2,9 +2,9 @@ import asyncio
 from graph.pipeline import build_pipeline
 from graph.state import GraphState
 
-async def test():
+def test():
     print("Testing Pipeline with Empty String and a File...")
-    graph = build_pipeline()
+    app = build_pipeline()
     import os
     project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     state = {
@@ -14,8 +14,7 @@ async def test():
     }
     
     # Run the graph
-    app = graph.compile()
-    final_state = await app.ainvoke(state)
+    final_state = asyncio.run(app.ainvoke(state))
     
     print("\n[RESULT]")
     print(f"Selected Block: {final_state.get('selected_block')}")

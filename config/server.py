@@ -70,6 +70,7 @@ from graph.pipeline import build_pipeline
 from api.endpoints import router as api_router
 from agents.memory_agent.agent import get_memory_manager
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from agents.services.task_runner.engine import TaskExecutionEngine
 
 app = FastAPI(title="Rafiq API", version="2.0")
 app.include_router(api_router)
@@ -1291,7 +1292,6 @@ async def commit_project(request: Request):
 
 @app.get("/api/tasks/list")
 async def list_task_plans():
-    from agents.task_runner.engine import TaskExecutionEngine
     engine = TaskExecutionEngine()
     files = [f for f in os.listdir(engine.tasks_dir) if f.endswith('.md')]
     plans = []
@@ -1310,7 +1310,6 @@ async def update_task_plan(request: Request):
     if not filepath or not os.path.exists(filepath):
         return JSONResponse(status_code=404, content={"error": "Plan file not found"})
     
-    from agents.task_runner.engine import TaskExecutionEngine
     engine = TaskExecutionEngine()
     
     # Read existing frontmatter
@@ -1375,7 +1374,6 @@ async def approve_task_plan(request: Request, background_tasks: BackgroundTasks)
     if not filepath or not os.path.exists(filepath):
         return JSONResponse(status_code=404, content={"error": "Plan file not found"})
     
-    from agents.task_runner.engine import TaskExecutionEngine
     engine = TaskExecutionEngine()
     engine.approve(filepath)
     
@@ -1483,6 +1481,12 @@ uploads_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data/up
 if not os.path.exists(uploads_path):
     os.makedirs(uploads_path)
 app.mount("/data/uploads", StaticFiles(directory=uploads_path), name="uploads")
+
+# Mount tasks so generated plan files are served under /data/tasks
+tasks_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data/tasks")
+if not os.path.exists(tasks_path):
+    os.makedirs(tasks_path)
+app.mount("/data/tasks", StaticFiles(directory=tasks_path), name="tasks")
 
 @app.on_event("startup")
 async def startup_event():

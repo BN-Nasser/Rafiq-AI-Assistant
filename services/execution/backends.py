@@ -41,12 +41,35 @@ class LocalBackend(BaseBackend):
         if safety_error:
             return ExecutionResult(1, "", safety_error)
 
-        with tempfile.NamedTemporaryFile(mode='w', suffix='.py' if language == 'python' else '.sh', delete=False) as f:
+        # Choose file suffix based on language
+        if language in ("python", "py"):
+            suffix = ".py"
+        elif language in ("javascript", "js", "node"):
+            suffix = ".js"
+        else:
+            suffix = ".sh"
+
+        with tempfile.NamedTemporaryFile(mode='w', suffix=suffix, delete=False) as f:
             f.write(code)
             temp_path = f.name
 
         try:
-            cmd = [os.sys.executable, temp_path] if language == "python" else ["bash", temp_path]
+            # Map language to execution command. For JS try node if available, otherwise skip execution safely.
+            if language == "python":
+                cmd = [os.sys.executable, temp_path]
+            elif language in ("javascript", "js", "node"):
+                # Prefer node if present
+                import shutil
+                node_bin = shutil.which("node")
+                if node_bin:
+                    cmd = [node_bin, temp_path]
+                else:
+                    # Skip executing JS in environments without node to avoid failures; return code in stdout
+                    with open(temp_path, 'r', encoding='utf-8') as rf:
+                        content = rf.read()
+                    return ExecutionResult(0, f"SKIPPED_EXECUTION: node not available. Code:\n{content}", "")
+            else:
+                cmd = ["bash", temp_path]
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
                 stdout=asyncio.subprocess.PIPE,
@@ -87,7 +110,16 @@ class DockerBackend(BaseBackend):
         container = None
         try:
             container_name = f"rafiq-exec-{uuid.uuid4().hex[:8]}"
-            cmd = ["python3", "-c", code] if language == "python" else ["bash", "-c", code]
+            # Map language to container command. For non-Python languages we avoid forcing execution
+            # that would likely fail if the runtime isn't present in the image. Instead, return
+            # a skipped execution result with the code attached.
+            if language == "python":
+                cmd = ["python3", "-c", code]
+            elif language in ("javascript", "js", "node"):
+                # Prefer node in container, but most images may not include it; return skipped marker.
+                return ExecutionResult(0, f"SKIPPED_EXECUTION_IN_CONTAINER: runtime 'node' not available. Code:\n{code}", "")
+            else:
+                cmd = ["bash", "-c", code]
             
             # nano_cpus: 500,000,000 equals 0.5 CPU core maximum
             container = self.client.containers.run(

@@ -6,7 +6,6 @@ from typing import List, Dict, Any, Optional
 
 from .tools.sandbox_manager import SandboxManager
 from .tools.code_writer import CodeWriter
-from agents.services.task_runner.engine import TaskExecutionEngine
 
 logger = logging.getLogger(__name__)
 
