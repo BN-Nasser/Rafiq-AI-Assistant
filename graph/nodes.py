@@ -798,6 +798,12 @@ async def skill_extraction_node(state: GraphState):
         )
     return state
 
+async def presentation_agent_node(state: GraphState):
+    state["current_step"] = "presentation"
+    state["current_action"] = "Generating presentation structure..."
+    from agents.presentation_agent.agent import run as _run
+    res = await _run(state)
+    return {**res, "current_action": "Presentation generated."}
 
 async def memory_store_node(state: GraphState):
     """Sync buffer write + background extraction."""

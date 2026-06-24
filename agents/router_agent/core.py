@@ -8,7 +8,7 @@ VALID_BLOCKS = {
     "chat", "daily_briefing", "topic_report", "deep_report",
     "file_intelligence", "email", "meeting", "computer_use",
     "code_execution", "github", "task_execution", "task_approve", "task_edit",
-    "spotify", "wallet", "swe_runner", "mcp", "gamification",
+    "spotify", "wallet", "swe_runner", "mcp", "gamification", "presentation",
 }
 
 logger = logging.getLogger(__name__)

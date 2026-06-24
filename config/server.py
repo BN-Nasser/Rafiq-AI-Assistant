@@ -899,7 +899,8 @@ async def get_status(job_id: str):
                             "meeting_export_paths": state.get("meeting_export_paths"),
                             "show_task_input": state.get("show_task_input"),
                             "requires_confirmation": state.get("requires_confirmation"),
-                            "files": state.get("files")
+                            "files": state.get("files"),
+                            "presentation_result": state.get("presentation_result")
                         }
                     })
                 }
@@ -1462,6 +1463,48 @@ async def upload_task_attachment(
     except Exception as e:
         logger.error(f"Upload error: {e}")
         return JSONResponse(status_code=500, content={"error": str(e)})
+
+# ── Presentation API Endpoints ─────────────────────────
+from pydantic import BaseModel
+class PresentationPreviewRequest(BaseModel):
+    user_request: str
+
+class PresentationRenderRequest(BaseModel):
+    slides_json: dict
+    template: str
+    export_format: str
+
+@app.post("/api/presentation/preview")
+async def presentation_preview(req: PresentationPreviewRequest):
+    try:
+        from agents.presentation_agent.agent import PresentationAgent
+        agent = PresentationAgent()
+        result = await agent.generate_presentation(req.user_request)
+        return result
+    except Exception as e:
+        logger.error(f"Presentation preview error: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+@app.post("/api/presentation/render")
+async def presentation_render(req: PresentationRenderRequest):
+    try:
+        from agents.presentation_agent.agent import PresentationAgent
+        agent = PresentationAgent()
+        result = agent.render_final(req.slides_json, req.template, req.export_format)
+        return result
+    except Exception as e:
+        logger.error(f"Presentation render error: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+@app.get("/api/presentation/download/{filename}")
+async def presentation_download(filename: str):
+    from fastapi.responses import FileResponse
+    import os
+    base_dir = os.path.dirname(os.path.dirname(__file__))
+    file_path = os.path.join(base_dir, "outputs", "presentations", filename)
+    if os.path.exists(file_path):
+        return FileResponse(file_path)
+    return JSONResponse(status_code=404, content={"error": "File not found"})
 
 # Mount Static UI
 

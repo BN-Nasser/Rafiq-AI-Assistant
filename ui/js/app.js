@@ -863,6 +863,16 @@ async function sendMessage() {
           aiMsg.querySelector('.message-content').appendChild(container);
           renderTaskPlan(container, tasks, filepath, messages);
       }
+    } else if (
+        (finalPayload.presentation_result && finalPayload.presentation_result.status === 'awaiting_user_confirmation') || 
+        (st.presentation_result && st.presentation_result.status === 'awaiting_user_confirmation')
+    ) {
+      const presResult = finalPayload.presentation_result || st.presentation_result;
+      if (aiMsg) {
+          const contentDiv = aiMsg.querySelector('.message-content');
+          contentDiv.innerHTML = '';
+          renderPresentationBuilder(contentDiv, presResult);
+      }
     }
     
     state.isGenerating = false;
@@ -1699,4 +1709,212 @@ function init() {
 }
 
 document.addEventListener('DOMContentLoaded', init);
+
+function renderPresentationBuilder(container, payload) {
+    let slidesJson = payload.slides_json;
+    let selectedTemplate = payload.available_templates[0] || 'dark';
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'presentation-builder glass-panel';
+    wrapper.style.display = 'flex';
+    wrapper.style.flexDirection = 'column';
+    wrapper.style.gap = '20px';
+    wrapper.style.padding = '20px';
+    wrapper.style.width = '100%';
+
+    wrapper.innerHTML = `
+        <h3 style="margin:0; color:var(--text-primary)">Presentation Builder</h3>
+        
+        <div class="template-picker" style="display:flex; gap:10px; overflow-x:auto;">
+            ${payload.available_templates.map(t => `
+                <div class="template-card ${t === selectedTemplate ? 'active' : ''}" data-template="${t}" style="flex:1; min-width:100px; padding:10px; border: 2px solid ${t === selectedTemplate ? 'var(--primary-blue)' : 'var(--border-color)'}; border-radius:8px; cursor:pointer; text-align:center;">
+                    <div style="height:40px; border-radius:4px; margin-bottom:8px; background: ${t === 'dark' || t === 'professional' ? '#222' : '#f5f5f5'};"></div>
+                    <span style="font-size:0.85rem; text-transform:capitalize">${t}</span>
+                </div>
+            `).join('')}
+        </div>
+
+        <div style="display:flex; gap:20px;">
+            <div class="slides-editor" style="flex:1; display:flex; flex-direction:column; gap:15px; max-height:400px; overflow-y:auto; padding-right:10px;">
+                <div id="slides-list" style="display:flex; flex-direction:column; gap:15px;"></div>
+                <button id="add-slide-btn" class="secondary-btn" style="width:100%">+ Add Slide</button>
+            </div>
+            <div class="preview-panel" style="flex:1; border:1px solid var(--border-color); border-radius:8px; overflow:hidden; background:#fff">
+                <iframe id="presentation-preview-iframe" style="width:100%; height:400px; border:none;"></iframe>
+            </div>
+        </div>
+
+        <div class="export-controls" style="display:flex; gap:10px; justify-content:flex-end;">
+            <button class="export-btn primary-btn" data-format="html">Export HTML</button>
+            <button class="export-btn primary-btn" data-format="pptx">Export PPTX</button>
+            <button class="export-btn primary-btn" data-format="pdf">Export PDF</button>
+        </div>
+    `;
+
+    container.appendChild(wrapper);
+
+    const slidesList = wrapper.querySelector('#slides-list');
+    const iframe = wrapper.querySelector('#presentation-preview-iframe');
+
+    function renderEditor() {
+        slidesList.innerHTML = '';
+        slidesJson.slides.forEach((slide, idx) => {
+            const card = document.createElement('div');
+            card.className = 'slide-card';
+            card.style.border = '1px solid var(--border-color)';
+            card.style.padding = '15px';
+            card.style.borderRadius = '8px';
+            card.style.display = 'flex';
+            card.style.flexDirection = 'column';
+            card.style.gap = '10px';
+
+            card.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:center">
+                    <h4 style="margin:0">Slide ${idx + 1}</h4>
+                    <button class="del-slide-btn" data-idx="${idx}" style="background:none; border:none; color:red; cursor:pointer">✕</button>
+                </div>
+                <input type="text" class="slide-title-input" data-idx="${idx}" value="${slide.title.replace(/"/g, '&quot;')}" style="width:100%; padding:8px; background:var(--bg-secondary); border:1px solid var(--border-color); border-radius:4px; color:var(--text-primary)">
+                <textarea class="slide-content-input" data-idx="${idx}" rows="3" style="width:100%; padding:8px; background:var(--bg-secondary); border:1px solid var(--border-color); border-radius:4px; color:var(--text-primary); resize:vertical">${slide.content.join('\n')}</textarea>
+            `;
+            slidesList.appendChild(card);
+        });
+    }
+
+    let debounceTimer;
+    function updatePreview() {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+            const html = buildRevealHTML(slidesJson, selectedTemplate);
+            iframe.srcdoc = html;
+        }, 500);
+    }
+
+    renderEditor();
+    updatePreview();
+
+    wrapper.addEventListener('input', (e) => {
+        if (e.target.classList.contains('slide-title-input')) {
+            const idx = e.target.getAttribute('data-idx');
+            slidesJson.slides[idx].title = e.target.value;
+            updatePreview();
+        } else if (e.target.classList.contains('slide-content-input')) {
+            const idx = e.target.getAttribute('data-idx');
+            slidesJson.slides[idx].content = e.target.value.split('\n').filter(l => l.trim() !== '');
+            updatePreview();
+        }
+    });
+
+    wrapper.addEventListener('click', (e) => {
+        const templateCard = e.target.closest('.template-card');
+        if (templateCard) {
+            wrapper.querySelectorAll('.template-card').forEach(c => {
+                c.style.borderColor = 'var(--border-color)';
+                c.classList.remove('active');
+            });
+            templateCard.style.borderColor = 'var(--primary-blue)';
+            templateCard.classList.add('active');
+            selectedTemplate = templateCard.getAttribute('data-template');
+            updatePreview();
+        }
+
+        if (e.target.closest('#add-slide-btn')) {
+            slidesJson.slides.push({ title: "New Slide", content: ["Point 1"], slide_type: "content" });
+            renderEditor();
+            updatePreview();
+        }
+
+        if (e.target.closest('.del-slide-btn')) {
+            const idx = e.target.closest('.del-slide-btn').getAttribute('data-idx');
+            slidesJson.slides.splice(idx, 1);
+            renderEditor();
+            updatePreview();
+        }
+
+        if (e.target.closest('.export-btn')) {
+            const format = e.target.closest('.export-btn').getAttribute('data-format');
+            const btns = wrapper.querySelectorAll('.export-btn');
+            btns.forEach(b => b.disabled = true);
+            e.target.closest('.export-btn').textContent = 'Exporting...';
+
+            fetch('/api/presentation/render', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    slides_json: slidesJson,
+                    template: selectedTemplate,
+                    export_format: format
+                })
+            }).then(res => res.json()).then(data => {
+                if (data.download_url) {
+                    const a = document.createElement('a');
+                    a.href = data.download_url;
+                    a.download = '';
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                }
+            }).catch(err => console.error(err))
+            .finally(() => {
+                btns.forEach(b => b.disabled = false);
+                e.target.closest('.export-btn').textContent = `Export ${format.toUpperCase()}`;
+            });
+        }
+    });
+}
+
+function buildRevealHTML(slidesJson, template) {
+    const themeMap = {
+        dark: 'black',
+        professional: 'moon',
+        light: 'white',
+        minimal: 'simple'
+    };
+    const theme = themeMap[template] || 'black';
+
+    let slidesHtml = '';
+    slidesJson.slides.forEach(slide => {
+        let contentHtml = '';
+        if (slide.content && slide.content.length > 0) {
+            contentHtml = '<ul>' + slide.content.map(p => `<li>${p}</li>`).join('') + '</ul>';
+        }
+        slidesHtml += `
+            <section>
+                <h2>${slide.title}</h2>
+                ${contentHtml}
+            </section>
+        `;
+    });
+
+    return `<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>${slidesJson.title}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.0.4/reset.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.0.4/reveal.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.0.4/theme/${theme}.min.css" id="theme">
+</head>
+<body>
+    <div class="reveal">
+        <div class="slides">
+            <section>
+                <h1>${slidesJson.title}</h1>
+            </section>
+            ${slidesHtml}
+        </div>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/reveal.js/5.0.4/reveal.js"></script>
+    <script>
+        Reveal.initialize({
+            controls: true,
+            progress: true,
+            center: true,
+            hash: true,
+            transition: 'slide'
+        });
+    </script>
+</body>
+</html>`;
+}
 
