@@ -96,3 +96,11 @@ def test_memory_and_skills_run_before_router(pipeline_module):
     calls = _run(pipeline_module, "chat")
     router_at = calls.index("router_agent_node")
     assert "memory_recall_node" in calls[:router_at] and "skill_retrieval_node" in calls[:router_at]
+
+
+def test_every_node_run_is_traced(pipeline_module, caplog):
+    caplog.set_level("INFO", logger="Rafiq.Trace")
+    _run(pipeline_module, "chat")
+    text = caplog.text
+    for step in ("node.parallel_init", "node.router", "node.chat", "node.skill_extraction", "node.memory_store"):
+        assert f"step={step} status=ok" in text, step
