@@ -1,0 +1,151 @@
+"""Contact groups with permissions (pure helpers, no network).
+
+Groups live in data/whatsapp_whitelist.json under "groups". Each group has:
+  id, name, members[{id, name, type}], allow_reply, allow_send (both OFF by default).
+
+Rules:
+  - allow_reply: people in this group may get replies from Rafiq. The owner always may.
+    If no group has allow_reply on, nothing changes (old behavior).
+  - allow_send: Rafiq may prepare a message to this group. Sending still needs a
+    one-time approval token tied to the exact text and recipients.
+"""
+import hashlib
+import hmac
+import json
+import os
+import re
+import time
+import uuid
+from pathlib import Path
+from typing import Dict, List, Optional
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_PATH = BASE_DIR / "data" / "whatsapp_whitelist.json"
+TOKEN_TTL_SECONDS = 600
+_SECRET = os.urandom(32)  # per-process; tokens die on restart
+
+
+def digits(value: str) -> str:
+    """'201234567890@c.us' -> '201234567890'."""
+    return re.sub(r"\D", "", str(value or "").split("@")[0])
+
+
+def same_number(a: str, b: str) -> bool:
+    a, b = digits(a), digits(b)
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    return len(a) >= 10 and len(b) >= 10 and a[-10:] == b[-10:]
+
+
+def normalize_group(g: dict) -> dict:
+    """Fill defaults without dropping any existing field."""
+    g = dict(g)
+    if not g.get("id"):
+        if g.get("name"):  # old saved groups: same id every load, so approvals stay valid
+            g["id"] = "grp_" + hashlib.sha1(str(g["name"]).encode("utf-8")).hexdigest()[:10]
+        else:
+            g["id"] = "grp_" + uuid.uuid4().hex[:10]
+    g["allow_reply"] = bool(g.get("allow_reply", False))
+    g["allow_send"] = bool(g.get("allow_send", False))
+    g.setdefault("members", [])
+    return g
+
+
+def load(path: Optional[Path] = None) -> dict:
+    p = Path(path or DEFAULT_PATH)
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    data["groups"] = [normalize_group(g) for g in data.get("groups", []) if isinstance(g, dict)]
+    return data
+
+
+def reply_allowlist(data: dict) -> List[dict]:
+    """People (contact members) of groups whose reply permission is ON."""
+    out = []
+    for g in data.get("groups", []):
+        if g.get("allow_reply"):
+            out += [m for m in g.get("members", []) if m.get("type", "contact") == "contact"]
+    return out
+
+
+def sender_may_reply(sender: str, path: Optional[Path] = None) -> bool:
+    """True if the sender is a contact in a group with reply ON. Never true by default."""
+    try:
+        members = reply_allowlist(load(path))
+    except Exception:
+        return False
+    return any(same_number(sender, m.get("id", "")) for m in members)
+
+
+def resolve_group(data: dict, ref: str) -> dict:
+    """Find a group by id or by name (case-insensitive). Returns {group} or {error}."""
+    ref = (ref or "").strip()
+    if not ref:
+        return {"error": "no_group_given"}
+    groups = data.get("groups", [])
+    for g in groups:
+        if g.get("id") == ref:
+            return {"group": g}
+    hits = [g for g in groups if g.get("name", "").strip().lower() == ref.lower()]
+    if len(hits) == 1:
+        return {"group": hits[0]}
+    if len(hits) > 1:
+        return {"error": "ambiguous_group", "matches": [g["id"] for g in hits]}
+    return {"error": "group_not_found"}
+
+
+def _digest(group_id: str, targets: List[dict], message: str, media_path: str) -> str:
+    body = json.dumps([group_id, [[t["type"], t["id"]] for t in targets], message, media_path or ""],
+                      ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def _sign(digest: str, exp: int) -> str:
+    sig = hmac.new(_SECRET, f"{digest}.{exp}".encode(), hashlib.sha256).hexdigest()[:40]
+    return f"{exp}.{sig}"
+
+
+def make_preview(group: dict, message: str, media_path: str = "", now: Optional[float] = None) -> dict:
+    """What would be sent, to whom. Sends nothing. Needs allow_send."""
+    if not group.get("allow_send"):
+        return {"error": "send_not_allowed", "detail": "Sending to this group is off."}
+    message = (message or "").strip()
+    if not message:
+        return {"error": "empty_message"}
+    targets = [{"type": m.get("type", "contact"), "id": m["id"], "name": m.get("name", "")}
+               for m in group.get("members", []) if m.get("id")]
+    if not targets:
+        return {"error": "empty_group"}
+    exp = int((now if now is not None else time.time()) + TOKEN_TTL_SECONDS)
+    token = _sign(_digest(group["id"], targets, message, media_path), exp)
+    return {"group_id": group["id"], "group": group.get("name", ""), "message": message,
+            "media_path": media_path or "", "recipients": targets, "recipient_count": len(targets),
+            "approval_token": token, "expires_in_seconds": TOKEN_TTL_SECONDS,
+            "requires_approval": True}
+
+
+def check_approval(group: dict, message: str, token: str, media_path: str = "",
+                   now: Optional[float] = None) -> Optional[str]:
+    """None if the token matches the exact group, members, text and is fresh; else a reason."""
+    if not group.get("allow_send"):
+        return "send_not_allowed"
+    message = (message or "").strip()
+    try:
+        exp_s, _ = str(token).split(".", 1)
+        exp = int(exp_s)
+    except Exception:
+        return "bad_token"
+    if (now if now is not None else time.time()) > exp:
+        return "token_expired"
+    targets = [{"type": m.get("type", "contact"), "id": m["id"], "name": m.get("name", "")}
+               for m in group.get("members", []) if m.get("id")]
+    expected = _sign(_digest(group["id"], targets, message, media_path), exp)
+    if not hmac.compare_digest(expected, str(token)):
+        return "approval_mismatch"
+    return None
