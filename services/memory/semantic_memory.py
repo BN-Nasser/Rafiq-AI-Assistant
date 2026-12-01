@@ -6,7 +6,8 @@ class SemanticMemory:
     def __init__(self):
         # Using PersistentClient for local data as per existing rafiq setup
         # but could be HttpClient if Chroma is a separate container
-        self.client = chromadb.PersistentClient(path="./data/memory")
+        from utils.chromadb_singleton import get_chroma_client
+        self.client = get_chroma_client("./data/memory")
         self.ef = embedding_functions.DefaultEmbeddingFunction()
         self.collection = self.client.get_or_create_collection(
             name="rafiq_semantic_memory",
