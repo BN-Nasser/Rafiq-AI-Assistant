@@ -634,6 +634,12 @@ async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundT
         import asyncio
         
         std_input = from_whatsapp(payload)
+
+        # Master switch: when replies are paused, nothing is answered (owner included)
+        from utils.contact_groups import replies_paused
+        if replies_paused():
+            logger.info("[WhatsApp] Replies are paused; message not answered.")
+            return
         
         # Security: Only reply to the configured owner
         owner_number = os.environ.get("WHATSAPP_OWNER_NUMBER", "***REMOVED***")
