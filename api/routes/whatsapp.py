@@ -10,6 +10,7 @@ from typing import List, Optional
 import json
 import os
 import httpx
+from utils import contact_groups as cg
 
 router = APIRouter(prefix="/api/whatsapp", tags=["whatsapp"])
 
@@ -26,7 +27,10 @@ def _load_whitelist() -> dict:
     _ensure_data_dir()
     if os.path.exists(WHITELIST_FILE):
         with open(WHITELIST_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+        # old files: add stable ids and permission flags (both OFF), keep every other field
+        data["groups"] = [cg.normalize_group(g) for g in data.get("groups", [])]
+        return data
     return {"groups": []}
 
 
@@ -50,11 +54,15 @@ class WhitelistGroup(BaseModel):
     display_name: str = "رفيق"
     personality: str = "default"
     custom_prompt: str = ""
+    allow_reply: bool = False   # people in this group may get replies (OFF by default)
+    allow_send: bool = False    # Rafiq may prepare a message to this group (OFF by default)
 
 class UpdateGroupRequest(BaseModel):
     name: Optional[str] = None
     members: Optional[List[WhitelistMember]] = None
     auto_reply: Optional[bool] = None
+    allow_reply: Optional[bool] = None
+    allow_send: Optional[bool] = None
     display_name: Optional[str] = None
     personality: Optional[str] = None
     custom_prompt: Optional[str] = None
@@ -63,6 +71,17 @@ class BulkSendRequest(BaseModel):
     group_id: int    # index of the whitelist group
     message: str
     media_path: Optional[str] = None
+    approval_token: Optional[str] = None   # from /groups/send-preview
+
+
+class GroupSendPreviewRequest(BaseModel):
+    group: str       # group id or name
+    message: str
+    media_path: Optional[str] = None
+
+
+class GroupSendRequest(GroupSendPreviewRequest):
+    approval_token: str
 
 
 # ── Endpoints ───────────────────────────────────────────
@@ -203,7 +222,10 @@ async def create_whitelist_group(group: WhitelistGroup):
     new_group = {
         "name": group.name,
         "members": [m.dict() for m in group.members],
+        "id": cg.normalize_group({})["id"],
         "auto_reply": group.auto_reply,
+        "allow_reply": group.allow_reply,
+        "allow_send": group.allow_send,
         "display_name": group.display_name,
         "personality": group.personality,
         "custom_prompt": group.custom_prompt
@@ -227,6 +249,10 @@ async def update_whitelist_group(group_id: int, update: UpdateGroupRequest):
         groups[group_id]["members"] = [m.dict() for m in update.members]
     if update.auto_reply is not None:
         groups[group_id]["auto_reply"] = update.auto_reply
+    if update.allow_reply is not None:
+        groups[group_id]["allow_reply"] = update.allow_reply
+    if update.allow_send is not None:
+        groups[group_id]["allow_send"] = update.allow_send
     if update.display_name is not None:
         groups[group_id]["display_name"] = update.display_name
     if update.personality is not None:
@@ -260,11 +286,59 @@ async def send_to_whitelist_group(group_id: int, req: BulkSendRequest):
         raise HTTPException(status_code=404, detail="Group not found")
     
     group = groups[group_id]
+    problem = cg.check_approval(group, req.message, req.approval_token or "", req.media_path or "")
+    if problem:
+        raise HTTPException(status_code=403, detail=problem)
     targets = [{"type": m["type"], "id": m["id"]} for m in group["members"]]
     
     try:
         async with httpx.AsyncClient(timeout=60.0) as client:
             payload = {"targets": targets, "body": req.message}
+            if req.media_path:
+                payload["media_path"] = req.media_path
+            resp = await client.post(f"{WA_BRIDGE_URL}/send-bulk", json=payload)
+            return resp.json()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/groups/resolve")
+async def resolve_group(name: str):
+    """Who is in group X? (read only, sends nothing)"""
+    found = cg.resolve_group(_load_whitelist(), name)
+    if "group" not in found:
+        raise HTTPException(status_code=404, detail=found["error"])
+    g = found["group"]
+    return {"id": g["id"], "name": g.get("name", ""), "allow_reply": g["allow_reply"],
+            "allow_send": g["allow_send"], "members": g.get("members", [])}
+
+
+@router.post("/groups/send-preview")
+async def group_send_preview(req: GroupSendPreviewRequest):
+    """Show the exact text and recipients. Sends nothing. Returns a one-time approval token."""
+    found = cg.resolve_group(_load_whitelist(), req.group)
+    if "group" not in found:
+        raise HTTPException(status_code=404, detail=found["error"])
+    prev = cg.make_preview(found["group"], req.message, req.media_path or "")
+    if "error" in prev:
+        raise HTTPException(status_code=403, detail=prev["error"])
+    return prev
+
+
+@router.post("/groups/send")
+async def group_send(req: GroupSendRequest):
+    """Send to a group. Only works with the token from /groups/send-preview for this exact text."""
+    found = cg.resolve_group(_load_whitelist(), req.group)
+    if "group" not in found:
+        raise HTTPException(status_code=404, detail=found["error"])
+    g = found["group"]
+    problem = cg.check_approval(g, req.message, req.approval_token, req.media_path or "")
+    if problem:
+        raise HTTPException(status_code=403, detail=problem)
+    targets = [{"type": m.get("type", "contact"), "id": m["id"]} for m in g.get("members", []) if m.get("id")]
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            payload = {"targets": targets, "body": req.message.strip()}
             if req.media_path:
                 payload["media_path"] = req.media_path
             resp = await client.post(f"{WA_BRIDGE_URL}/send-bulk", json=payload)
@@ -306,6 +380,8 @@ async def get_whatsapp_summary():
                 "member_count": len(g["members"]),
                 "members_preview": [m["name"] for m in g["members"][:5]],
                 "auto_reply": g.get("auto_reply", True),
+                "allow_reply": g.get("allow_reply", False),
+                "allow_send": g.get("allow_send", False),
                 "display_name": g.get("display_name", "رفيق"),
                 "personality": g.get("personality", "default"),
                 "has_custom_prompt": bool(g.get("custom_prompt", ""))
