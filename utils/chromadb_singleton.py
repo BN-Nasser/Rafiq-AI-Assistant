@@ -1,32 +1,38 @@
 """
 utils/chromadb_singleton.py — Unified ChromaDB client for all Rafiq subsystems.
-Prevents duplicate PersistentClient instances and potential file-locking conflicts.
+
+One PersistentClient per storage path. Opening the same path twice with
+different settings makes ChromaDB raise an error, so every part of Rafiq
+should call get_chroma_client() instead of chromadb.PersistentClient().
 """
 
+import os
 import chromadb
 from chromadb.config import Settings
 import logging
 
 logger = logging.getLogger(__name__)
 
-_client = None
+_clients: dict = {}
+
 
 def get_chroma_client(path: str = "./data/memory") -> chromadb.ClientAPI:
     """
-    Returns a shared ChromaDB PersistentClient singleton.
-    All subsystems (MemoryAgent, SkillManager, DocumentRAG) should use this.
+    Returns the shared ChromaDB PersistentClient for `path`.
+    The same path always gives the same client; a new path gets its own client.
     """
-    global _client
-    if _client is None:
-        _client = chromadb.PersistentClient(
+    key = os.path.abspath(path)
+    client = _clients.get(key)
+    if client is None:
+        client = chromadb.PersistentClient(
             path=path,
             settings=Settings(anonymized_telemetry=False)
         )
-        logger.info(f"[ChromaDB] Singleton client initialized at '{path}'")
-    return _client
+        _clients[key] = client
+        logger.info(f"[ChromaDB] Shared client initialized at '{path}'")
+    return client
 
 
 def reset_client():
-    """Reset the singleton (useful for testing)."""
-    global _client
-    _client = None
+    """Forget all shared clients (useful for testing)."""
+    _clients.clear()
