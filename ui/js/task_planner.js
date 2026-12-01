@@ -889,6 +889,34 @@ export function renderTaskPlan(container, tasks, filepath, chatHistory) {
         if (persistedPlan === '1') setFullscreen(true);
     } catch (e) { /* ignore */ }
     
+    // Preview Markdown: this button existed but had no click handler. It now shows the current
+    // plan (read from the editor, so unsaved edits count) as Markdown in a small dialog with Copy.
+    planDiv.querySelector('#tp-preview-md')?.addEventListener('click', () => {
+        const snapshot = [];
+        collectTasksFromDOM(planDiv, snapshot);
+        const md = snapshot
+            .map((t, i) => [`## ${i + 1}. ${t.title}`, ...t.subtasks.map((st) => `- ${st}`)].join('\n'))
+            .join('\n\n');
+        const overlay = document.createElement('div');
+        overlay.className = 'tp-md-overlay';
+        overlay.innerHTML = `
+            <div class="tp-md-dialog" role="dialog" aria-label="Plan as Markdown">
+                <div class="tp-md-head"><strong>Plan as Markdown</strong>
+                    <span><button type="button" class="tp-btn-ghost tp-md-copy">Copy</button>
+                    <button type="button" class="tp-btn-ghost tp-md-close">Close</button></span></div>
+                <pre class="tp-md-body"></pre>
+            </div>`;
+        overlay.querySelector('.tp-md-body').textContent = md || '(no tasks yet)';
+        const close = () => overlay.remove();
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+        overlay.querySelector('.tp-md-close').addEventListener('click', close);
+        overlay.querySelector('.tp-md-copy').addEventListener('click', async (e) => {
+            try { await navigator.clipboard.writeText(md); e.target.textContent = 'Copied'; }
+            catch (_) { e.target.textContent = 'Copy failed'; }
+        });
+        document.body.appendChild(overlay);
+    });
+
     // Back to input
     planDiv.querySelector('#tp-back-to-input').addEventListener('click', () => {
         showTaskInput(chatHistory);
