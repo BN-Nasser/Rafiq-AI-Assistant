@@ -17,7 +17,7 @@ jobs:
       - name: Install only what the offline tests need
         run: pip install "tenacity<9" pytest
       - name: Agent checks (fake models)
-        run: python -m pytest tests/test_agent_evals.py -q -p no:cacheprovider
+        run: python -m pytest tests/test_agent_evals.py -q -p no:cacheprovider --noconftest
       - name: UI scripts parse
         run: |
           for f in ui/js/*.js ui/js/dashboards/*.js; do node --check "$f" || exit 1; done
