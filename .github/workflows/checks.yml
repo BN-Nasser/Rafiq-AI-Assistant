@@ -1,0 +1,23 @@
+# Free offline checks on every push to main. No API keys, no network calls to AI services.
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install only what the offline tests need
+        run: pip install "tenacity<9" pytest
+      - name: Agent checks (fake models)
+        run: python -m pytest tests/test_agent_evals.py -q -p no:cacheprovider
+      - name: UI scripts parse
+        run: |
+          for f in ui/js/*.js ui/js/dashboards/*.js; do node --check "$f" || exit 1; done
