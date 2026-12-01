@@ -201,6 +201,13 @@ async def chat_node(state: GraphState):
     nickname_asked = profile.get("nickname_asked", False)
     personality_id = profile.get("personality") or "friendly"
 
+    # Group contact (reply-ON group): its own personality and name; never read or change the owner's profile settings
+    group_persona = state.get("group_persona")
+    if group_persona:
+        nickname = ""
+        nickname_asked = True
+        personality_id = group_persona.get("personality") or personality_id
+
     # ── Pre-process: detect nickname/personality changes ──
     text_lower = user_input.lower().strip()
     profile_changed = False
@@ -209,7 +216,7 @@ async def chat_node(state: GraphState):
         r'(?:call me|nickname is|my nickname is|prefer to be called|اسمي|نادني|ناديني|لقبي|كلمني بـ|كلمني ب)\s+'
         r'([A-Za-z\u0600-\u06FF][A-Za-z\u0600-\u06FF\s]{0,20})',
     ]
-    for pat in nickname_patterns:
+    for pat in ([] if group_persona else nickname_patterns):
         m = _re.search(pat, user_input, _re.IGNORECASE | _re.UNICODE)
         if m:
             new_nick = m.group(1).strip().rstrip('?.!،')
@@ -229,7 +236,7 @@ async def chat_node(state: GraphState):
     }
     style_triggers = ["غير اسلوبك", "غير شخصيتك", "عايز اسلوب", "عايزك", "كلمني",
                       "change style", "change personality", "be more", "switch to"]
-    if any(t in text_lower for t in style_triggers):
+    if not group_persona and any(t in text_lower for t in style_triggers):
         for keyword, pid in personality_map.items():
             if keyword in text_lower:
                 personality_id = pid
@@ -237,7 +244,9 @@ async def chat_node(state: GraphState):
                 profile_changed = True
                 break
 
-    if _re.search(r'(?:صوت|تتكلمي|تتكلم|ردي|رد ب)\s*(?:بنت|انثي|أنثى|امرأة|بصوت انثوي|امراه|ست)', user_input, _re.IGNORECASE | _re.UNICODE):
+    if group_persona:
+        pass
+    elif _re.search(r'(?:صوت|تتكلمي|تتكلم|ردي|رد ب)\s*(?:بنت|انثي|أنثى|امرأة|بصوت انثوي|امراه|ست)', user_input, _re.IGNORECASE | _re.UNICODE):
         profile["preferred_voice"] = "edge_female"
         profile_changed = True
     elif _re.search(r'(?:صوت|تتكلم|رد ب)\s*(?:رجل|ذكر|ولد|بصوت ذكوري|راجل)', user_input, _re.IGNORECASE | _re.UNICODE):
@@ -267,6 +276,9 @@ async def chat_node(state: GraphState):
         return base
 
     personality_prompt = build_personality_prompt(personality_id, nickname, nickname_asked)
+    if group_persona:
+        from utils.contact_groups import persona_prompt
+        personality_prompt = persona_prompt(group_persona, personality_prompt)
 
     if not nickname_asked and intent == "greeting":
         profile["nickname_asked"] = True
