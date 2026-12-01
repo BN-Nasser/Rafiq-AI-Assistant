@@ -1,3 +1,17 @@
+"""graph/pipeline.py - builds the LangGraph state machine that handles every request.
+
+What it does:
+    Registers one node per agent, then wires the edges:
+    parallel_init -> router -> (one agent node) -> skill_extraction -> memory_store -> END.
+
+Main pieces:
+    parallel_init_node - runs memory recall and skill retrieval at the same time.
+    route_after_router - maps the router's chosen "block" to the next node name.
+    route_after_email / route_after_file - optional follow-up hops after those agents.
+    build_pipeline - creates and compiles the graph (called once at startup).
+
+Depends on: graph/nodes.py (node functions), graph/state.py (GraphState).
+"""
 from langgraph.graph import StateGraph, END
 from graph.state import GraphState
 from graph.nodes import (
@@ -54,6 +68,7 @@ async def parallel_init_node(state: GraphState) -> dict:
     merged["current_step"] = "parallel_init_done"
     return merged
 def route_after_router(state: GraphState) -> str:
+    """Return the name of the node that handles the router's selected block ("done" if unknown)."""
     block = state.get("selected_block")
     BLOCK_TO_NODE = {
         # Core Blocks (Standard Router Vocabulary)
@@ -91,10 +106,12 @@ def route_after_router(state: GraphState) -> str:
 
 
 def route_after_email(state: GraphState) -> str:
+    """After email: continue to the scout chain for a daily briefing, otherwise finish."""
     return "scout_setup" if state.get("selected_block") == "daily_briefing" else "done"
 
 
 def route_after_file(state: GraphState) -> str:
+    """After file analysis: deep reports go to scout, file analysis goes to memory_op, else finish."""
     block = state.get("selected_block")
     if block == "deep_report":
         return "scout_setup"
@@ -104,6 +121,7 @@ def route_after_file(state: GraphState) -> str:
 
 
 def build_pipeline():
+    """Build and compile the full request graph; the compiled graph is what the server invokes."""
     g = StateGraph(GraphState)
 
     # ── Phase 1: Parallel Init (memory + skills concurrently) ──
@@ -190,4 +208,3 @@ def build_pipeline():
     g.add_edge("memory_store", END)
 
     return g.compile()
-
