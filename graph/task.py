@@ -1,3 +1,23 @@
+"""graph/task.py - command-line manager for Rafiq task plans.
+
+What it does:
+    Lets a person create, list, show and run multi-step task plans from a
+    terminal. A plan is a Markdown file (with a YAML frontmatter) that the
+    TaskExecutionEngine writes, parses and executes step by step.
+
+Usage (run from the project root):
+    python graph/task.py new              # interactive plan builder
+    python graph/task.py list             # table of saved plans
+    python graph/task.py show <id|path>   # print one plan
+    python graph/task.py run  <id|path>   # approve if needed, then execute
+
+Main pieces:
+    TaskCLI - one method per CLI command, plus _find_file to resolve an id.
+
+Depends on:
+    agents.services.task_runner.engine.TaskExecutionEngine (all plan logic).
+    `rich` is optional: without it the CLI falls back to plain print/input.
+"""
 import sys
 import os
 import argparse
@@ -9,7 +29,7 @@ from datetime import datetime
 # Add project root to sys.path
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from agents.task_runner.engine import TaskExecutionEngine
+from agents.services.task_runner.engine import TaskExecutionEngine
 
 try:
     from rich.console import Console
@@ -24,10 +44,13 @@ except ImportError:
     HAS_RICH = False
 
 class TaskCLI:
+    """Terminal front-end for task plans; delegates all plan logic to the engine."""
     def __init__(self):
+        """Create the engine that reads and writes plan files."""
         self.engine = TaskExecutionEngine()
 
     def print_banner(self):
+        """Print the Arabic title banner (rich panel or plain lines)."""
         if HAS_RICH:
             console.print(Panel("[bold blue]رافق — منشئ خطة المهام[/bold blue]", expand=False))
         else:
@@ -36,6 +59,7 @@ class TaskCLI:
             print("="*30)
 
     def new_task(self):
+        """Ask for a plan title, main tasks and sub-tasks, then save the plan."""
         self.print_banner()
         
         title = Prompt.ask("[bold]عنوان الخطة[/bold]") if HAS_RICH else input("عنوان الخطة: ")
@@ -109,6 +133,7 @@ class TaskCLI:
                 print("اختيار غير صحيح.")
 
     def list_tasks(self):
+        """Print all saved plans (id, title, status, date), newest first."""
         tasks_dir = self.engine.tasks_dir
         files = [f for f in os.listdir(tasks_dir) if f.endswith('.md')]
         
@@ -150,6 +175,7 @@ class TaskCLI:
                 print(f"{data.get('id', f):<25} {data.get('title', 'Untitled'):<30} {data.get('status', 'pending'):<10} {data.get('created_at', '').split(' ')[0]:<15}")
 
     def show_task(self, task_id):
+        """Print one plan file, rendered as Markdown when rich is installed."""
         filepath = self._find_file(task_id)
         if not filepath:
             print(f"لم يتم العثور على المهمة: {task_id}")
@@ -163,6 +189,7 @@ class TaskCLI:
                 print(f.read())
 
     def run_task(self, task_id):
+        """Ask for approval if the plan is pending, then execute it."""
         filepath = self._find_file(task_id)
         if not filepath:
             print(f"لم يتم العثور على المهمة: {task_id}")
@@ -183,6 +210,7 @@ class TaskCLI:
         asyncio.run(self.run_task_execution(filepath))
 
     async def run_task_execution(self, filepath):
+        """Run the plan through the engine, printing live step status and a summary."""
         start_time = time.time()
         
         def on_step_done(step_info):
@@ -222,6 +250,7 @@ class TaskCLI:
         console.print("="*30)
 
     def _find_file(self, task_id):
+        """Resolve a path, id or part of a filename to a plan file; None if missing."""
         tasks_dir = self.engine.tasks_dir
         if os.path.exists(task_id):
             return task_id
