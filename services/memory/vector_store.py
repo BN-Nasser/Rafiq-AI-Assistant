@@ -7,7 +7,8 @@ from agents.memory_agent.tools.document_rag import DocumentRAG
 class MemoryService:
     def __init__(self, path="data/memory"):
         self.path = path
-        self.client = chromadb.PersistentClient(path=path)
+        from utils.chromadb_singleton import get_chroma_client
+        self.client = get_chroma_client(path)
 
     def get_stats(self):
         stats = {"collections": {}, "profile": {}}
