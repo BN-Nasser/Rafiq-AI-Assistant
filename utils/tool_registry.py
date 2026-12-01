@@ -1,10 +1,14 @@
 """A small tool registry: one place to register tools and call them the same way.
 
 Every call returns a ToolResult (never raises), is timed, and checks that
-required arguments are present. Nothing in Rafiq calls this yet; new tools
-can use it, existing agents are unchanged.
+required arguments are present.
+
+One real path uses it: the web search node in graph/nodes.py. It is OFF by
+default. Turn it on with the environment variable  RAFIQ_TOOL_REGISTRY=1.
+When off, the node calls the search tool directly, exactly as before.
 """
 import inspect
+import os
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Optional, Tuple
@@ -78,3 +82,29 @@ class ToolRegistry:
         except Exception as exc:  # noqa: BLE001
             return ToolResult(False, error=f"{type(exc).__name__}: {exc}",
                               ms=int((time.perf_counter() - start) * 1000))
+
+
+def registry_enabled() -> bool:
+    return os.getenv("RAFIQ_TOOL_REGISTRY", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+_default: Optional[ToolRegistry] = None
+_web_search_tool = None
+
+
+def _web_search(query: str, max_results: int = 5):
+    global _web_search_tool
+    if _web_search_tool is None:
+        from agents.tools.web_search import WebSearch
+        _web_search_tool = WebSearch()
+    return _web_search_tool.search(query, max_results=max_results)
+
+
+def get_default_registry() -> ToolRegistry:
+    """The shared registry. Tools are added here as more agents move onto it."""
+    global _default
+    if _default is None:
+        reg = ToolRegistry()
+        reg.register("web_search", _web_search, "Search the open web", required=("query",))
+        _default = reg
+    return _default
