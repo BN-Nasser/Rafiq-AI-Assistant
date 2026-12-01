@@ -149,3 +149,41 @@ def check_approval(group: dict, message: str, token: str, media_path: str = "",
     if not hmac.compare_digest(expected, str(token)):
         return "approval_mismatch"
     return None
+
+
+# ── Per-group persona for webhook replies ───────────────────────────────────
+# Only for people who are contacts of a group whose reply switch is ON. The owner
+# gets no persona (None), so the owner's own settings are never touched here.
+_PERSONA_MAP = {"professional": "professional", "formal": "professional", "friendly": "friendly"}
+
+
+def persona_for_sender(sender: str, path: Optional[Path] = None) -> Optional[dict]:
+    try:
+        data = load(path)
+    except Exception:
+        return None
+    for g in data.get("groups", []):
+        if not g.get("allow_reply"):
+            continue
+        for m in g.get("members", []):
+            if m.get("type", "contact") == "contact" and same_number(sender, m.get("id", "")):
+                p = str(g.get("personality") or "default").strip().lower()
+                custom = " ".join(str(g.get("custom_prompt") or "").split())[:600] if p == "custom" else ""
+                return {"group_id": g.get("id"), "group_name": g.get("name", ""),
+                        "personality": _PERSONA_MAP.get(p),
+                        "display_name": " ".join(str(g.get("display_name") or "").split())[:40],
+                        "custom_prompt": custom}
+    return None
+
+
+def persona_prompt(persona: Optional[dict], base: str) -> str:
+    """Add the group's persona to the base personality prompt. No persona: base unchanged."""
+    if not persona:
+        return base
+    out = base
+    if persona.get("custom_prompt"):
+        out += " Group instructions: " + persona["custom_prompt"]
+    if persona.get("display_name"):
+        out += f" In this chat your name is '{persona['display_name']}'."
+    out += " You are replying to a contact of the user, not to the user."
+    return out
