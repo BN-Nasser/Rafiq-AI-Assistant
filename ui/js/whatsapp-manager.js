@@ -100,6 +100,20 @@ class WhatsAppManager {
         this.total = (r.data && r.data.total) || 0;
     }
 
+    async loadSettings() {
+        const r = await this._api('/settings');
+        this.paused = !!(r.ok && r.data && r.data.paused);
+    }
+
+    async _togglePause(input) {
+        const want = input.checked;
+        const r = await this._api('/settings', { method: 'PUT', body: { paused: want } });
+        if (!r.ok) { input.checked = !want; this._toast(r.error, true); return; }
+        this.paused = !!r.data.paused;
+        this._renderShell();
+        this._toast(this.paused ? 'Replies paused. Rafiq will not answer anyone.' : 'Replies are on again.');
+    }
+
     async _saveGroup(idx, patch) {
         return this._api('/whitelist/' + idx, { method: 'PUT', body: patch });
     }
@@ -120,7 +134,7 @@ class WhatsAppManager {
     async render(container) {
         this.root = container;
         container.innerHTML = '<div class="wx-loading">Loading WhatsApp…</div>';
-        await Promise.all([this.loadGroups(), this.loadContacts()]);
+        await Promise.all([this.loadGroups(), this.loadContacts(), this.loadSettings()]);
         this._renderShell();
     }
 
@@ -144,7 +158,12 @@ class WhatsAppManager {
                     <div><b id="wx-stat-c">${this.total}</b><span>contacts</span></div>
                     <div><b id="wx-stat-g">${this.groups.length}</b><span>groups</span></div>
                 </div>
+                <label class="wx-pause" title="Stops every automatic reply. Group permissions still decide who may be answered when replies are on.">
+                    <span class="wa-switch"><input type="checkbox" id="wx-pause" ${this.paused ? 'checked' : ''}><span class="wa-slider"></span></span>
+                    <span class="wx-pause-t"><b>Pause replies</b><small>${this.paused ? 'Paused: no automatic replies' : 'Off: replies follow group permissions'}</small></span>
+                </label>
             </header>
+            ${this.paused ? '<div class="wx-paused-banner" role="status">Replies are paused. Rafiq is not answering anyone on WhatsApp until you switch this off.</div>' : ''}
             <nav class="wx-tabs" role="tablist">
                 <button class="wx-tab ${this.tab === 'contacts' ? 'active' : ''}" role="tab" data-tab="contacts">${WA_ICONS.contact} Contacts</button>
                 <button class="wx-tab ${this.tab === 'groups' ? 'active' : ''}" role="tab" data-tab="groups">${WA_ICONS.group} Groups</button>
@@ -152,6 +171,7 @@ class WhatsAppManager {
             <section id="wx-body" class="wx-body"></section>
             <div id="wa-modal-overlay" class="wa-modal-overlay hidden"></div>
         </div>`;
+        const pz = root.querySelector('#wx-pause'); if (pz) pz.onchange = () => this._togglePause(pz);
         root.querySelectorAll('.wx-tab').forEach((b) => {
             b.onclick = () => { this.tab = b.dataset.tab; this._renderShell(); };
         });
