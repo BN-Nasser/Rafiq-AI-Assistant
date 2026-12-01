@@ -451,13 +451,82 @@ class ControlCenter {
                 <div id="mg-legend" style="display:flex; flex-wrap:wrap; gap:14px; margin-top:14px; font-size:.82rem; color:var(--cc-text-muted,#9aa3b2)"></div>
                 <div id="mg-detail" style="margin-top:12px; min-height:44px; padding:12px 14px; border-radius:12px; background:rgba(124,77,255,.07); border:1px solid rgba(124,77,255,.2); font-size:.9rem; line-height:1.5">Tap a dot to read it.</div>
                 <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:15px; margin-top:20px;">
-                    <div class="cc-btn cc-btn-secondary lf-soon" title="Not connected yet" aria-disabled="true" style="justify-content:center">Purge Buffer</div>
-                    <div class="cc-btn cc-btn-secondary lf-soon" title="Not connected yet" aria-disabled="true" style="justify-content:center">Optimize Graph</div>
-                    <div class="cc-btn cc-btn-primary lf-soon" title="Not connected yet" aria-disabled="true" style="justify-content:center">Compact Memory</div>
+                    <button class="cc-btn cc-btn-secondary" id="mm-purge" style="justify-content:center">Purge Old Memories</button>
+                    <button class="cc-btn cc-btn-secondary" id="mm-refresh" style="justify-content:center">Refresh Graph</button>
+                    <button class="cc-btn cc-btn-primary" id="mm-compact" style="justify-content:center">Compact (merge similar)</button>
                 </div>
             </div>
         `;
+        document.getElementById('mm-refresh').addEventListener('click', () => this.loadMemoryGraph());
+        document.getElementById('mm-purge').addEventListener('click', () => this.memMaintain('purge'));
+        document.getElementById('mm-compact').addEventListener('click', () => this.memMaintain('compact'));
         this.loadMemoryGraph();
+    }
+
+    // Purge / Compact: always preview the numbers first, delete only after a confirm.
+    async memMaintain(action) {
+        const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const label = action === 'purge' ? 'Purge Old Memories' : 'Compact Memory';
+        const what = action === 'purge' ? 'Removes memories that are old or not important.' : 'Merges memories that say the same thing. Keeps the best one of each.';
+        const layerName = { semantic: 'Facts', episodic: 'Events', preferences: 'Preferences', working: 'Working' };
+        const old = document.getElementById('mm-modal');
+        if (old) old.remove();
+        const box = document.createElement('div');
+        box.id = 'mm-modal';
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-modal', 'true');
+        box.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(8,6,16,.72);backdrop-filter:blur(6px)';
+        document.body.appendChild(box);
+        const close = () => box.remove();
+        const card = (inner) => {
+            box.innerHTML = `<div style="width:100%;max-width:460px;max-height:90vh;overflow:auto;background:#14111f;border:1px solid rgba(124,77,255,.35);border-radius:18px;padding:24px;box-shadow:0 24px 80px rgba(124,77,255,.25);color:#f1eefb">${inner}</div>`;
+        };
+        card(`<div style="font-size:1.15rem;font-weight:700">${label}</div><div style="margin-top:10px;color:#9aa3b2">Checking what would change…</div>`);
+        box.addEventListener('click', (e) => { if (e.target === box) close(); });
+        let p;
+        try {
+            const r = await fetch('/api/memory/maintenance/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
+            p = await r.json();
+            if (!r.ok) throw new Error(p.detail || p.error || 'failed');
+        } catch (e) {
+            card(`<div style="font-size:1.15rem;font-weight:700">${label}</div><div style="margin-top:10px;color:#9aa3b2">Memory is not available right now.<br>${esc(e.message)}</div><div style="margin-top:20px"><button class="cc-btn cc-btn-secondary" id="mm-x" style="width:100%;justify-content:center">Close</button></div>`);
+            document.getElementById('mm-x').onclick = close;
+            return;
+        }
+        const rows = Object.keys(p.per_layer || {}).filter((k) => p.per_layer[k] > 0)
+            .map((k) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)"><span>${esc(layerName[k] || k)}</span><b style="color:#b79cff">${p.per_layer[k]}</b></div>`).join('');
+        const stays = Object.keys(p.stays || {}).map((k) => `${esc(layerName[k] || k)} ${p.stays[k]}`).join(' · ');
+        if (!p.total) {
+            card(`<div style="font-size:1.15rem;font-weight:700">${label}</div><div style="margin-top:14px;font-size:1.05rem">Nothing to remove.</div><div style="margin-top:6px;color:#9aa3b2">Your memory is already tidy.</div><div style="margin-top:20px"><button class="cc-btn cc-btn-secondary" id="mm-x" style="width:100%;justify-content:center">Close</button></div>`);
+            document.getElementById('mm-x').onclick = close;
+            return;
+        }
+        const samples = (p.samples || []).map((s) => `<div style="padding:8px 10px;margin-top:6px;border-radius:10px;background:rgba(124,77,255,.08);font-size:.85rem"><div>${esc(s.text)}</div><div style="color:#9aa3b2;font-size:.75rem;margin-top:2px">${esc(layerName[s.layer] || s.layer)} · ${esc(s.reason)}</div></div>`).join('');
+        card(`<div style="font-size:1.15rem;font-weight:700">${label}</div>
+            <div style="margin-top:6px;color:#9aa3b2;font-size:.9rem">${what}</div>
+            <div style="margin-top:16px;font-size:2rem;font-weight:800;color:#b79cff">${p.total}<span style="font-size:.95rem;font-weight:500;color:#f1eefb"> will be deleted</span></div>
+            <div style="margin-top:8px">${rows}</div>
+            <div style="margin-top:14px;font-size:.8rem;color:#9aa3b2">Examples</div>${samples}
+            <div style="margin-top:14px;font-size:.85rem;color:#9aa3b2">Stays: ${stays}</div>
+            <div style="margin-top:6px;font-size:.8rem;color:#ff8a8a">This cannot be undone.</div>
+            <div style="display:flex;gap:12px;margin-top:20px"><button class="cc-btn cc-btn-secondary" id="mm-cancel" style="flex:1;justify-content:center">Cancel</button><button class="cc-btn cc-btn-primary" id="mm-go" style="flex:1;justify-content:center">Delete ${p.total}</button></div>`);
+        document.getElementById('mm-cancel').onclick = close;
+        document.getElementById('mm-go').onclick = async () => {
+            const go = document.getElementById('mm-go');
+            go.disabled = true;
+            go.textContent = 'Deleting…';
+            try {
+                const r = await fetch('/api/memory/maintenance/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, token: p.token }) });
+                const d = await r.json();
+                if (!r.ok) throw new Error(r.status === 409 ? 'Memory changed. Try again.' : (d.detail || d.error || 'failed'));
+                card(`<div style="font-size:1.15rem;font-weight:700">Done</div><div style="margin-top:12px;font-size:1.05rem"><b style="color:#b79cff">${d.removed}</b> memories deleted.</div><div style="margin-top:20px"><button class="cc-btn cc-btn-primary" id="mm-x" style="width:100%;justify-content:center">Close</button></div>`);
+                document.getElementById('mm-x').onclick = close;
+                this.loadMemoryGraph();
+            } catch (e) {
+                card(`<div style="font-size:1.15rem;font-weight:700">Not deleted</div><div style="margin-top:10px;color:#9aa3b2">${esc(e.message)}</div><div style="margin-top:20px"><button class="cc-btn cc-btn-secondary" id="mm-x" style="width:100%;justify-content:center">Close</button></div>`);
+                document.getElementById('mm-x').onclick = close;
+            }
+        };
     }
 
     async loadMemoryGraph() {
