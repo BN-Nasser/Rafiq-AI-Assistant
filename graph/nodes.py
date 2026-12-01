@@ -125,11 +125,21 @@ async def web_search_node(state: GraphState):
     from agents.tools.web_search import WebSearch
     
     query = state.get("scout_field") or state.get("user_input", "")
-    search_tool = WebSearch()
-    raw_results = search_tool.search(query, max_results=5)
+    from utils.tool_registry import registry_enabled, get_default_registry
+    search_error = None
+    if registry_enabled():
+        # Optional path (RAFIQ_TOOL_REGISTRY=1): timed, traced, never raises.
+        res = await get_default_registry().acall("web_search", query=query, max_results=5)
+        raw_results = res.data if res.ok else []
+        search_error = None if res.ok else res.error
+    else:
+        search_tool = WebSearch()
+        raw_results = search_tool.search(query, max_results=5)
     
     context = ""
-    if raw_results:
+    if search_error:
+        context = "Search failed. Answer without live results."
+    elif raw_results:
         for i, res in enumerate(raw_results):
             context += f"{i+1}. {res.get('title', 'Untitled')}\\nURL: {res.get('url', '')}\\nContent: {res.get('content', '')}\\n\\n"
     else:
@@ -138,7 +148,7 @@ async def web_search_node(state: GraphState):
     return {
         "search_results": raw_results,
         "search_context": context,
-        "current_action": "Search completed."
+        "current_action": "Search failed." if search_error else "Search completed."
     }
 
 
