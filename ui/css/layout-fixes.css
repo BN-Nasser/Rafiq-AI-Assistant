@@ -492,3 +492,23 @@ select:focus-visible {
         transition-duration: 0.01ms !important;
     }
 }
+
+/* ───────── 13. Control Center: WhatsApp header on phones, preview buttons ───────── */
+@media (max-width: 640px) {
+    .wa-mgr-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 18px;
+        padding: 20px;
+        border-radius: 20px;
+        margin-bottom: 20px;
+    }
+    .wa-mgr-title-row { gap: 14px; align-items: flex-start; }
+    .wa-mgr-icon { width: 48px; height: 48px; border-radius: 14px; flex-shrink: 0; }
+    .wa-mgr-icon svg { width: 24px; height: 24px; }
+    .wa-mgr-title { font-size: 1.15rem; }
+    .wa-mgr-subtitle { font-size: 0.85rem; }
+    .wa-mgr-header .wa-btn { width: 100%; justify-content: center; }
+}
+/* Buttons that are not wired to anything yet look calm, not clickable */
+.lf-soon { opacity: 0.55; cursor: not-allowed; }
