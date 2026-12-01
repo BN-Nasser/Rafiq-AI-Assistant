@@ -103,3 +103,15 @@ Each one needs Mohamed's per-item OK. Recommendations are only advice.
 - `_validate_capabilities` in `agents/router_agent/core.py` does not enforce anything.
 - Two default model providers (see section 5).
 - The May report `tests/TEST_REPORT.md` shows 6 of 16 tests passing. Tests were NOT RUN for this work.
+
+## Vendored RAGFlow code with unresolved imports (inactive, not changed)
+
+A static scan (REAL, not executed) found 26 imports in vendored RAGFlow files whose target modules are not in this repo
+(`api.db.services.*`, `api.db.joint_services.*`, and some `agents.libs.common.*` such as `config_utils`, `connection_utils`,
+`parser_config_utils`, `float_utils`, `tag_feature_utils`, `query_base`, `http_client`, `doc_store`).
+
+Files: `rag_app/{table,picture,audio,presentation,paper,naive}.py`, `deepdoc/parser/figure_parser.py`, `deepdoc/parser/tcadp_parser.py`,
+`deepdoc/vision/layout_recognizer.py` (`dla_cli`), `agents/libs/nlp/search.py`, `agents/libs/nlp/query.py`, `agents/libs/common/misc_utils.py`.
+
+Status: vendored and inactive. The default `deepdoc.parser` and `deepdoc.vision` imports do not load them; they would only fail if those parsers were called.
+No code was changed. Note: `agents/file_agent/libs` is a symlink to `tools/libs`, so a tool that skips symlinks reports many false "missing" imports.
