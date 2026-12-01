@@ -108,14 +108,15 @@ class CalendarDashboard {
         btn.disabled = true;
 
         try {
-            // In a real app, you'd call an API here.
-            // For now, we simulate success and notify user.
-            console.log('Saving event:', { title, date, time, desc });
+            // The backend has no "create event" route yet, so the event is kept on
+            // this device only (localStorage) and merged in by fetchEvents().
+            const local = JSON.parse(localStorage.getItem('rafiq_local_events') || '[]');
+            const startIso = new Date(`${date}T${time || '09:00'}`).toISOString();
+            local.push({ id: `local_${Date.now()}`, summary: title, title, description: desc,
+                         start: { dateTime: startIso }, local: true });
+            localStorage.setItem('rafiq_local_events', JSON.stringify(local));
 
-            // Artificial delay for feel
-            await new Promise(r => setTimeout(r, 1000));
-
-            alert(`Event "${title}" has been added to your Google Calendar and will sync to your mobile!`);
+            alert(`Event "${title}" saved on this device. It is not synced to Google Calendar yet.`);
             this.closeAddEvent();
             this.closeDayDetail();
 
@@ -154,7 +155,7 @@ class CalendarDashboard {
         try {
             console.log('CalendarDashboard: Fetching events...');
             const res = await window.api.getCalendarEvents();
-            this.events = Array.isArray(res) ? res : [];
+            this.events = (Array.isArray(res) ? res : []).concat(JSON.parse(localStorage.getItem('rafiq_local_events') || '[]'));
             console.log(`CalendarDashboard: Successfully fetched ${this.events.length} events`);
         } catch (e) {
             console.error('CalendarDashboard: API Fetch Error:', e);
