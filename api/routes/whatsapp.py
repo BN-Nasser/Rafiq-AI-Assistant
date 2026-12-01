@@ -11,6 +11,7 @@ import json
 import os
 import httpx
 from utils import contact_groups as cg
+from utils import contact_directory as cdir
 
 router = APIRouter(prefix="/api/whatsapp", tags=["whatsapp"])
 
@@ -72,6 +73,26 @@ class BulkSendRequest(BaseModel):
     message: str
     media_path: Optional[str] = None
     approval_token: Optional[str] = None   # from /groups/send-preview
+
+
+class ContactSyncRequest(BaseModel):
+    source: str = "bridge"            # "bridge" (WhatsApp contacts) or "vcf" (pasted/uploaded .vcf text)
+    vcf: Optional[str] = None
+    default_country_code: str = ""    # e.g. "20": turns local numbers starting with 0 into full numbers
+    numbers: Optional[List[str]] = None   # import only these (default: every new contact)
+
+
+async def _source_contacts(req: "ContactSyncRequest") -> list:
+    if req.source == "vcf":
+        if not (req.vcf or "").strip():
+            raise HTTPException(status_code=400, detail="empty_vcf")
+        return cdir.parse_vcf(req.vcf, req.default_country_code)
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            resp = await client.get(f"{WA_BRIDGE_URL}/contacts")
+            return resp.json().get("contacts", [])
+    except Exception:
+        raise HTTPException(status_code=502, detail="bridge_unreachable")
 
 
 class GroupSendPreviewRequest(BaseModel):
@@ -345,6 +366,40 @@ async def group_send(req: GroupSendRequest):
             return resp.json()
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/directory")
+async def contacts_directory(q: str = ""):
+    """Saved contacts with live search by name or number. Each contact lists its group names."""
+    saved = cdir.load()["contacts"]
+    groups = _load_whitelist().get("groups", [])
+    found = cdir.search(saved, q, groups)
+    return {"contacts": found, "shown": len(found), "total": len(saved)}
+
+
+@router.post("/directory/sync-preview")
+async def contacts_sync_preview(req: ContactSyncRequest):
+    """Compare the source with saved contacts. Changes nothing."""
+    source = await _source_contacts(req)
+    diff = cdir.diff_contacts(cdir.load()["contacts"], source, "vcf" if req.source == "vcf" else "whatsapp")
+    return {**diff, "source": req.source, "source_count": len(source)}
+
+
+@router.post("/directory/sync-apply")
+async def contacts_sync_apply(req: ContactSyncRequest):
+    """Import only the contacts that are not saved yet. Saved contacts and group members stay as they are."""
+    source = await _source_contacts(req)
+    data = cdir.load()
+    diff = cdir.diff_contacts(data["contacts"], source, "vcf" if req.source == "vcf" else "whatsapp")
+    new = diff["new"]
+    if req.numbers is not None:
+        keep = [cg.digits(n) for n in req.numbers]
+        new = [c for c in new if any(cg.same_number(c["number"], k) for k in keep)]
+    merged = cdir.merge_new(data, new)
+    if merged["added_count"]:
+        cdir.save(merged["data"])
+    return {"added_count": merged["added_count"], "added": merged["added"],
+            "total": len(merged["data"]["contacts"])}
 
 
 @router.get("/summary")
