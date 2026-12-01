@@ -1,7 +1,7 @@
 
 from fastapi import APIRouter
 from .routes import file, email, memory, execution, integration, system, whatsapp, meeting
-from .routes import webhooks
+from .routes import webhooks, memory_graph
 
 # Main Router
 router = APIRouter()
@@ -10,6 +10,7 @@ router = APIRouter()
 router.include_router(file.router)
 router.include_router(email.router)
 router.include_router(memory.router)
+router.include_router(memory_graph.router)
 router.include_router(execution.router)
 router.include_router(integration.router)
 router.include_router(system.router)
