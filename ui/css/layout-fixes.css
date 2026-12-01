@@ -1,0 +1,93 @@
+/* ui/css/layout-fixes.css - responsive fixes, loaded LAST so it wins over styles.css.
+   Presentation only: no markup or JavaScript behaviour is changed.
+   Fixes: (1) landing hero overflowed short screens and hid the welcome text,
+          (2) the sidebar did not shrink on narrow screens, (3) reduced-motion support. */
+
+/* 1. Landing hero scales with the window height instead of a fixed 500px */
+.landing-state {
+    margin-top: 0;
+    min-height: min-content;
+    padding: 12px 0;
+}
+.landing-state .glowing-logo {
+    width: min(420px, 30vh) !important;
+    height: min(420px, 30vh) !important;
+}
+.landing-logo {
+    font-size: clamp(2.5rem, 9vh, 6.5rem);
+    letter-spacing: clamp(0.12em, 1.4vw, 0.3em);
+    margin-top: -12px;
+}
+.landing-subtitle {
+    font-size: clamp(0.9rem, 2vh, 1.1rem);
+    margin-bottom: 12px;
+}
+.landing-welcome-text {
+    font-size: clamp(0.95rem, 2.2vh, 1.2rem);
+    padding: 0 12px;
+}
+.chat-messages {
+    padding: clamp(16px, 3vh, 40px);
+}
+
+/* 2. Narrow screens: sidebar becomes an icon rail */
+@media (max-width: 820px) {
+    .sidebar {
+        width: 64px;
+        min-width: 64px;
+    }
+    .sidebar-top .sidebar-logo,
+    .sidebar-top .glowing-logo,
+    .sidebar .nav-label,
+    .sidebar .history-list,
+    .sidebar .sidebar-bottom {
+        display: none;
+    }
+    .sidebar .new-chat-btn,
+    .sidebar .nav-item {
+        font-size: 0;
+        justify-content: center;
+        padding: 12px 0;
+        gap: 0;
+    }
+    .sidebar .nav-icon {
+        width: 22px;
+        height: 22px;
+        margin: 0;
+    }
+    .landing-state .glowing-logo {
+        width: min(200px, 18vh) !important;
+        height: min(200px, 18vh) !important;
+    }
+    .landing-logo {
+        font-size: clamp(2rem, 6vh, 3.2rem);
+        margin-top: 0;
+    }
+    .landing-welcome-text {
+        font-size: 0.9rem;
+    }
+    .input-top-area {
+        flex-wrap: wrap;
+    }
+    .chat-textarea {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+    .input-toolbar {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .input-box-container.professional-box {
+        max-width: 100%;
+        padding: 12px 14px;
+        border-radius: 16px;
+    }
+}
+
+/* 3. Respect the OS "reduce motion" setting */
+@media (prefers-reduced-motion: reduce) {
+    .landing-logo,
+    .landing-welcome-text {
+        animation: none;
+    }
+}
