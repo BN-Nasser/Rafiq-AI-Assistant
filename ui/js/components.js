@@ -117,6 +117,15 @@ export function renderCodeBlock(code, lang) {
     runBtn.style.gap = '6px';
     runBtn.onclick = () => window.dispatchEvent(new CustomEvent('run-code', { detail: { code, lang } }));
 
+    // Header layout: language label on the left, Copy / Run buttons on the right.
+    // (leftSide / rightSide were used but never created, which threw a ReferenceError
+    // for every fenced code block in a chat reply.)
+    const leftSide = createElement('div', 'code-cell-left');
+    leftSide.appendChild(langSpan);
+    const rightSide = createElement('div', 'code-cell-right');
+    rightSide.style.display = 'flex';
+    rightSide.style.alignItems = 'center';
+    rightSide.style.gap = '12px';
     rightSide.appendChild(copyBtn);
     rightSide.appendChild(runBtn);
     
@@ -143,7 +152,7 @@ export function renderCodeBlock(code, lang) {
         try {
             const validLang = hljs.getLanguage(lang) ? lang : null;
             if (validLang) {
-                highlighted = hljs.highlight(lang, code).value;
+                highlighted = hljs.highlight(code, { language: lang }).value; // highlight.js v11 signature (the page loads 11.9)
             } else {
                 highlighted = hljs.highlightAuto(code).value;
             }
