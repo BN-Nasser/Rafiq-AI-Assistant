@@ -1,7 +1,21 @@
+"""graph/state.py - the shared state dictionary that flows through every graph node.
+
+What it does:
+    Declares GraphState, a TypedDict. Each node reads what it needs and returns a
+    dict of only the keys it changes; LangGraph merges that into the state.
+
+Key groups (see the comments inside the class):
+    input, files, session, router, memory, response, report, briefing, scout,
+    file analysis, code and computer use, task, email and meeting, pipeline control,
+    agent chaining, and the SSE emitter used to stream progress to the UI.
+
+Built by: graph/state_factory.py (create_initial_state).
+"""
 from typing import TypedDict, Optional, List, Dict, Any
 
 
 class GraphState(TypedDict):
+    """All keys a node may read or write. Most values are Optional because a request fills them in step by step."""
 
     # --- input ---
     user_input: str
