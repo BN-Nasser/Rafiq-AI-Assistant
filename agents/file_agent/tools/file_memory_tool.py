@@ -9,10 +9,8 @@ from chromadb.config import Settings
 
 class FileMemoryTool:
     def __init__(self):
-        self.client = chromadb.PersistentClient(
-            path="./data/memory",
-            settings=Settings(anonymized_telemetry=False)
-        )
+        from utils.chromadb_singleton import get_chroma_client
+        self.client = get_chroma_client("./data/memory")
         self.collection = self.client.get_or_create_collection(name="rafiq_files")
         from utils.helpers import get_sentence_transformer
         self.model = get_sentence_transformer()
