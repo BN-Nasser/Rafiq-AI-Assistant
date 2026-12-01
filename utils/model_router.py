@@ -10,9 +10,12 @@ from tenacity import (
     stop_after_attempt,
     wait_exponential,
     retry_if_exception_type,
+    retry_if_exception,
     before_sleep_log
 )
 import logging
+
+from utils.trace import trace_step
 
 logger = logging.getLogger("Rafiq.ModelRouter")
 
@@ -21,9 +24,17 @@ class SafeLLMWrapper:
 
   Includes automatic retry logic for rate limits and temporary failures.
   """
-  def __init__(self, llm, provider: str | None = None):
+  def __init__(self, llm, provider: str | None = None, fallback=None):
     self.llm = llm
     self.provider = provider
+    # Optional second model used only when the main one keeps failing.
+    self.fallback = fallback
+
+  @staticmethod
+  def _is_permanent_error(exception) -> bool:
+    """Errors a retry cannot fix (bad key, bad request). Do not retry these."""
+    err_str = str(exception).lower()
+    return any(m in err_str for m in ("401", "403", "invalid_api_key", "invalid api key", "permission_denied", "unauthorized"))
 
   def _sanitize_kwargs(self, kwargs: dict) -> dict:
     if not kwargs:
@@ -40,7 +51,7 @@ class SafeLLMWrapper:
     kwargs = self._sanitize_kwargs(kwargs)
     
     @retry(
-        retry=retry_if_exception_type(Exception),
+        retry=retry_if_exception(lambda e: not SafeLLMWrapper._is_permanent_error(e)),
         stop=stop_after_attempt(3),
         wait=wait_exponential(multiplier=1, min=2, max=10),
         retry_error_callback=lambda state: state.outcome.result(), # type: ignore
@@ -56,8 +67,13 @@ class SafeLLMWrapper:
         raise e
     
     try:
-      return _do_invoke()
+      with trace_step("llm.invoke", provider=self.provider):
+        return _do_invoke()
     except Exception as e:
+      if self.fallback is not None and not self._is_permanent_error(e):
+        logger.warning(f"{self.provider} failed ({type(e).__name__}); using fallback model.")
+        with trace_step("llm.invoke.fallback", provider=self.provider):
+          return self.fallback.invoke(*args, **kwargs)
       # If still failing after retries, wrap in a friendly message if it's a quota issue
       if self._is_rate_limit_error(e):
         raise Exception(f"Quota Exceeded: {self.provider} API rate limit reached. Please try again in a few minutes.") from e
@@ -454,5 +470,4 @@ def reload_model_router():
   clear_all_cooldowns()
   _instance = None
   return get_model_router(force_reload=True)
-
 
