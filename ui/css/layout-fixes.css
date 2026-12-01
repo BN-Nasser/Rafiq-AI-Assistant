@@ -443,3 +443,52 @@
 #refresh-connections-btn.spinning svg {
     animation: lf-spin 0.9s linear infinite;
 }
+
+/* ───────── 12. Premium polish: focus, hover, motion, text balance ───────── */
+:root { --lf-accent: #8b5cf6; --lf-ease: cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* Clear keyboard focus everywhere (mouse users do not see it) */
+button:focus-visible, a:focus-visible, [role="button"]:focus-visible,
+select:focus-visible {
+    outline: 2px solid var(--lf-accent);
+    outline-offset: 2px;
+}
+
+/* Icon buttons: soft lift on hover, press feedback on click */
+.action-icon-btn, .voice-action-btn {
+    transition: background-color 0.2s var(--lf-ease), color 0.2s var(--lf-ease),
+                transform 0.2s var(--lf-ease), box-shadow 0.2s var(--lf-ease);
+}
+.action-icon-btn:hover, .voice-action-btn:hover { transform: translateY(-1px); }
+.action-icon-btn:active, .voice-action-btn:active { transform: translateY(0) scale(0.96); }
+
+/* Sidebar rows: same smooth hover as the buttons */
+.nav-item, .history-item {
+    transition: background-color 0.2s var(--lf-ease), color 0.2s var(--lf-ease);
+}
+
+/* Chat box: a calm glow while typing */
+.input-box-container {
+    transition: border-color 0.25s var(--lf-ease), box-shadow 0.25s var(--lf-ease);
+}
+.input-box-container:focus-within {
+    border-color: rgba(139, 92, 246, 0.55);
+    box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.12), 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+/* Welcome text: balanced lines instead of one orphan word */
+.landing-welcome-text {
+    text-wrap: balance;
+}
+
+/* Thin, quiet scrollbars */
+* { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.18) transparent; }
+
+/* Respect users who ask for less motion */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
