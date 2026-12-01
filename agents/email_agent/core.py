@@ -762,10 +762,8 @@ class MemoryClient:
                 "Install chromadb or run without memory features."
             )
         if self._collection is None:
-            kwargs = {"path": CHROMA_PATH}
-            if ChromaSettings:
-                kwargs["settings"] = ChromaSettings(anonymized_telemetry=False)
-            client = chromadb.PersistentClient(**kwargs)
+            from utils.chromadb_singleton import get_chroma_client
+            client = get_chroma_client(CHROMA_PATH)
             self._collection = client.get_or_create_collection(
                 name=CHROMA_COLLECTION,
                 metadata={"hnsw:space": "cosine"},
