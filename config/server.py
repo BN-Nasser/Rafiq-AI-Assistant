@@ -639,8 +639,13 @@ async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundT
         owner_number = os.environ.get("WHATSAPP_OWNER_NUMBER", "***REMOVED***")
         sender_number = payload.get("senderNumber") or std_input.sender_id
         if owner_number and not sender_number.startswith(owner_number):
-            logger.info(f"[WhatsApp] Ignored message from unauthorized sender: {std_input.sender_id} (number: {sender_number})")
-            return
+            # Contact groups with "reply" ON may also get replies (OFF by default, owner always allowed)
+            from utils.contact_groups import sender_may_reply
+            if sender_may_reply(sender_number):
+                pass
+            else:
+              logger.info(f"[WhatsApp] Ignored message from unauthorized sender: {std_input.sender_id} (number: {sender_number})")
+              return
         
         typing_active = True
         async def keep_typing():
