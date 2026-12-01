@@ -15,9 +15,9 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install only what the offline tests need
-        run: pip install "tenacity<9" pytest langgraph
+        run: pip install "tenacity<9" pytest langgraph fastapi httpx
       - name: Agent checks (fake models) and pipeline routing (fake nodes)
-        run: python -m pytest tests/test_agent_evals.py tests/test_pipeline_offline.py tests/test_recovery_offline.py -q -p no:cacheprovider --noconftest
+        run: python -m pytest tests/test_agent_evals.py tests/test_pipeline_offline.py tests/test_recovery_offline.py tests/test_contact_groups_offline.py tests/test_contact_groups_api_offline.py -q -p no:cacheprovider --noconftest
       - name: UI scripts parse
         run: |
           for f in ui/js/*.js ui/js/dashboards/*.js; do node --check "$f" || exit 1; done
