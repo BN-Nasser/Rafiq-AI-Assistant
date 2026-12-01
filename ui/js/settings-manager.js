@@ -129,7 +129,7 @@ class SettingsManager {
             updateCard(3, 'github', '#ffffff', 'Access Granted', 'Rafiq can access your GitHub repositories.');
             
             // Start WhatsApp Polling if needed
-            if (status.whatsapp.enabled && status.whatsapp.status !== 'connected') {
+            if (status?.whatsapp?.enabled && status.whatsapp.status !== 'connected') {
                 this.pollWhatsAppStatus();
             }
 
