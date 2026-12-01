@@ -137,3 +137,79 @@
         animation: none;
     }
 }
+
+/* 4. Interests modal: search icon no longer overlaps the placeholder; Save button gets the primary style */
+.search-input-wrapper .search-icon {
+    left: 14px;
+    pointer-events: none;
+}
+#interest-search {
+    padding-left: 44px !important;
+}
+#save-interests.primary-btn {
+    flex: 0 0 auto;
+    min-width: 160px;
+    padding: 0.8rem 1.8rem;
+    font-size: 1rem;
+    background: linear-gradient(135deg, #6c5ce7, #4f46e5) !important;
+    color: #fff;
+    border: 0;
+    border-radius: 12px;
+    box-shadow: 0 6px 20px rgba(108, 92, 231, 0.35);
+}
+#save-interests.primary-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 26px rgba(108, 92, 231, 0.5);
+}
+
+/* 5. Calendar on phones: stack the sidebar above the month grid so nothing is cut off */
+@media (max-width: 768px) {
+    .calendar-dashboard {
+        flex-direction: column;
+        width: 94vw;
+        height: 90vh;
+        overflow-y: auto;
+    }
+    .calendar-sidebar {
+        width: auto;
+        gap: 14px;
+        padding: 18px 20px;
+        border-right: 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        flex: 0 0 auto;
+    }
+    .calendar-main {
+        padding: 18px 12px;
+        min-width: 0;
+    }
+    .calendar-month-selector {
+        gap: 10px;
+    }
+    .calendar-month-selector h1 {
+        font-size: 1.3rem;
+        min-width: 0;
+    }
+}
+
+/* 6. Empty states (email list etc.) are centered with a calmer look */
+.email-panel-body > div[style*="text-align:center"] {
+    padding: 60px 18px !important;
+    font-size: 0.95rem;
+    letter-spacing: 0.01em;
+}
+
+/* 7. Interests on phones: give the topic grid room and stack the footer */
+@media (max-width: 480px) {
+    .interests-panel .modal-footer,
+    .interests-panel .modal-actions {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+    }
+    #save-interests.primary-btn {
+        width: 100%;
+    }
+    .interests-panel .modal-body {
+        min-height: 240px;
+    }
+}
