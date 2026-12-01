@@ -1160,7 +1160,7 @@ async def generate_task_plan(request: Request):
     if not tasks_text:
         return JSONResponse(status_code=400, content={"error": "No tasks provided"})
     
-    from agents.task_runner.engine import TaskExecutionEngine
+    from agents.services.task_runner.engine import TaskExecutionEngine
     
     all_tasks = []
     for task_item in tasks_text:
