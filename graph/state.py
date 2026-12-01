@@ -58,6 +58,7 @@ class GraphState(TypedDict):
 
     # --- response ---
     chat_reply: Optional[str]
+    group_persona: Optional[Dict[str, Any]]
     attachment: Optional[str]
     voice_reply_path: Optional[str]
     preferred_voice: Optional[str]
