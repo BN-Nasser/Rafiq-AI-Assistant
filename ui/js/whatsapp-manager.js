@@ -1,6 +1,6 @@
 /**
- * WhatsApp Whitelist Group Manager — Premium UI
- * Manages broadcast groups with per-group settings, contact/group search, and personalities.
+ * WhatsApp section: contacts directory, groups with permissions, sync, send to group.
+ * Every control calls a real /api/whatsapp route. Sending always needs a reviewed approval.
  */
 
 const WA_ICONS = {
@@ -17,326 +17,510 @@ const WA_ICONS = {
     bot: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><circle cx="8" cy="16" r="1" fill="currentColor"/><circle cx="16" cy="16" r="1" fill="currentColor"/></svg>`,
     close: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
     check: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>`,
+    sync: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>`,
+};
+
+// ── helpers ──────────────────────────────────────
+const wxEsc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const wxInitials = (name) => {
+    const parts = String(name || '?').replace(/^\+/, '').trim().split(/\s+/).filter(Boolean);
+    const a = (parts[0] || '?')[0] || '?';
+    const b = parts.length > 1 ? parts[parts.length - 1][0] : '';
+    return (a + b).toUpperCase();
+};
+const wxHue = (seed) => {
+    let h = 0;
+    for (const ch of String(seed)) h = (h * 31 + ch.codePointAt(0)) % 360;
+    return 252 + (h % 24);   // purple family only
+};
+const wxAvatar = (name, seed, cls = '') =>
+    `<div class="wx-avatar ${cls}" style="--h:${wxHue(seed || name)}" aria-hidden="true">${wxEsc(wxInitials(name))}</div>`;
+const wxDigits = (v) => String(v || '').split('@')[0].replace(/\D/g, '');
+const wxNum = (n) => { const d = wxDigits(n); return d ? '+' + d : ''; };
+const wxMark = (text, q) => {
+    const t = String(text ?? '');
+    const k = (q || '').trim().toLowerCase();
+    if (!k) return wxEsc(t);
+    const at = t.toLowerCase().indexOf(k);
+    if (at < 0) return wxEsc(t);
+    return wxEsc(t.slice(0, at)) + '<mark>' + wxEsc(t.slice(at, at + k.length)) + '</mark>' + wxEsc(t.slice(at + k.length));
+};
+const WX_ERRORS = {
+    bridge_unreachable: 'WhatsApp is not connected. Start the WhatsApp bridge, or import a .vcf contacts file instead.',
+    empty_vcf: 'Choose a .vcf file first.',
+    send_not_allowed: 'Sending to this group is turned off.',
+    token_expired: 'The approval expired. Review the message again.',
+    approval_mismatch: 'The message or the members changed after the review. Review it again.',
+    bad_token: 'The approval is not valid. Review the message again.',
+    empty_message: 'Write a message first.',
+    empty_group: 'This group has no members.',
 };
 
 class WhatsAppManager {
     constructor() {
         this.groups = [];
-        this.waContacts = [];
-        this.waGroups = [];
-        this.contactsLoaded = false;
+        this.contacts = [];
+        this.total = 0;
+        this.query = '';
+        this.tab = 'contacts';
+        this.root = null;
+        this.waGroups = null;
+        this._timer = null;
+        this._seq = 0;
     }
 
-    async loadData() {
+    // ── api ─────────────────────────────────────
+    async _api(path, opts = {}) {
         try {
-            const resp = await fetch('/api/whatsapp/whitelist');
-            const data = await resp.json();
-            this.groups = data.groups || [];
-        } catch (e) { console.error('WA whitelist load error:', e); }
+            const init = { method: opts.method || 'GET' };
+            if (opts.body !== undefined) {
+                init.headers = { 'Content-Type': 'application/json' };
+                init.body = JSON.stringify(opts.body);
+            }
+            const resp = await fetch('/api/whatsapp' + path, init);
+            let data = null;
+            try { data = await resp.json(); } catch (_) { data = null; }
+            const detail = data && typeof data.detail === 'string' ? data.detail : '';
+            return { ok: resp.ok, status: resp.status, data, error: resp.ok ? '' : (WX_ERRORS[detail] || detail || 'Something went wrong. Try again.') };
+        } catch (e) {
+            return { ok: false, status: 0, data: null, error: 'Could not reach the server.' };
+        }
+    }
+
+    async loadGroups() {
+        const r = await this._api('/whitelist');
+        this.groups = (r.data && r.data.groups) || [];
     }
 
     async loadContacts() {
-        if (this.contactsLoaded) return;
-        try {
-            const [cResp, gResp] = await Promise.all([
-                fetch('/api/whatsapp/contacts'),
-                fetch('/api/whatsapp/wa-groups')
-            ]);
-            const cData = await cResp.json();
-            const gData = await gResp.json();
-            this.waContacts = cData.contacts || [];
-            this.waGroups = gData.groups || [];
-            this.contactsLoaded = true;
-        } catch (e) { console.error('WA contacts load error:', e); }
+        const seq = ++this._seq;
+        const r = await this._api('/directory?q=' + encodeURIComponent(this.query));
+        if (seq !== this._seq) return;
+        this.contacts = (r.data && r.data.contacts) || [];
+        this.total = (r.data && r.data.total) || 0;
     }
 
+    async _saveGroup(idx, patch) {
+        return this._api('/whitelist/' + idx, { method: 'PUT', body: patch });
+    }
+
+    _toast(text, bad = false) {
+        const root = this.root;
+        if (!root) return;
+        let t = root.querySelector('.wx-toast');
+        if (!t) { t = document.createElement('div'); t.className = 'wx-toast'; t.setAttribute('role', 'status'); root.appendChild(t); }
+        t.textContent = text;
+        t.classList.toggle('wx-toast-bad', bad);
+        t.classList.add('show');
+        clearTimeout(this._toastTimer);
+        this._toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+    }
+
+    // ── shell ───────────────────────────────────
     async render(container) {
-        container.innerHTML = `<div style="color:var(--cc-text-muted);padding:20px;">Loading WhatsApp data...</div>`;
-        await this.loadData();
-        this._renderMain(container);
+        this.root = container;
+        container.innerHTML = '<div class="wx-loading">Loading WhatsApp…</div>';
+        await Promise.all([this.loadGroups(), this.loadContacts()]);
+        this._renderShell();
     }
 
-    _renderMain(container) {
-        const groupCards = this.groups.map((g, i) => this._groupCard(g, i)).join('');
-        container.innerHTML = `
-            <div style="display: flex; flex-direction: column; width: 100%; height: 100%; animation: waFadeIn 0.4s ease-out;">
-                <div class="wa-mgr-header">
-                    <div class="wa-mgr-title-row">
-                        <div class="wa-mgr-icon">${WA_ICONS.wa}</div>
-                        <div>
-                            <div class="wa-mgr-title">WhatsApp Group Management</div>
-                            <div class="wa-mgr-subtitle">Create custom broadcast groups and manage Rafiq replies for each group</div>
-                        </div>
-                    </div>
-                    <button class="wa-btn wa-btn-primary" id="wa-create-group-btn">${WA_ICONS.add} Create New Group</button>
-                </div>
-                <div class="wa-groups-list" id="wa-groups-list">
-                    ${groupCards || '<div class="wa-empty-state"><div class="wa-empty-icon">${WA_ICONS.group}</div><div>No groups yet — Create your first broadcast group</div></div>'}
-                </div>
-                <div id="wa-modal-overlay" class="wa-modal-overlay hidden"></div>
-            </div>
-        `;
-        // fix empty state if no groups
-        if (this.groups.length === 0) {
-            document.getElementById('wa-groups-list').innerHTML = `
-                <div class="wa-empty-state">
-                    <div class="wa-empty-icon">${WA_ICONS.group}</div>
-                    <div class="wa-empty-title">No Groups Yet</div>
-                    <div class="wa-empty-subtitle">Create your first broadcast group to customize Rafiq's behavior for specific contacts.</div>
-                </div>`;
-        }
-
-        document.getElementById('wa-create-group-btn').onclick = () => this._showCreateGroupModal(container);
-        container.querySelectorAll('.wa-group-settings-btn').forEach(btn => {
-            btn.onclick = () => this._showGroupSettings(container, parseInt(btn.dataset.idx));
-        });
-        container.querySelectorAll('.wa-group-add-btn').forEach(btn => {
-            btn.onclick = () => this._showAddMemberModal(container, parseInt(btn.dataset.idx));
-        });
-        container.querySelectorAll('.wa-group-delete-btn').forEach(btn => {
-            btn.onclick = () => this._deleteGroup(container, parseInt(btn.dataset.idx));
-        });
-        container.querySelectorAll('.wa-member-remove').forEach(btn => {
-            btn.onclick = () => this._removeMember(container, parseInt(btn.dataset.gidx), parseInt(btn.dataset.midx));
-        });
+    async _renderMain(container) {   // kept for older callers
+        this.root = container || this.root;
+        await this.loadGroups();
+        this._renderShell();
     }
 
-    _groupCard(g, idx) {
-        const memberChips = (g.members || []).map((m, mi) => `
-            <div class="wa-member-chip ${m.type === 'wa_group' ? 'wa-chip-group' : ''}">
-                <span class="wa-chip-icon">${m.type === 'wa_group' ? WA_ICONS.group : WA_ICONS.contact}</span>
-                <span class="wa-chip-name">${m.name}</span>
-                <button class="wa-chip-remove wa-member-remove" data-gidx="${idx}" data-midx="${mi}">${WA_ICONS.close}</button>
-            </div>
-        `).join('');
-        const autoReply = g.auto_reply !== false;
-        const displayName = g.display_name || 'Rafiq';
-        const personality = g.personality || 'default';
-        return `
-        <div class="wa-group-card">
-            <div class="wa-group-top">
-                <div class="wa-group-name-row">
-                    <div class="wa-group-badge">${WA_ICONS.group}</div>
-                    <div class="wa-group-name">${g.name}</div>
-                    <div class="wa-group-count">${(g.members||[]).length} members</div>
+    _renderShell() {
+        const root = this.root;
+        root.innerHTML = `
+        <div class="wx">
+            <header class="wx-hero">
+                <div class="wx-hero-icon">${WA_ICONS.wa}</div>
+                <div class="wx-hero-text">
+                    <h2>WhatsApp</h2>
+                    <p>Your contacts, your groups, and who Rafiq may talk to.</p>
                 </div>
-                <div class="wa-group-actions">
-                    <button class="wa-icon-btn wa-group-add-btn" data-idx="${idx}" title="Add Member">${WA_ICONS.add}</button>
-                    <button class="wa-icon-btn wa-group-settings-btn" data-idx="${idx}" title="Group Settings">${WA_ICONS.settings}</button>
-                    <button class="wa-icon-btn wa-icon-btn-danger wa-group-delete-btn" data-idx="${idx}" title="Delete Group">${WA_ICONS.trash}</button>
+                <div class="wx-stats">
+                    <div><b id="wx-stat-c">${this.total}</b><span>contacts</span></div>
+                    <div><b id="wx-stat-g">${this.groups.length}</b><span>groups</span></div>
                 </div>
-            </div>
-            <div class="wa-group-tags">
-                <span class="wa-tag ${autoReply ? 'wa-tag-active' : 'wa-tag-muted'}">${WA_ICONS.reply} ${autoReply ? 'Auto Reply' : 'Send Only'}</span>
-                <span class="wa-tag wa-tag-muted">${WA_ICONS.bot} ${displayName}</span>
-                <span class="wa-tag wa-tag-muted">${WA_ICONS.edit} ${personality === 'default' ? 'Default Personality' : personality}</span>
-            </div>
-            <div class="wa-members-row">${memberChips || '<span style="color:var(--cc-text-muted);font-size:0.8rem;">No members yet</span>'}</div>
+            </header>
+            <nav class="wx-tabs" role="tablist">
+                <button class="wx-tab ${this.tab === 'contacts' ? 'active' : ''}" role="tab" data-tab="contacts">${WA_ICONS.contact} Contacts</button>
+                <button class="wx-tab ${this.tab === 'groups' ? 'active' : ''}" role="tab" data-tab="groups">${WA_ICONS.group} Groups</button>
+            </nav>
+            <section id="wx-body" class="wx-body"></section>
+            <div id="wa-modal-overlay" class="wa-modal-overlay hidden"></div>
         </div>`;
+        root.querySelectorAll('.wx-tab').forEach((b) => {
+            b.onclick = () => { this.tab = b.dataset.tab; this._renderShell(); };
+        });
+        if (this.tab === 'contacts') this._renderContacts(); else this._renderGroups();
     }
 
-    // ── Create Group Modal ──────────────────────────
-    _showCreateGroupModal(container) {
-        const overlay = document.getElementById('wa-modal-overlay');
-        overlay.innerHTML = `
-        <div class="wa-modal">
-            <div class="wa-modal-header">
-                <div class="wa-modal-title">${WA_ICONS.add} Create New Group</div>
-                <button class="wa-icon-btn wa-modal-close">${WA_ICONS.close}</button>
-            </div>
-            <div class="wa-modal-body">
-                <label class="wa-label">Group Name</label>
-                <input type="text" id="wa-new-group-name" class="wa-input" placeholder="e.g. Family, Friends, Work..." autofocus>
-            </div>
-            <div class="wa-modal-footer">
-                <button class="wa-btn wa-btn-secondary wa-modal-close">Cancel</button>
-                <button class="wa-btn wa-btn-primary" id="wa-confirm-create">${WA_ICONS.check} Create</button>
-            </div>
-        </div>`;
-        overlay.classList.remove('hidden');
-        overlay.querySelectorAll('.wa-modal-close').forEach(b => b.onclick = () => overlay.classList.add('hidden'));
-        document.getElementById('wa-confirm-create').onclick = async () => {
-            const name = document.getElementById('wa-new-group-name').value.trim();
-            if (!name) return;
-            await fetch('/api/whatsapp/whitelist', {
-                method: 'POST', headers: {'Content-Type':'application/json'},
-                body: JSON.stringify({name, members: []})
-            });
-            overlay.classList.add('hidden');
-            await this.loadData();
-            this._renderMain(container);
-        };
+    _stats() {
+        const c = this.root.querySelector('#wx-stat-c'); if (c) c.textContent = this.total;
+        const g = this.root.querySelector('#wx-stat-g'); if (g) g.textContent = this.groups.length;
     }
 
-    // ── Add Member Modal (Contact or WA Group picker with search) ──
-    async _showAddMemberModal(container, groupIdx) {
-        await this.loadContacts();
-        const overlay = document.getElementById('wa-modal-overlay');
-        overlay.innerHTML = `
-        <div class="wa-modal wa-modal-lg">
-            <div class="wa-modal-header">
-                <div class="wa-modal-title">${WA_ICONS.add} Add Member</div>
-                <button class="wa-icon-btn wa-modal-close">${WA_ICONS.close}</button>
-            </div>
-            <div class="wa-modal-tabs">
-                <button class="wa-tab-btn active" data-type="contact">${WA_ICONS.contact} Contacts</button>
-                <button class="wa-tab-btn" data-type="wa_group">${WA_ICONS.group} WhatsApp Groups</button>
-            </div>
-            <div class="wa-modal-body" style="padding-top:0">
-                <div class="wa-search-box">
+    _overlay() { return this.root.querySelector('#wa-modal-overlay'); }
+    _closeOverlay() { this._overlay().classList.add('hidden'); this._overlay().innerHTML = ''; }
+    _openOverlay(html) {
+        const o = this._overlay();
+        o.innerHTML = html;
+        o.classList.remove('hidden');
+        o.querySelectorAll('.wa-modal-close').forEach((b) => { b.onclick = () => this._closeOverlay(); });
+        o.onclick = (e) => { if (e.target === o) this._closeOverlay(); };
+        return o;
+    }
+
+    // ── contacts tab ────────────────────────────
+    _renderContacts() {
+        const body = this.root.querySelector('#wx-body');
+        body.innerHTML = `
+            <div class="wx-toolbar">
+                <label class="wx-search">
                     ${WA_ICONS.search}
-                    <input type="text" id="wa-member-search" class="wa-search-input" placeholder="Search by name...">
-                </div>
-                <div id="wa-picker-list" class="wa-picker-list"></div>
+                    <input id="wx-q" type="search" autocomplete="off" spellcheck="false" placeholder="Search by name or number" value="${wxEsc(this.query)}" aria-label="Search contacts">
+                    <span class="wx-count" id="wx-count"></span>
+                </label>
+                <button class="wx-btn wx-btn-primary" id="wx-sync">${WA_ICONS.sync} Sync contacts</button>
             </div>
-        </div>`;
-        overlay.classList.remove('hidden');
-        overlay.querySelectorAll('.wa-modal-close').forEach(b => b.onclick = () => overlay.classList.add('hidden'));
+            <div id="wx-grid" class="wx-grid"></div>`;
+        const q = body.querySelector('#wx-q');
+        q.oninput = () => {
+            this.query = q.value;
+            clearTimeout(this._timer);
+            this._timer = setTimeout(async () => { await this.loadContacts(); this._paintGrid(); }, 140);
+        };
+        body.querySelector('#wx-sync').onclick = () => this._showSync();
+        this._paintGrid();
+    }
 
-        let currentType = 'contact';
-        const existing = new Set((this.groups[groupIdx]?.members || []).map(m => m.id));
+    _paintGrid() {
+        const grid = this.root.querySelector('#wx-grid');
+        if (!grid) return;
+        this._stats();
+        const count = this.root.querySelector('#wx-count');
+        if (count) count.textContent = this.query ? `${this.contacts.length} of ${this.total}` : (this.total ? `${this.total}` : '');
+        if (!this.contacts.length) {
+            grid.innerHTML = this.total === 0
+                ? `<div class="wx-empty"><div class="wx-empty-icon">${WA_ICONS.contact}</div><h3>No contacts saved yet</h3><p>Sync to bring in your WhatsApp contacts, or import a .vcf file.</p><button class="wx-btn wx-btn-primary" id="wx-empty-sync">${WA_ICONS.sync} Sync contacts</button></div>`
+                : `<div class="wx-empty"><div class="wx-empty-icon">${WA_ICONS.search}</div><h3>No match</h3><p>Nothing matches "${wxEsc(this.query)}".</p></div>`;
+            const b = grid.querySelector('#wx-empty-sync'); if (b) b.onclick = () => this._showSync();
+            return;
+        }
+        grid.innerHTML = this.contacts.map((c, i) => `
+            <article class="wx-card" style="--i:${Math.min(i, 12)}">
+                ${wxAvatar(c.name, c.number)}
+                <div class="wx-card-main">
+                    <div class="wx-name">${wxMark(c.name, this.query)}</div>
+                    <div class="wx-num">${wxMark(wxNum(c.number), wxDigits(this.query))}</div>
+                    <div class="wx-chips">${(c.groups || []).length
+                        ? c.groups.map((g) => `<span class="wx-chip">${wxEsc(g)}</span>`).join('')
+                        : '<span class="wx-chip wx-chip-empty">No group</span>'}</div>
+                </div>
+                <button class="wx-icon wx-addgroup" data-i="${i}" title="Add to a group" aria-label="Add ${wxEsc(c.name)} to a group">${WA_ICONS.add}</button>
+            </article>`).join('');
+        grid.querySelectorAll('.wx-addgroup').forEach((b) => { b.onclick = () => this._showAddToGroup(this.contacts[+b.dataset.i]); });
+    }
 
-        const renderList = (type, query) => {
-            const list = document.getElementById('wa-picker-list');
-            let items = type === 'contact' ? this.waContacts : this.waGroups;
-            if (query) {
-                const q = query.toLowerCase();
-                items = items.filter(i => (i.name || '').toLowerCase().includes(q));
-            }
-            if (items.length === 0) {
-                list.innerHTML = `<div class="wa-empty-state" style="padding:30px"><div style="color:var(--cc-text-muted)">No results found</div></div>`;
+    _showAddToGroup(c) {
+        if (!this.groups.length) {
+            this._openOverlay(`<div class="wa-modal"><div class="wa-modal-header"><div class="wa-modal-title">Add to a group</div><button class="wa-icon-btn wa-modal-close">${WA_ICONS.close}</button></div>
+                <div class="wa-modal-body"><p class="wx-muted">You have no groups yet. Create one first.</p></div>
+                <div class="wa-modal-footer"><button class="wx-btn wx-btn-primary" id="wx-go-groups">Go to Groups</button></div></div>`);
+            this._overlay().querySelector('#wx-go-groups').onclick = () => { this.tab = 'groups'; this._renderShell(); };
+            return;
+        }
+        const id = wxDigits(c.number) + '@c.us';
+        const rows = () => this.groups.map((g, gi) => {
+            const has = (g.members || []).some((m) => wxDigits(m.id) === wxDigits(c.number));
+            return `<button class="wx-pick ${has ? 'is-in' : ''}" data-gi="${gi}" ${has ? 'disabled' : ''}>
+                <span class="wx-pick-badge">${WA_ICONS.group}</span><span class="wx-pick-name">${wxEsc(g.name)}</span>
+                <span class="wx-pick-state">${has ? WA_ICONS.check + ' In group' : 'Add'}</span></button>`;
+        }).join('');
+        const o = this._openOverlay(`<div class="wa-modal"><div class="wa-modal-header"><div class="wa-modal-title">Add ${wxEsc(c.name)} to a group</div><button class="wa-icon-btn wa-modal-close">${WA_ICONS.close}</button></div>
+            <div class="wa-modal-body"><div class="wx-picklist" id="wx-picklist">${rows()}</div></div></div>`);
+        const wire = () => o.querySelectorAll('.wx-pick:not(.is-in)').forEach((b) => {
+            b.onclick = async () => {
+                const gi = +b.dataset.gi; const g = this.groups[gi];
+                const members = [...(g.members || []), { id, name: c.name, type: 'contact' }];
+                const r = await this._saveGroup(gi, { members });
+                if (!r.ok) { this._toast(r.error, true); return; }
+                g.members = members;
+                o.querySelector('#wx-picklist').innerHTML = rows(); wire();
+                this._toast(`Added to ${g.name}`);
+                await this.loadContacts(); this._paintGrid();
+            };
+        });
+        wire();
+    }
+
+    // ── sync ────────────────────────────────────
+    _showSync() {
+        const st = { source: 'bridge', vcf: '', cc: '', found: null, busy: false };
+        const o = this._openOverlay(`<div class="wa-modal wa-modal-lg wx-sync"><div class="wa-modal-header"><div class="wa-modal-title">${WA_ICONS.sync} Sync contacts</div><button class="wa-icon-btn wa-modal-close">${WA_ICONS.close}</button></div><div class="wa-modal-body" id="wx-sync-body"></div><div class="wa-modal-footer" id="wx-sync-foot"></div></div>`);
+        const body = o.querySelector('#wx-sync-body');
+        const foot = o.querySelector('#wx-sync-foot');
+        const paint = (msg = '', bad = false) => {
+            const f = st.found;
+            body.innerHTML = `
+                <div class="wx-seg" role="tablist">
+                    <button class="${st.source === 'bridge' ? 'active' : ''}" data-s="bridge">WhatsApp contacts</button>
+                    <button class="${st.source === 'vcf' ? 'active' : ''}" data-s="vcf">Contacts file (.vcf)</button>
+                </div>
+                ${st.source === 'vcf' ? `<div class="wx-vcf"><input type="file" id="wx-vcf-file" accept=".vcf,text/vcard,text/x-vcard">
+                    <label class="wa-label">Country code for numbers that start with 0 <span class="wx-muted">(optional, e.g. 20)</span></label>
+                    <input class="wa-input" id="wx-cc" inputmode="numeric" maxlength="4" placeholder="20" value="${wxEsc(st.cc)}"></div>` : `<p class="wx-muted">Checks your connected WhatsApp for contacts that are not saved here yet.</p>`}
+                ${msg ? `<div class="wx-note ${bad ? 'bad' : ''}">${wxEsc(msg)}</div>` : ''}
+                ${f ? `<div class="wx-found"><div class="wx-found-top"><b>${f.new_count} new</b><span>${f.already_saved} already saved</span>
+                    ${f.new_count ? '<label class="wx-all"><input type="checkbox" id="wx-all" checked> All</label>' : ''}</div>
+                    <div class="wx-found-list">${f.new.map((c) => `<label class="wx-found-row">
+                        <input type="checkbox" class="wx-pickc" value="${wxEsc(c.number)}" checked>${wxAvatar(c.name, c.number, 'sm')}
+                        <span class="wx-found-name">${wxEsc(c.name)}</span><span class="wx-found-num">${wxEsc(wxNum(c.number))}</span></label>`).join('') || '<div class="wx-muted" style="padding:14px">Everything is already saved.</div>'}</div></div>` : ''}`;
+            body.querySelectorAll('.wx-seg button').forEach((b) => { b.onclick = () => { st.source = b.dataset.s; st.found = null; paint(); }; });
+            const file = body.querySelector('#wx-vcf-file');
+            if (file) file.onchange = () => { const fl = file.files[0]; if (!fl) return; const rd = new FileReader(); rd.onload = () => { st.vcf = String(rd.result || ''); }; rd.readAsText(fl); };
+            const cc = body.querySelector('#wx-cc'); if (cc) cc.oninput = () => { st.cc = cc.value.replace(/\D/g, ''); };
+            const all = body.querySelector('#wx-all');
+            if (all) all.onchange = () => body.querySelectorAll('.wx-pickc').forEach((x) => { x.checked = all.checked; });
+            body.querySelectorAll('.wx-pickc').forEach((x) => { x.onchange = () => { foot.querySelector('#wx-import').textContent = `Import ${body.querySelectorAll('.wx-pickc:checked').length}`; }; });
+            foot.innerHTML = `<button class="wx-btn wx-btn-ghost wa-modal-close">Close</button>
+                <button class="wx-btn ${f && f.new_count ? 'wx-btn-ghost' : 'wx-btn-primary'}" id="wx-check">${f ? 'Check again' : 'Check for new contacts'}</button>
+                ${f && f.new_count ? `<button class="wx-btn wx-btn-primary" id="wx-import">Import ${f.new_count}</button>` : ''}`;
+            foot.querySelectorAll('.wa-modal-close').forEach((b) => { b.onclick = () => this._closeOverlay(); });
+            foot.querySelector('#wx-check').onclick = check;
+            const imp = foot.querySelector('#wx-import'); if (imp) imp.onclick = apply;
+        };
+        const payload = () => ({ source: st.source, vcf: st.source === 'vcf' ? st.vcf : null, default_country_code: st.cc });
+        const check = async () => {
+            if (st.busy) return; st.busy = true;
+            const r = await this._api('/directory/sync-preview', { method: 'POST', body: payload() });
+            st.busy = false;
+            if (!r.ok) { st.found = null; paint(r.error, true); return; }
+            st.found = r.data; paint();
+        };
+        const apply = async () => {
+            if (st.busy) return;
+            const numbers = [...body.querySelectorAll('.wx-pickc:checked')].map((x) => x.value);
+            if (!numbers.length) { paint('Pick at least one contact.', true); return; }
+            st.busy = true;
+            const r = await this._api('/directory/sync-apply', { method: 'POST', body: { ...payload(), numbers } });
+            st.busy = false;
+            if (!r.ok) { paint(r.error, true); return; }
+            this._toast(`Imported ${r.data.added_count} contact${r.data.added_count === 1 ? '' : 's'}`);
+            this._closeOverlay();
+            await this.loadContacts(); this._renderShell();
+        };
+        paint();
+    }
+
+    // ── groups tab ──────────────────────────────
+    _renderGroups() {
+        const body = this.root.querySelector('#wx-body');
+        body.innerHTML = `
+            <div class="wx-toolbar"><div class="wx-hint-line">Two switches decide what Rafiq may do with each group. Both are off until you turn them on.</div>
+            <button class="wx-btn wx-btn-primary" id="wx-new">${WA_ICONS.add} New group</button></div>
+            <div id="wx-groups" class="wx-groups"></div>`;
+        body.querySelector('#wx-new').onclick = () => this._showCreate();
+        const list = body.querySelector('#wx-groups');
+        if (!this.groups.length) {
+            list.innerHTML = `<div class="wx-empty"><div class="wx-empty-icon">${WA_ICONS.group}</div><h3>No groups yet</h3><p>Make a group, add people from your contacts, then choose who Rafiq may reply to or send to.</p></div>`;
+            return;
+        }
+        list.innerHTML = this.groups.map((g, i) => this._groupCard(g, i)).join('');
+        list.querySelectorAll('.wx-sw').forEach((sw) => { sw.onchange = () => this._togglePerm(+sw.dataset.i, sw.dataset.k, sw); });
+        list.querySelectorAll('[data-act]').forEach((b) => {
+            const i = +b.dataset.i;
+            b.onclick = () => ({ add: () => this._showAddMembers(i), msg: () => this._showCompose(i), set: () => this._showSettings(i), del: () => this._deleteGroup(i) }[b.dataset.act])();
+        });
+        list.querySelectorAll('.wx-rm').forEach((b) => { b.onclick = () => this._removeMember(+b.dataset.g, +b.dataset.m); });
+    }
+
+    _groupCard(g, i) {
+        const members = g.members || [];
+        const people = members.filter((m) => m.type !== 'wa_group').length;
+        const chips = members.map((m, mi) => `<span class="wx-member ${m.type === 'wa_group' ? 'is-group' : ''}">${m.type === 'wa_group' ? `<span class="wx-pick-badge sm">${WA_ICONS.group}</span>` : wxAvatar(m.name, m.id, 'xs')}<span>${wxEsc(m.name)}</span><button class="wx-rm" data-g="${i}" data-m="${mi}" aria-label="Remove ${wxEsc(m.name)}">${WA_ICONS.close}</button></span>`).join('');
+        return `<article class="wx-group" style="--i:${Math.min(i, 8)}">
+            <div class="wx-group-top">
+                <div class="wx-group-badge">${WA_ICONS.group}</div>
+                <div class="wx-group-title"><h3>${wxEsc(g.name)}</h3><span>${people} ${people === 1 ? 'person' : 'people'}${members.length > people ? ` · ${members.length - people} WhatsApp group${members.length - people === 1 ? '' : 's'}` : ''}</span></div>
+                <div class="wx-group-actions">
+                    <button class="wx-icon" data-act="add" data-i="${i}" title="Add members" aria-label="Add members">${WA_ICONS.add}</button>
+                    <button class="wx-icon" data-act="set" data-i="${i}" title="Group settings" aria-label="Group settings">${WA_ICONS.settings}</button>
+                    <button class="wx-icon wx-danger" data-act="del" data-i="${i}" title="Delete group" aria-label="Delete group">${WA_ICONS.trash}</button>
+                </div>
+            </div>
+            <div class="wx-perms">
+                <label class="wx-perm"><span class="wx-perm-ico">${WA_ICONS.reply}</span><span class="wx-perm-text"><b>Rafiq may reply to them</b><small>Messages from these people get an answer. Everyone else stays ignored.</small></span>
+                    <span class="wa-switch"><input type="checkbox" class="wx-sw" data-i="${i}" data-k="allow_reply" ${g.allow_reply ? 'checked' : ''}><span class="wa-slider"></span></span></label>
+                <label class="wx-perm"><span class="wx-perm-ico">${WA_ICONS.send}</span><span class="wx-perm-text"><b>Rafiq may send to them</b><small>Lets Rafiq prepare a message to this group. You approve the exact text first.</small></span>
+                    <span class="wa-switch"><input type="checkbox" class="wx-sw" data-i="${i}" data-k="allow_send" ${g.allow_send ? 'checked' : ''}><span class="wa-slider"></span></span></label>
+            </div>
+            <div class="wx-members">${chips || '<span class="wx-muted">No members yet. Add people from your contacts.</span>'}</div>
+            <div class="wx-group-foot"><button class="wx-btn ${g.allow_send ? 'wx-btn-primary' : 'wx-btn-ghost'}" data-act="msg" data-i="${i}" ${g.allow_send && members.length ? '' : 'disabled'} title="${g.allow_send ? (members.length ? 'Write a message to this group' : 'Add members first') : 'Turn on "Rafiq may send to them" first'}">${WA_ICONS.send} Message group</button></div>
+        </article>`;
+    }
+
+    async _togglePerm(i, key, input) {
+        const g = this.groups[i];
+        const value = input.checked;
+        const r = await this._saveGroup(i, { [key]: value });
+        if (!r.ok) { input.checked = !value; this._toast(r.error, true); return; }
+        g[key] = value;
+        this._toast(key === 'allow_reply'
+            ? (value ? `Rafiq will now reply to people in ${g.name}` : `Rafiq will stop replying to ${g.name}`)
+            : (value ? `Rafiq may now prepare messages to ${g.name}` : `Sending to ${g.name} is off`));
+        this._renderGroups();
+    }
+
+    _showCreate() {
+        const o = this._openOverlay(`<div class="wa-modal"><div class="wa-modal-header"><div class="wa-modal-title">${WA_ICONS.add} New group</div><button class="wa-icon-btn wa-modal-close">${WA_ICONS.close}</button></div>
+            <div class="wa-modal-body"><label class="wa-label">Group name</label><input id="wx-gname" class="wa-input" placeholder="Family, Work, Friends" maxlength="60" autofocus></div>
+            <div class="wa-modal-footer"><button class="wx-btn wx-btn-ghost wa-modal-close">Cancel</button><button class="wx-btn wx-btn-primary" id="wx-gcreate">Create</button></div></div>`);
+        const go = async () => {
+            const name = o.querySelector('#wx-gname').value.trim();
+            if (!name) return;
+            const r = await this._api('/whitelist', { method: 'POST', body: { name, members: [] } });
+            if (!r.ok) { this._toast(r.error, true); return; }
+            this._closeOverlay(); await this.loadGroups(); this._renderShell();
+        };
+        o.querySelector('#wx-gcreate').onclick = go;
+        o.querySelector('#wx-gname').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    }
+
+    async _deleteGroup(i) {
+        const g = this.groups[i];
+        if (!confirm(`Delete the group "${g.name}"? The contacts stay saved.`)) return;
+        const r = await this._api('/whitelist/' + i, { method: 'DELETE' });
+        if (!r.ok) { this._toast(r.error, true); return; }
+        await this.loadGroups(); await this.loadContacts(); this._renderShell();
+    }
+
+    async _removeMember(gi, mi) {
+        const g = this.groups[gi];
+        const members = (g.members || []).filter((_, k) => k !== mi);
+        const r = await this._saveGroup(gi, { members });
+        if (!r.ok) { this._toast(r.error, true); return; }
+        g.members = members; this._renderGroups();
+    }
+
+    // ── add members picker ──────────────────────
+    async _showAddMembers(gi) {
+        const g = this.groups[gi];
+        let mode = 'contact';
+        let q = '';
+        let list = [];
+        const o = this._openOverlay(`<div class="wa-modal wa-modal-lg"><div class="wa-modal-header"><div class="wa-modal-title">${WA_ICONS.add} Add to ${wxEsc(g.name)}</div><button class="wa-icon-btn wa-modal-close">${WA_ICONS.close}</button></div>
+            <div class="wx-seg wx-seg-pad"><button class="active" data-m="contact">Contacts</button><button data-m="wa_group">WhatsApp groups</button></div>
+            <div class="wa-modal-body" style="padding-top:0"><label class="wx-search wx-search-modal">${WA_ICONS.search}<input id="wx-mq" type="search" autocomplete="off" placeholder="Search by name or number"></label><div id="wx-mlist" class="wx-picklist"></div></div></div>`);
+        const box = o.querySelector('#wx-mlist');
+        const have = () => new Set((g.members || []).map((m) => (m.type === 'wa_group' ? m.id : wxDigits(m.id))));
+        const paint = () => {
+            const h = have();
+            if (!list.length) {
+                box.innerHTML = mode === 'contact' && this.total === 0
+                    ? `<div class="wx-empty sm"><p>No saved contacts yet.</p><button class="wx-btn wx-btn-primary" id="wx-m-sync">${WA_ICONS.sync} Sync contacts</button></div>`
+                    : `<div class="wx-empty sm"><p>No results.</p></div>`;
+                const b = box.querySelector('#wx-m-sync'); if (b) b.onclick = () => this._showSync();
                 return;
             }
-            list.innerHTML = items.map(item => {
-                const isAdded = existing.has(item.id);
-                return `<div class="wa-picker-item ${isAdded ? 'wa-picker-added' : ''}" data-id="${item.id}" data-name="${item.name}" data-type="${type}">
-                    <div class="wa-picker-info">
-                        <span class="wa-picker-icon">${type === 'contact' ? WA_ICONS.contact : WA_ICONS.group}</span>
-                        <span class="wa-picker-name">${item.name}</span>
-                        ${type === 'contact' && item.number ? `<span class="wa-picker-number">${item.number}</span>` : ''}
-                        ${type === 'wa_group' && item.participantCount ? `<span class="wa-picker-number">${item.participantCount} members</span>` : ''}
-                    </div>
-                    <button class="wa-btn wa-btn-sm ${isAdded ? 'wa-btn-added' : 'wa-btn-primary'}" ${isAdded ? 'disabled' : ''}>${isAdded ? WA_ICONS.check + ' Added' : WA_ICONS.add + ' Add'}</button>
-                </div>`;
+            box.innerHTML = list.map((it, k) => {
+                const isG = mode === 'wa_group';
+                const key = isG ? it.id : wxDigits(it.number || it.id);
+                const inn = h.has(key);
+                return `<button class="wx-pick ${inn ? 'is-in' : ''}" data-k="${k}" ${inn ? 'disabled' : ''}>
+                    ${isG ? `<span class="wx-pick-badge">${WA_ICONS.group}</span>` : wxAvatar(it.name, it.number, 'sm')}
+                    <span class="wx-pick-name">${wxEsc(it.name || '')}<small>${isG ? (it.participantCount ? it.participantCount + ' members' : '') : wxEsc(wxNum(it.number || it.id))}</small></span>
+                    <span class="wx-pick-state">${inn ? WA_ICONS.check + ' Added' : 'Add'}</span></button>`;
             }).join('');
-            list.querySelectorAll('.wa-picker-item:not(.wa-picker-added) .wa-btn').forEach(btn => {
-                btn.onclick = async (e) => {
-                    const row = btn.closest('.wa-picker-item');
-                    const member = { id: row.dataset.id, name: row.dataset.name, type: row.dataset.type };
-                    const g = this.groups[groupIdx];
-                    g.members = g.members || [];
-                    g.members.push(member);
-                    existing.add(member.id);
-                    await fetch(`/api/whatsapp/whitelist/${groupIdx}`, {
-                        method: 'PUT', headers: {'Content-Type':'application/json'},
-                        body: JSON.stringify({members: g.members})
-                    });
-                    renderList(currentType, document.getElementById('wa-member-search').value);
-                    this._renderMain(container);
+            box.querySelectorAll('.wx-pick:not(.is-in)').forEach((b) => {
+                b.onclick = async () => {
+                    const it = list[+b.dataset.k];
+                    const member = mode === 'wa_group' ? { id: it.id, name: it.name, type: 'wa_group' } : { id: wxDigits(it.number || it.id) + '@c.us', name: it.name, type: 'contact' };
+                    const members = [...(g.members || []), member];
+                    const r = await this._saveGroup(gi, { members });
+                    if (!r.ok) { this._toast(r.error, true); return; }
+                    g.members = members; paint();
                 };
             });
         };
+        const load = async () => {
+            if (mode === 'contact') {
+                const r = await this._api('/directory?q=' + encodeURIComponent(q));
+                list = (r.data && r.data.contacts) || []; this.total = (r.data && r.data.total) || this.total;
+            } else {
+                if (this.waGroups === null) { const r = await this._api('/wa-groups'); this.waGroups = (r.data && r.data.groups) || []; }
+                const k = q.trim().toLowerCase();
+                list = this.waGroups.filter((x) => !k || (x.name || '').toLowerCase().includes(k));
+            }
+            paint();
+        };
+        let t = null;
+        o.querySelector('#wx-mq').oninput = (e) => { q = e.target.value; clearTimeout(t); t = setTimeout(load, 140); };
+        o.querySelectorAll('.wx-seg button').forEach((b) => { b.onclick = () => { o.querySelectorAll('.wx-seg button').forEach((x) => x.classList.remove('active')); b.classList.add('active'); mode = b.dataset.m; o.querySelector('#wx-mq').value = ''; q = ''; load(); }; });
+        const closeBtns = o.querySelectorAll('.wa-modal-close');
+        closeBtns.forEach((b) => { b.onclick = async () => { this._closeOverlay(); await this.loadContacts(); this._renderShell(); }; });
+        await load();
+    }
 
-        renderList('contact', '');
-        document.getElementById('wa-member-search').oninput = (e) => renderList(currentType, e.target.value);
-        overlay.querySelectorAll('.wa-tab-btn').forEach(tab => {
-            tab.onclick = () => {
-                overlay.querySelectorAll('.wa-tab-btn').forEach(t => t.classList.remove('active'));
-                tab.classList.add('active');
-                currentType = tab.dataset.type;
-                document.getElementById('wa-member-search').value = '';
-                renderList(currentType, '');
+    // ── send to group (always reviewed and approved first) ──
+    _showCompose(gi, draft = '') {
+        const g = this.groups[gi];
+        const o = this._openOverlay(`<div class="wa-modal wa-modal-lg"><div class="wa-modal-header"><div class="wa-modal-title">${WA_ICONS.send} Message ${wxEsc(g.name)}</div><button class="wa-icon-btn wa-modal-close">${WA_ICONS.close}</button></div>
+            <div class="wa-modal-body"><label class="wa-label">Message</label><textarea id="wx-msg" class="wa-textarea" rows="5" placeholder="Write the message">${wxEsc(draft)}</textarea>
+            <div id="wx-prev"></div></div>
+            <div class="wa-modal-footer" id="wx-msg-foot"><button class="wx-btn wx-btn-ghost wa-modal-close">Cancel</button><button class="wx-btn wx-btn-primary" id="wx-review">Review</button></div></div>`);
+        const prev = o.querySelector('#wx-prev');
+        const foot = o.querySelector('#wx-msg-foot');
+        const ta = o.querySelector('#wx-msg');
+        const wireCancel = () => foot.querySelectorAll('.wa-modal-close').forEach((b) => { b.onclick = () => this._closeOverlay(); });
+        const review = async () => {
+            const message = ta.value.trim();
+            const r = await this._api('/groups/send-preview', { method: 'POST', body: { group: g.id, message } });
+            if (!r.ok) { prev.innerHTML = `<div class="wx-note bad">${wxEsc(r.error)}</div>`; return; }
+            const p = r.data;
+            ta.readOnly = true;
+            prev.innerHTML = `<div class="wx-review"><div class="wx-review-h">Review before it goes out</div>
+                <div class="wx-review-to"><span>To ${p.recipient_count} ${p.recipient_count === 1 ? 'recipient' : 'recipients'}</span>
+                <div>${p.recipients.map((x) => `<span class="wx-member">${x.type === 'wa_group' ? `<span class="wx-pick-badge sm">${WA_ICONS.group}</span>` : wxAvatar(x.name, x.id, 'xs')}<span>${wxEsc(x.name || wxNum(x.id))}</span></span>`).join('')}</div></div>
+                <div class="wx-bubble">${wxEsc(p.message)}</div></div>`;
+            foot.innerHTML = `<button class="wx-btn wx-btn-ghost" id="wx-edit">Edit</button><button class="wx-btn wx-btn-primary" id="wx-approve">${WA_ICONS.check} Approve and send</button>`;
+            foot.querySelector('#wx-edit').onclick = () => this._showCompose(gi, ta.value);
+            foot.querySelector('#wx-approve').onclick = async () => {
+                const btn = foot.querySelector('#wx-approve'); btn.disabled = true; btn.textContent = 'Sending…';
+                const s = await this._api('/groups/send', { method: 'POST', body: { group: g.id, message: p.message, approval_token: p.approval_token } });
+                if (!s.ok) { btn.disabled = false; btn.innerHTML = WA_ICONS.check + ' Approve and send'; prev.insertAdjacentHTML('beforeend', `<div class="wx-note bad">${wxEsc(s.error)}</div>`); return; }
+                this._closeOverlay(); this._toast(`Sent to ${p.recipient_count} ${p.recipient_count === 1 ? 'recipient' : 'recipients'} in ${g.name}`);
             };
-        });
+        };
+        o.querySelector('#wx-review').onclick = review;
+        wireCancel();
     }
 
-    // ── Group Settings Modal ────────────────────────
-    _showGroupSettings(container, idx) {
+    // ── settings (name, display name, personality) ──
+    _showSettings(idx) {
         const g = this.groups[idx];
-        const overlay = document.getElementById('wa-modal-overlay');
-        const autoReply = g.auto_reply !== false;
-        overlay.innerHTML = `
-        <div class="wa-modal">
-            <div class="wa-modal-header">
-                <div class="wa-modal-title">${WA_ICONS.settings} Settings: ${g.name}</div>
-                <button class="wa-icon-btn wa-modal-close">${WA_ICONS.close}</button>
-            </div>
+        const o = this._openOverlay(`<div class="wa-modal"><div class="wa-modal-header"><div class="wa-modal-title">${WA_ICONS.settings} ${wxEsc(g.name)}</div><button class="wa-icon-btn wa-modal-close">${WA_ICONS.close}</button></div>
             <div class="wa-modal-body">
-                <label class="wa-label">Group Name</label>
-                <input type="text" id="wa-s-name" class="wa-input" value="${g.name}">
-
-                <label class="wa-label" style="margin-top:18px">Rafiq display name in messages</label>
-                <input type="text" id="wa-s-display" class="wa-input" value="${g.display_name || 'Rafiq'}" placeholder="Leave empty to remove name">
-                <div class="wa-hint">Name that appears with each message sent by Rafiq (e.g. [Rafiq])</div>
-
-                <div class="wa-toggle-row" style="margin-top:18px">
-                    <label class="wa-label" style="margin:0">Auto Reply</label>
-                    <label class="wa-switch">
-                        <input type="checkbox" id="wa-s-autoreply" ${autoReply ? 'checked' : ''}>
-                        <span class="wa-slider"></span>
-                    </label>
-                </div>
-                <div class="wa-hint">When active, Rafiq responds automatically to anyone in this group. When disabled, he only sends when prompted.</div>
-
-                <label class="wa-label" style="margin-top:18px">Reply Personality</label>
-                <select id="wa-s-personality" class="wa-input">
-                    <option value="default" ${g.personality==='default'||!g.personality?'selected':''}>Default Personality</option>
-                    <option value="professional" ${g.personality==='professional'?'selected':''}>Professional</option>
-                    <option value="friendly" ${g.personality==='friendly'?'selected':''}>Friendly</option>
-                    <option value="formal" ${g.personality==='formal'?'selected':''}>Formal</option>
-                    <option value="custom" ${g.personality==='custom'?'selected':''}>Custom...</option>
-                </select>
-
-                <div id="wa-custom-prompt-wrap" class="${g.personality==='custom'?'':'hidden'}" style="margin-top:12px">
-                    <label class="wa-label">Custom System Prompt</label>
-                    <textarea id="wa-s-custom-prompt" class="wa-textarea" rows="4" placeholder="Write custom personality instructions here...">${g.custom_prompt || ''}</textarea>
-                </div>
+                <label class="wa-label">Group name</label><input id="wa-s-name" class="wa-input" value="${wxEsc(g.name)}">
+                <label class="wa-label" style="margin-top:18px">Name Rafiq uses in messages</label>
+                <input id="wa-s-display" class="wa-input" value="${wxEsc(g.display_name || 'Rafiq')}" placeholder="Leave empty to remove the name">
+                <label class="wa-label" style="margin-top:18px">Reply personality</label>
+                <select id="wa-s-personality" class="wa-input">${['default', 'professional', 'friendly', 'formal', 'custom'].map((p) => `<option value="${p}" ${(g.personality || 'default') === p ? 'selected' : ''}>${p === 'default' ? 'Default personality' : p[0].toUpperCase() + p.slice(1)}</option>`).join('')}</select>
+                <div id="wa-custom-prompt-wrap" class="${g.personality === 'custom' ? '' : 'hidden'}" style="margin-top:12px"><label class="wa-label">Custom instructions</label>
+                <textarea id="wa-s-custom-prompt" class="wa-textarea" rows="4">${wxEsc(g.custom_prompt || '')}</textarea></div>
             </div>
-            <div class="wa-modal-footer">
-                <button class="wa-btn wa-btn-secondary wa-modal-close">Cancel</button>
-                <button class="wa-btn wa-btn-primary" id="wa-save-settings">${WA_ICONS.check} Save Settings</button>
-            </div>
-        </div>`;
-        overlay.classList.remove('hidden');
-        overlay.querySelectorAll('.wa-modal-close').forEach(b => b.onclick = () => overlay.classList.add('hidden'));
-
-        document.getElementById('wa-s-personality').onchange = (e) => {
-            document.getElementById('wa-custom-prompt-wrap').classList.toggle('hidden', e.target.value !== 'custom');
+            <div class="wa-modal-footer"><button class="wx-btn wx-btn-ghost wa-modal-close">Cancel</button><button class="wx-btn wx-btn-primary" id="wa-save-settings">${WA_ICONS.check} Save</button></div></div>`);
+        o.querySelector('#wa-s-personality').onchange = (e) => o.querySelector('#wa-custom-prompt-wrap').classList.toggle('hidden', e.target.value !== 'custom');
+        o.querySelector('#wa-save-settings').onclick = async () => {
+            const name = o.querySelector('#wa-s-name').value.trim() || g.name;
+            const patch = { name, display_name: o.querySelector('#wa-s-display').value.trim(), personality: o.querySelector('#wa-s-personality').value, custom_prompt: o.querySelector('#wa-s-custom-prompt').value };
+            const r = await this._saveGroup(idx, patch);
+            if (!r.ok) { this._toast(r.error, true); return; }
+            Object.assign(g, patch); this._closeOverlay(); this._renderShell();
         };
-
-        document.getElementById('wa-save-settings').onclick = async () => {
-            const name = document.getElementById('wa-s-name').value.trim();
-            const display_name = document.getElementById('wa-s-display').value.trim();
-            const auto_reply = document.getElementById('wa-s-autoreply').checked;
-            const personality = document.getElementById('wa-s-personality').value;
-            const custom_prompt = document.getElementById('wa-s-custom-prompt')?.value || '';
-            const update = { name, members: g.members };
-            // Merge settings into the group object
-            Object.assign(this.groups[idx], { name, display_name, auto_reply, personality, custom_prompt });
-            await fetch(`/api/whatsapp/whitelist/${idx}`, {
-                method: 'PUT', headers: {'Content-Type':'application/json'},
-                body: JSON.stringify(this.groups[idx])
-            });
-            overlay.classList.add('hidden');
-            this._renderMain(container);
-        };
-    }
-
-    async _deleteGroup(container, idx) {
-        if (!confirm(`Are you sure you want to delete group "${this.groups[idx].name}"?`)) return;
-        await fetch(`/api/whatsapp/whitelist/${idx}`, { method: 'DELETE' });
-        await this.loadData();
-        this._renderMain(container);
-    }
-
-    async _removeMember(container, gIdx, mIdx) {
-        const g = this.groups[gIdx];
-        g.members.splice(mIdx, 1);
-        await fetch(`/api/whatsapp/whitelist/${gIdx}`, {
-            method: 'PUT', headers: {'Content-Type':'application/json'},
-            body: JSON.stringify({members: g.members})
-        });
-        this._renderMain(container);
     }
 }
 
