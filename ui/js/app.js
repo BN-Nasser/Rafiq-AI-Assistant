@@ -1552,6 +1552,17 @@ function init() {
 
     recognition.onerror = (e) => {
       console.warn("Call speech error:", e.error);
+      // Permission and service errors cannot fix themselves: stop retrying and tell the user.
+      // (Before, these retried every second forever with no message.)
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture' || e.error === 'network') {
+        isCalling = false; // also stops the onend auto-restart below
+        if (callStatusTitle) {
+          callStatusTitle.textContent = e.error === 'network'
+            ? "Speech service is unreachable. Check your connection, then press End and call again."
+            : "Microphone is blocked or missing. Allow mic access, then press End and call again.";
+        }
+        return;
+      }
       if (isCalling && !isSpeakingOrThinking) setTimeout(startCallCycle, 1000);
     };
 
@@ -1564,8 +1575,20 @@ function init() {
     try { recognition.start(); } catch (_) {}
   };
 
-  if (callBtn && recognition) {
+  // The call button used to be wired ONLY when the browser has SpeechRecognition, so in Firefox,
+  // Electron and some Safari builds it silently did nothing. It is now always wired; without speech
+  // recognition the call panel opens and says why, and End Call closes it.
+  if (callBtn) {
     callBtn.addEventListener('click', () => {
+      if (!recognition) {
+        isCalling = false;
+        if (callOverlay) callOverlay.classList.remove('hidden');
+        if (callStatusTitle) callStatusTitle.textContent = "Voice calls need speech recognition (Chrome or Edge). It is not available in this browser.";
+        if (callUserTranscript) callUserTranscript.textContent = "";
+        if (callRafiqTranscript) callRafiqTranscript.textContent = "";
+        if (callVisualizer) callVisualizer.classList.add('hidden');
+        return;
+      }
       isCalling = true;
       isMuted = false;
       voiceLang = 'ar-EG';
@@ -1917,4 +1940,3 @@ function buildRevealHTML(slidesJson, template) {
 </body>
 </html>`;
 }
-
