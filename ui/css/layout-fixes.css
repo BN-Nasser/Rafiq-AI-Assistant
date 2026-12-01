@@ -79,8 +79,54 @@
     }
     .input-box-container.professional-box {
         max-width: 100%;
-        padding: 12px 14px;
+        padding: 10px 12px;
         border-radius: 16px;
+    }
+    .input-top-area {
+        padding: 4px 0;
+    }
+    .chat-textarea {
+        font-size: 0.95rem;
+        min-height: 52px;
+        padding: 8px 10px;
+    }
+
+    /* Control Center: stack the sidebar above the content instead of side by side */
+    .rafiq-control-center {
+        flex-direction: column;
+        width: 96vw;
+        height: 92vh;
+    }
+    .cc-sidebar {
+        width: 100%;
+        flex: 0 0 auto;
+        padding: 12px 0 0;
+        border-right: 0;
+        border-bottom: 1px solid var(--cc-border);
+    }
+    .cc-header {
+        padding: 0 16px 8px;
+    }
+    .cc-nav {
+        flex: 0 0 auto;
+        display: flex;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    .cc-nav-item {
+        padding: 10px 16px;
+        white-space: nowrap;
+        border-left: 0;
+        border-bottom: 3px solid transparent;
+    }
+    .cc-nav-item.active {
+        border-bottom-color: var(--cc-accent);
+    }
+    .cc-main {
+        padding: 16px;
+    }
+    .cc-grid {
+        grid-template-columns: 1fr;
     }
 }
 
