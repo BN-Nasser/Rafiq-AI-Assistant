@@ -23,6 +23,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const localModelSelect = document.getElementById('local-model-select');
     const toggleKeyBtn = document.getElementById('toggle-key-visibility');
     const apiKeyInput = document.getElementById('api-key-input');
+
+    // Legacy panel: its markup is no longer in index.html, so there is nothing to wire up.
+    if (!panel) return;
     
     let currentProvider = 'groq';
     let currentConfig = null;
