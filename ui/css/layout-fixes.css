@@ -213,3 +213,69 @@
         min-height: 240px;
     }
 }
+
+/* 8. Task planner on phones: the card header wraps (title gets the full row, actions sit below) */
+@media (max-width: 600px) {
+    .task-plan-view {
+        padding: 14px;
+        border-radius: 14px;
+    }
+    .task-plan-view .tp-plan-header {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .tp-task-header {
+        flex-wrap: wrap;
+        row-gap: 8px;
+        padding: 12px;
+    }
+    .tp-task-title {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+    .tp-task-title-text {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .tp-task-actions {
+        flex: 1 1 100%;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+    }
+    .tp-task-actions .collapse-toggle {
+        min-width: 0;
+    }
+    .tp-bottom-actions {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+    .tp-bottom-actions button {
+        width: 100%;
+        justify-content: center;
+    }
+    .tp-subtask {
+        flex-wrap: wrap;
+    }
+}
+
+/* 9. Code blocks in chat replies: never wider than the bubble; long lines scroll inside the block */
+.chat-message .custom-code-cell {
+    max-width: 100%;
+    min-width: 0;
+}
+.chat-message .code-cell-body {
+    overflow-x: auto;
+}
+.chat-message .code-cell-header {
+    flex-wrap: wrap;
+    gap: 8px;
+}
+@media (max-width: 600px) {
+    .chat-message .code-cell-body {
+        padding: 14px !important;
+    }
+    .chat-message.ai {
+        max-width: 100%;
+    }
+}
