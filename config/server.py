@@ -618,7 +618,11 @@ async def run_pipeline_task(job_id: str, state: dict):
         traceback.print_exc()
         jobs[job_id]["status"] = "error"
         jobs[job_id]["error"] = str(e)
-        jobs[job_id]["reply"] = f"An error occurred during processing: {str(e)}"
+        # Quota messages are already written for people; everything else stays in the log.
+        if str(e).startswith("Quota Exceeded"):
+            jobs[job_id]["reply"] = str(e)
+        else:
+            jobs[job_id]["reply"] = "Sorry, something went wrong while handling that. Please try again. The details are in the server log."
 
 @app.post("/api/chat/whatsapp")
 async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundTasks):
