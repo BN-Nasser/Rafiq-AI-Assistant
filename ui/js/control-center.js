@@ -443,9 +443,9 @@ class ControlCenter {
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
                     <div>
                         <div class="cc-card-title" style="font-size:1.2rem">Neural Knowledge Graph</div>
-                        <div class="cc-card-desc">Visualizing 1,240 interconnected facts and entities.</div>
+                        <div class="cc-card-desc">Sample preview only. The live memory graph is not connected yet.</div>
                     </div>
-                    <div class="cc-status-pill connected">Real-time Sync</div>
+                    <div class="cc-status-pill">Preview</div>
                 </div>
                 <div style="height: 300px; background: rgba(0, 0, 0, 0.2); border-radius: 12px; border: 1px solid var(--cc-border); position: relative; overflow: hidden;">
                     <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); color:var(--cc-accent); font-weight:800; letter-spacing:2px; font-size:0.8rem; text-transform:uppercase;">
@@ -455,9 +455,9 @@ class ControlCenter {
                     <div style="position:absolute; width:100%; height:100%; background: radial-gradient(circle at center, transparent 0%, rgba(124, 77, 255, 0.05) 100%);"></div>
                 </div>
                 <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:15px; margin-top:20px;">
-                    <div class="cc-btn cc-btn-secondary" style="justify-content:center">Purge Buffer</div>
-                    <div class="cc-btn cc-btn-secondary" style="justify-content:center">Optimize Graph</div>
-                    <div class="cc-btn cc-btn-primary" style="justify-content:center">Compact Memory</div>
+                    <div class="cc-btn cc-btn-secondary lf-soon" title="Not connected yet" aria-disabled="true" style="justify-content:center">Purge Buffer</div>
+                    <div class="cc-btn cc-btn-secondary lf-soon" title="Not connected yet" aria-disabled="true" style="justify-content:center">Optimize Graph</div>
+                    <div class="cc-btn cc-btn-primary lf-soon" title="Not connected yet" aria-disabled="true" style="justify-content:center">Compact Memory</div>
                 </div>
             </div>
         `;
