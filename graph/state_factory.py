@@ -1,3 +1,8 @@
+"""graph/state_factory.py - builds the starting GraphState for an incoming message.
+
+Every channel (web UI, Telegram, WhatsApp, Discord, Slack) calls create_initial_state
+so the graph always starts from the same minimal set of keys.
+"""
 import os
 from typing import Dict, Any, List
 

@@ -1,3 +1,15 @@
+"""agents/router_agent/core.py - decides which block (agent) handles a message.
+
+Order of decisions inside run():
+    1. adapter.normalize_input   - raw state -> StandardInput (language detected).
+    2. _decide                   - fast keyword rules first, LLM router if no rule matched.
+    3. _apply_overrides          - hard rules for ongoing sessions (open file session,
+                                   pending task plan, "task ..." commands, uploaded files).
+    4. _validate_capabilities    - placeholder today: returns the decision unchanged.
+    5. VALID_BLOCKS check        - an unknown block falls back to "deep_report".
+Returns the state fields the graph needs: selected_block, selected_feature, intent,
+route_confidence, route_source, scout topics, and so on.
+"""
 import logging
 from agents.router_agent.tools import adapter, rules
 from agents.router_agent import agent as llm_router
@@ -15,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 
 def run(state: dict) -> dict:
+    """Route one request: return the router fields to merge into the graph state."""
     caps = get_system_capabilities()
     state["capabilities"] = caps
 
@@ -58,6 +71,7 @@ def run(state: dict) -> dict:
 
 
 def _decide(standard, state) -> tuple[RouteDecision, str, str]:
+    """Try keyword rules first; if none match, ask the LLM router. Returns (decision, source, reasoning)."""
     rule_result = rules.apply_rules(standard, state)
     if rule_result:
         return rule_result, "rules", f"rule:{rule_result.reason}"
@@ -74,6 +88,7 @@ def _decide(standard, state) -> tuple[RouteDecision, str, str]:
 
 
 def _apply_overrides(decision, standard, state, source) -> tuple[RouteDecision, str]:
+    """Force a block when the session context demands it (file session, task approval, task command, files)."""
     text_l = standard.user_input.lower()
 
     if state.get("active_file_session") and state.get("file_session_step") != "done":
@@ -108,10 +123,12 @@ def _apply_overrides(decision, standard, state, source) -> tuple[RouteDecision, 
 
 
 def _validate_capabilities(decision, caps, reasoning) -> tuple[RouteDecision, str]:
+    """Intended to reject blocks the machine cannot run. Not enforced yet: returns its inputs unchanged."""
     return decision, reasoning
 
 
 def _extract_topics(decision, standard) -> tuple[list, int]:
+    """For report blocks, ask the LLM for (topics, max_articles); otherwise ([], 10)."""
     if decision.block not in ("topic_report", "deep_report"):
         return [], 10
     try:
@@ -132,6 +149,7 @@ def _extract_topics(decision, standard) -> tuple[list, int]:
 
 
 def _resolve_feature(decision, text_l: str) -> str:
+    """Pick the sub-feature name for the chosen block (for example "eda", "inbox_ops", "qa")."""
     if decision.block == "file_intelligence":
         return decision.intent_detail if decision.intent_detail not in ("", "null") else "menu"
     if decision.block == "computer_use":

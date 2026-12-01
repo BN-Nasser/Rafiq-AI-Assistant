@@ -1,0 +1,396 @@
+/* ui/css/layout-fixes.css - responsive fixes, loaded LAST so it wins over styles.css.
+   Presentation only: no markup or JavaScript behaviour is changed.
+   Fixes: (1) landing hero overflowed short screens and hid the welcome text,
+          (2) the sidebar did not shrink on narrow screens, (3) reduced-motion support. */
+
+/* 1. Landing hero scales with the window height instead of a fixed 500px */
+.landing-state {
+    margin-top: 0;
+    min-height: min-content;
+    padding: 12px 0;
+}
+.landing-state .glowing-logo {
+    width: min(420px, 30vh) !important;
+    height: min(420px, 30vh) !important;
+}
+.landing-logo {
+    font-size: clamp(2.5rem, 9vh, 6.5rem);
+    letter-spacing: clamp(0.12em, 1.4vw, 0.3em);
+    margin-top: -12px;
+}
+.landing-subtitle {
+    font-size: clamp(0.9rem, 2vh, 1.1rem);
+    margin-bottom: 12px;
+}
+.landing-welcome-text {
+    font-size: clamp(0.95rem, 2.2vh, 1.2rem);
+    padding: 0 12px;
+}
+.chat-messages {
+    padding: clamp(16px, 3vh, 40px);
+}
+
+/* 2. Narrow screens: sidebar becomes an icon rail */
+@media (max-width: 820px) {
+    .sidebar {
+        width: 64px;
+        min-width: 64px;
+    }
+    .sidebar-top .sidebar-logo,
+    .sidebar-top .glowing-logo,
+    .sidebar .nav-label,
+    .sidebar .history-list,
+    .sidebar .sidebar-bottom {
+        display: none;
+    }
+    .sidebar .new-chat-btn,
+    .sidebar .nav-item {
+        font-size: 0;
+        justify-content: center;
+        padding: 12px 0;
+        gap: 0;
+    }
+    .sidebar .nav-icon {
+        width: 22px;
+        height: 22px;
+        margin: 0;
+    }
+    .landing-state .glowing-logo {
+        width: min(200px, 18vh) !important;
+        height: min(200px, 18vh) !important;
+    }
+    .landing-logo {
+        font-size: clamp(2rem, 6vh, 3.2rem);
+        margin-top: 0;
+    }
+    .landing-welcome-text {
+        font-size: 0.9rem;
+    }
+    .input-top-area {
+        flex-wrap: wrap;
+    }
+    .chat-textarea {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+    .input-toolbar {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .input-box-container.professional-box {
+        max-width: 100%;
+        padding: 10px 12px;
+        border-radius: 16px;
+    }
+    .input-top-area {
+        padding: 4px 0;
+    }
+    .chat-textarea {
+        font-size: 0.95rem;
+        min-height: 52px;
+        padding: 8px 10px;
+    }
+
+    /* Control Center: stack the sidebar above the content instead of side by side */
+    .rafiq-control-center {
+        flex-direction: column;
+        width: 96vw;
+        height: 92vh;
+    }
+    .cc-sidebar {
+        width: 100%;
+        flex: 0 0 auto;
+        padding: 12px 0 0;
+        border-right: 0;
+        border-bottom: 1px solid var(--cc-border);
+    }
+    .cc-header {
+        padding: 0 16px 8px;
+    }
+    .cc-nav {
+        flex: 0 0 auto;
+        display: flex;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    .cc-nav-item {
+        padding: 10px 16px;
+        white-space: nowrap;
+        border-left: 0;
+        border-bottom: 3px solid transparent;
+    }
+    .cc-nav-item.active {
+        border-bottom-color: var(--cc-accent);
+    }
+    .cc-main {
+        padding: 16px;
+    }
+    .cc-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* 3. Respect the OS "reduce motion" setting */
+@media (prefers-reduced-motion: reduce) {
+    .landing-logo,
+    .landing-welcome-text {
+        animation: none;
+    }
+}
+
+/* 4. Interests modal: search icon no longer overlaps the placeholder; Save button gets the primary style */
+.search-input-wrapper .search-icon {
+    left: 14px;
+    pointer-events: none;
+}
+#interest-search {
+    padding-left: 44px !important;
+}
+#save-interests.primary-btn {
+    flex: 0 0 auto;
+    min-width: 160px;
+    padding: 0.8rem 1.8rem;
+    font-size: 1rem;
+    background: linear-gradient(135deg, #6c5ce7, #4f46e5) !important;
+    color: #fff;
+    border: 0;
+    border-radius: 12px;
+    box-shadow: 0 6px 20px rgba(108, 92, 231, 0.35);
+}
+#save-interests.primary-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 26px rgba(108, 92, 231, 0.5);
+}
+
+/* 5. Calendar on phones: stack the sidebar above the month grid so nothing is cut off */
+@media (max-width: 768px) {
+    .calendar-dashboard {
+        flex-direction: column;
+        width: 94vw;
+        height: 90vh;
+        overflow-y: auto;
+    }
+    .calendar-sidebar {
+        width: auto;
+        gap: 14px;
+        padding: 18px 20px;
+        border-right: 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        flex: 0 0 auto;
+    }
+    .calendar-main {
+        padding: 18px 12px;
+        min-width: 0;
+    }
+    .calendar-month-selector {
+        gap: 10px;
+    }
+    .calendar-month-selector h1 {
+        font-size: 1.3rem;
+        min-width: 0;
+    }
+}
+
+/* 6. Empty states (email list etc.) are centered with a calmer look */
+.email-panel-body > div[style*="text-align:center"] {
+    padding: 60px 18px !important;
+    font-size: 0.95rem;
+    letter-spacing: 0.01em;
+}
+
+/* 7. Interests on phones: give the topic grid room and stack the footer */
+@media (max-width: 480px) {
+    .interests-panel .modal-footer,
+    .interests-panel .modal-actions {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+    }
+    #save-interests.primary-btn {
+        width: 100%;
+    }
+    .interests-panel .modal-body {
+        min-height: 240px;
+    }
+}
+
+/* 8. Task planner on phones: the card header wraps (title gets the full row, actions sit below) */
+@media (max-width: 600px) {
+    .task-plan-view {
+        padding: 14px;
+        border-radius: 14px;
+    }
+    .task-plan-view .tp-plan-header {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .tp-task-header {
+        flex-wrap: wrap;
+        row-gap: 8px;
+        padding: 12px;
+    }
+    .tp-task-title {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+    .tp-task-title-text {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .tp-task-actions {
+        flex: 1 1 100%;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+    }
+    .tp-task-actions .collapse-toggle {
+        min-width: 0;
+    }
+    .tp-bottom-actions {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+    .tp-bottom-actions button {
+        width: 100%;
+        justify-content: center;
+    }
+    .tp-subtask {
+        flex-wrap: wrap;
+    }
+}
+
+/* 9. Code blocks in chat replies: never wider than the bubble; long lines scroll inside the block */
+.chat-message .custom-code-cell {
+    max-width: 100%;
+    min-width: 0;
+}
+.chat-message .code-cell-body {
+    overflow-x: auto;
+}
+.chat-message .code-cell-header {
+    flex-wrap: wrap;
+    gap: 8px;
+}
+@media (max-width: 600px) {
+    .chat-message .code-cell-body {
+        padding: 14px !important;
+    }
+    .chat-message.ai {
+        max-width: 100%;
+    }
+}
+
+/* 10. Chat reading column.
+   AI replies used to shrink to their content (a narrow box in a wide window). Now every message,
+   plan card and indicator lives in one centered column, and AI replies fill it. */
+.chat-messages {
+    --chat-col: 1080px;
+    padding: 32px clamp(16px, 4vw, 56px) 24px;
+    gap: 22px;
+    scroll-behavior: smooth;
+}
+.chat-messages > * {
+    width: 100%;
+    max-width: var(--chat-col);
+    margin-left: auto;
+    margin-right: auto;
+}
+.chat-message {
+    box-sizing: border-box;
+    letter-spacing: 0.005em;
+}
+.chat-message.ai {
+    align-self: center;
+    max-width: var(--chat-col);
+    width: 100%;
+    padding: 24px 32px 20px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.02));
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 20px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+    font-size: 1.02rem;
+    line-height: 1.75;
+    color: rgba(255, 255, 255, 0.92);
+    overflow-wrap: anywhere;
+}
+.chat-message.user {
+    align-self: center;
+    width: auto;
+    max-width: min(78%, 720px);
+    margin-left: auto;
+    margin-right: max(0px, calc((100% - var(--chat-col)) / 2));
+    padding: 14px 20px;
+    background: linear-gradient(135deg, rgba(108, 92, 231, 0.22), rgba(79, 70, 229, 0.12));
+    border: 1px solid rgba(129, 140, 248, 0.25);
+    border-radius: 20px 20px 6px 20px;
+    line-height: 1.6;
+}
+
+/* Typography inside AI replies */
+.chat-message.ai > :first-child { margin-top: 0; }
+.chat-message.ai p { margin: 0 0 14px; }
+.chat-message.ai h1, .chat-message.ai h2, .chat-message.ai h3, .chat-message.ai h4 {
+    color: #fff;
+    line-height: 1.3;
+    margin: 26px 0 10px;
+    letter-spacing: -0.01em;
+}
+.chat-message.ai h1 { font-size: 1.5rem; }
+.chat-message.ai h2 { font-size: 1.3rem; }
+.chat-message.ai h3 { font-size: 1.12rem; }
+.chat-message.ai strong { color: #fff; }
+.chat-message.ai a { color: #a5b4fc; text-underline-offset: 3px; }
+.chat-message.ai :not(pre) > code {
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(129, 140, 248, 0.14);
+    border: 1px solid rgba(129, 140, 248, 0.2);
+    font-size: 0.88em;
+}
+.chat-message.ai blockquote {
+    margin: 16px 0;
+    padding: 6px 18px;
+    border-left: 3px solid #6c5ce7;
+    background: rgba(108, 92, 231, 0.07);
+    border-radius: 0 10px 10px 0;
+    color: rgba(255, 255, 255, 0.8);
+}
+.chat-message.ai hr {
+    border: 0;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.09);
+    margin: 22px 0;
+}
+.chat-message.ai table {
+    display: block;
+    overflow-x: auto;
+    border-radius: 14px;
+}
+.chat-message.ai tbody tr:nth-child(even) { background: rgba(255, 255, 255, 0.025); }
+.chat-message.ai th, .chat-message.ai td { padding: 12px 16px; }
+
+/* Code blocks: full width of the reply, calmer glow */
+.chat-message.ai .custom-code-cell {
+    margin: 18px 0;
+    border-radius: 14px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.chat-message.ai .custom-code-cell:hover { transform: none; border-color: rgba(129, 140, 248, 0.35); }
+.chat-message.ai .code-cell-body { padding: 18px 22px !important; }
+
+/* Meta row (time, intent chip) */
+.chat-message.ai .msg-meta-badges {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    font-size: 0.8rem;
+    opacity: 0.85;
+}
+
+@media (max-width: 600px) {
+    .chat-messages { padding: 18px 12px 16px; gap: 16px; }
+    .chat-message.ai { padding: 18px 18px 16px; border-radius: 16px; font-size: 1rem; }
+    .chat-message.user { max-width: 88%; margin-right: 0; padding: 12px 16px; }
+    .chat-message.ai .code-cell-body { padding: 14px !important; }
+}

@@ -14,8 +14,9 @@ class SettingsManager {
 
     init() {
         // Open/Close
-        this.triggerBtn.addEventListener('click', () => this.open());
-        this.closeBtn.addEventListener('click', () => this.close());
+        // Each element is optional: the markup may not contain every control.
+        if (this.triggerBtn) this.triggerBtn.addEventListener('click', () => this.open());
+        if (this.closeBtn) this.closeBtn.addEventListener('click', () => this.close());
         
         // Tab switching
         this.navButtons.forEach(btn => {
@@ -29,7 +30,10 @@ class SettingsManager {
         }
         
         // Memory Clear
-        document.getElementById('clear-memory-btn').addEventListener('click', () => this.clearMemory());
+        const clearMemoryBtn = document.getElementById('clear-memory-btn');
+        if (clearMemoryBtn) {
+            clearMemoryBtn.addEventListener('click', () => this.clearMemory());
+        }
         
         // Onboarding Reset
         const resetOnboardBtn = document.getElementById('reset-onboarding-btn');
@@ -168,8 +172,10 @@ class SettingsManager {
         try {
             const res = await fetch('/api/memory/stats');
             const stats = await res.json();
-            document.getElementById('stat-facts').textContent = stats.facts || 0;
-            document.getElementById('stat-interests').textContent = stats.interests || 0;
+            const factsEl = document.getElementById('stat-facts');
+            const interestsEl = document.getElementById('stat-interests');
+            if (factsEl) factsEl.textContent = stats.facts || 0;
+            if (interestsEl) interestsEl.textContent = stats.interests || 0;
         } catch (e) {
             console.error("Memory stats error", e);
         }
