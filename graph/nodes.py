@@ -11,6 +11,12 @@ from graph.state import GraphState
 logger = logging.getLogger(__name__)
 
 
+def _is_group_contact(state) -> bool:
+    """True for a reply-ON group contact (not the owner). They get a clean context:
+    no owner memory, skills, profile settings or shared chat buffer, and chat only."""
+    return bool((state or {}).get("group_persona"))
+
+
 # ── Utility: Arabic text normalization ────────────────────────────────────────
 
 def _normalize_arabic(text: str) -> str:
@@ -25,6 +31,8 @@ def _normalize_arabic(text: str) -> str:
 # ── Phase 1: Startup & Memory Context Nodes ───────────────────────────────────
 
 async def memory_recall_node(state: GraphState):
+    if _is_group_contact(state):
+        return {"memory_context": "", "memory_results": [], "current_action": "Clean context for a group contact."}
     state["current_step"] = "memory_recall"
     state["current_action"] = "Recalling context and checking memory..."
     from agents.memory_agent.agent import memory_recall_node as _run
@@ -33,6 +41,8 @@ async def memory_recall_node(state: GraphState):
 
 
 async def skill_retrieval_node(state: GraphState):
+    if _is_group_contact(state):
+        return state
     from agents.skill_agent.skill_manager import skill_manager
     task = state.get("user_input", "")
     skills = skill_manager.find_relevant_skills(task)
@@ -47,6 +57,10 @@ async def skill_retrieval_node(state: GraphState):
 # ── Phase 2: Intent Analysis & Routing Nodes ──────────────────────────────────
 
 async def router_agent_node(state: GraphState):
+    if _is_group_contact(state):
+        # A group contact can only chat: no email, files, code, computer or other owner tools
+        return {"selected_block": "chat", "intent": "chat", "intent_detail": "chat",
+                "current_action": "Group contact: chat only."}
     state["current_step"] = "router"
     state["current_action"] = "Determining the optimal path..."
 
@@ -88,7 +102,7 @@ async def needs_search_router_node(state: GraphState):
     history_ctx = ""
     try:
         from agents.memory_agent.agent import get_memory_manager
-        manager = get_memory_manager()
+        manager = None if _is_group_contact(state) else get_memory_manager()
         if manager:
             buffer = manager.get_conversation_buffer()
             if buffer:
@@ -161,7 +175,7 @@ async def chat_node(state: GraphState):
     import datetime, re as _re, json
 
     user_input = state.get("user_input", "")
-    memory_ctx = state.get("memory_context", "")
+    memory_ctx = "" if _is_group_contact(state) else state.get("memory_context", "")
     intent = state.get("intent", "chat")
     intent_detail = state.get("intent_detail", "")
     
@@ -812,7 +826,7 @@ async def scout_report_node(state: GraphState):
 
 async def skill_extraction_node(state: GraphState):
     from agents.skill_agent.skill_manager import skill_manager
-    if state.get("task_successful"):
+    if state.get("task_successful") and not _is_group_contact(state):
         skill_manager.extract_skill(
             task_description=state.get("user_input", ""),
             solution_steps=state.get("steps_taken", []),
@@ -829,6 +843,8 @@ async def presentation_agent_node(state: GraphState):
 
 async def memory_store_node(state: GraphState):
     """Sync buffer write + background extraction."""
+    if _is_group_contact(state):
+        return {"current_action": "Not saved to memory (group contact)."}
     state["current_step"] = "memory_store"
     state["current_action"] = "Archiving conversation..."
     from agents.memory_agent.agent import get_memory_manager, memory_store_node as _bg_run
