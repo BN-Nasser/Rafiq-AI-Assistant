@@ -442,18 +442,14 @@ class ControlCenter {
             <div class="cc-card" style="grid-column: 1 / -1; background: linear-gradient(135deg, #151921 0%, #1a1f29 100%);">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
                     <div>
-                        <div class="cc-card-title" style="font-size:1.2rem">Neural Knowledge Graph</div>
-                        <div class="cc-card-desc">Sample preview only. The live memory graph is not connected yet.</div>
+                        <div class="cc-card-title" style="font-size:1.2rem">Memory Graph</div>
+                        <div class="cc-card-desc" id="mg-sub">Loading your memory…</div>
                     </div>
-                    <div class="cc-status-pill">Preview</div>
+                    <div class="cc-status-pill" id="mg-pill">…</div>
                 </div>
-                <div style="height: 300px; background: rgba(0, 0, 0, 0.2); border-radius: 12px; border: 1px solid var(--cc-border); position: relative; overflow: hidden;">
-                    <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); color:var(--cc-accent); font-weight:800; letter-spacing:2px; font-size:0.8rem; text-transform:uppercase;">
-                        [ Neural Network Visualization ]
-                    </div>
-                    <!-- Animation Simulation -->
-                    <div style="position:absolute; width:100%; height:100%; background: radial-gradient(circle at center, transparent 0%, rgba(124, 77, 255, 0.05) 100%);"></div>
-                </div>
+                <div id="mg-stage" style="height:340px; background:rgba(0,0,0,.2); border-radius:12px; border:1px solid var(--cc-border); position:relative; overflow:hidden"></div>
+                <div id="mg-legend" style="display:flex; flex-wrap:wrap; gap:14px; margin-top:14px; font-size:.82rem; color:var(--cc-text-muted,#9aa3b2)"></div>
+                <div id="mg-detail" style="margin-top:12px; min-height:44px; padding:12px 14px; border-radius:12px; background:rgba(124,77,255,.07); border:1px solid rgba(124,77,255,.2); font-size:.9rem; line-height:1.5">Tap a dot to read it.</div>
                 <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:15px; margin-top:20px;">
                     <div class="cc-btn cc-btn-secondary lf-soon" title="Not connected yet" aria-disabled="true" style="justify-content:center">Purge Buffer</div>
                     <div class="cc-btn cc-btn-secondary lf-soon" title="Not connected yet" aria-disabled="true" style="justify-content:center">Optimize Graph</div>
@@ -461,6 +457,81 @@ class ControlCenter {
                 </div>
             </div>
         `;
+        this.loadMemoryGraph();
+    }
+
+    async loadMemoryGraph() {
+        const $ = (id) => document.getElementById(id);
+        const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const stage = $('mg-stage');
+        if (!stage) return;
+        let data;
+        try {
+            const r = await fetch('/api/memory/graph?limit=24');
+            data = await r.json();
+        } catch (e) {
+            data = { live: false, error: 'server not reachable' };
+        }
+        if (!$('mg-stage')) return; // tab changed while loading
+        if (!data.live) {
+            $('mg-pill').textContent = 'Offline';
+            $('mg-sub').textContent = 'The memory store is not running, so there is nothing to draw.';
+            stage.innerHTML = `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--cc-text-muted,#9aa3b2)">Memory is not available right now.<br>${esc(data.error || '')}</div>`;
+            return;
+        }
+        if (!data.total) {
+            $('mg-pill').textContent = 'Live';
+            $('mg-sub').textContent = 'Memory is running and empty. Chat with Rafiq and it fills up.';
+            stage.innerHTML = '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--cc-text-muted,#9aa3b2)">No memories yet.</div>';
+            return;
+        }
+        $('mg-pill').textContent = 'Live';
+        $('mg-sub').textContent = `${data.total} memories in ${Object.keys(data.counts).length} layers` + (data.truncated ? `, showing ${data.shown}` : '');
+        // radial layout: you in the middle, layers on a ring, memories around their layer
+        const W = 800, H = 340, cx = W / 2, cy = H / 2;
+        const hubs = data.nodes.filter((n) => n.kind === 'hub');
+        const pos = { you: { x: cx, y: cy } };
+        const R1 = 74, R2 = 54;
+        const hue = { semantic: 262, episodic: 276, preferences: 252, working: 268 };
+        hubs.forEach((h, i) => {
+            const a = (-Math.PI / 2) + (i * 2 * Math.PI) / hubs.length;
+            pos[h.id] = { x: cx + Math.cos(a) * R1 * 3.3, y: cy + Math.sin(a) * R1, a };
+        });
+        hubs.forEach((h) => {
+            const kids = data.nodes.filter((n) => n.kind === 'item' && n.layer === h.layer);
+            kids.forEach((k, j) => {
+                const a = pos[h.id].a + ((j + 1) / (kids.length + 1) - 0.5) * 2.4;
+                const rr = R2 + (j % 3) * 12;
+                pos[k.id] = { x: pos[h.id].x + Math.cos(a) * rr, y: pos[h.id].y + Math.sin(a) * rr };
+            });
+        });
+        const clampP = (p) => ({ x: Math.max(14, Math.min(W - 14, p.x)), y: Math.max(14, Math.min(H - 14, p.y)) });
+        Object.keys(pos).forEach((k) => { pos[k] = clampP(pos[k]); });
+        const col = (layer) => `hsl(${hue[layer] || 262} 90% 68%)`;
+        const lines = data.edges.filter((e) => pos[e.from] && pos[e.to]).map((e) => {
+            const a = pos[e.from], b = pos[e.to];
+            const dash = e.kind === 'related' ? ' stroke-dasharray="3 4" stroke-opacity=".55"' : ' stroke-opacity=".28"';
+            return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${e.kind === 'related' ? '#c4b5fd' : '#7c4dff'}" stroke-width="1"${dash}/>`;
+        }).join('');
+        const dots = data.nodes.filter((n) => pos[n.id]).map((n) => {
+            const p = pos[n.id];
+            if (n.kind === 'root') return `<circle cx="${p.x}" cy="${p.y}" r="16" fill="#7c4dff"/><text x="${p.x}" y="${p.y + 4}" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">You</text>`;
+            if (n.kind === 'hub') return `<g data-id="${esc(n.id)}" style="cursor:pointer"><circle cx="${p.x}" cy="${p.y}" r="13" fill="${col(n.layer)}" fill-opacity=".25" stroke="${col(n.layer)}" stroke-width="1.5"/><text x="${p.x}" y="${p.y + 28}" text-anchor="middle" font-size="13" font-weight="600" fill="#e6e1ff">${esc(n.label)} · ${n.count}</text></g>`;
+            const r = 4 + Math.min(4, Math.max(0, (n.importance || 0) - 1));
+            return `<circle data-id="${esc(n.id)}" cx="${p.x}" cy="${p.y}" r="${r}" fill="${col(n.layer)}" style="cursor:pointer"><title>${esc(n.label)}</title></circle>`;
+        }).join('');
+        stage.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block" width="100%" height="${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Memory graph">${lines}${dots}</svg>`;
+        $('mg-legend').innerHTML = hubs.map((h) => `<span><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${col(h.layer)};margin-right:6px"></span>${esc(h.label)} ${h.count}</span>`).join('') + '<span>Dashed line: related memories</span>';
+        const byId = {}; data.nodes.forEach((n) => { byId[n.id] = n; });
+        stage.querySelectorAll('[data-id]').forEach((el) => {
+            el.addEventListener('click', () => {
+                const n = byId[el.getAttribute('data-id')];
+                if (!n) return;
+                $('mg-detail').innerHTML = n.kind === 'item'
+                    ? `<b>${esc(n.layer)}</b><br>${esc(n.text)}`
+                    : `<b>${esc(n.label)}</b><br>${n.count} memories in this layer.`;
+            });
+        });
     }
 
     renderProjects() {
