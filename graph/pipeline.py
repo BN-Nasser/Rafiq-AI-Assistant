@@ -29,6 +29,7 @@ import inspect
 import logging
 
 from utils.trace import trace_step
+from utils.recovery import call_node_async, call_node_sync
 
 logger = logging.getLogger(__name__)
 
@@ -128,11 +129,11 @@ def _traced(name: str, fn):
     if inspect.iscoroutinefunction(fn):
         async def wrapper(state):
             with trace_step(f"node.{name}", run_id=(state or {}).get("session_id")):
-                return await fn(state)
+                return await call_node_async(name, fn, state)
     else:
         def wrapper(state):
             with trace_step(f"node.{name}", run_id=(state or {}).get("session_id")):
-                return fn(state)
+                return call_node_sync(name, fn, state)
     wrapper.__name__ = getattr(fn, "__name__", name)
     return wrapper
 
