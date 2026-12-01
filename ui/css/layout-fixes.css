@@ -394,3 +394,52 @@
     .chat-message.user { max-width: 88%; margin-right: 0; padding: 12px 16px; }
     .chat-message.ai .code-cell-body { padding: 14px !important; }
 }
+
+/* 11. New small pieces for fixed buttons: Markdown preview dialog, spinning refresh icon */
+.tp-md-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 12000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(6px);
+}
+.tp-md-dialog {
+    width: min(720px, 100%);
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    background: #0f0f0f;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 16px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.7);
+    overflow: hidden;
+}
+.tp-md-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 18px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    color: #fff;
+}
+.tp-md-head span { display: flex; gap: 8px; }
+.tp-md-body {
+    margin: 0;
+    padding: 18px;
+    overflow: auto;
+    white-space: pre-wrap;
+    font-family: "Fira Code", Consolas, monospace;
+    font-size: 0.85rem;
+    line-height: 1.7;
+    color: rgba(255, 255, 255, 0.88);
+}
+@keyframes lf-spin { to { transform: rotate(360deg); } }
+.conn-action-btn.spinning svg,
+#refresh-connections-btn.spinning svg {
+    animation: lf-spin 0.9s linear infinite;
+}
