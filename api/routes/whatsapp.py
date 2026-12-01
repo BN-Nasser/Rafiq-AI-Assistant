@@ -323,6 +323,21 @@ async def send_to_whitelist_group(group_id: int, req: BulkSendRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+class WaSettings(BaseModel):
+    paused: bool
+
+
+@router.get("/settings")
+async def get_settings():
+    """Master switch state. paused=true means Rafiq sends no automatic WhatsApp replies."""
+    return {"paused": cg.replies_paused()}
+
+
+@router.put("/settings")
+async def put_settings(body: WaSettings):
+    return {"paused": cg.set_paused(body.paused)}
+
+
 @router.get("/groups/resolve")
 async def resolve_group(name: str):
     """Who is in group X? (read only, sends nothing)"""
