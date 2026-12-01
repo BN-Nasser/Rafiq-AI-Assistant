@@ -638,11 +638,12 @@ async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundT
         # Security: Only reply to the configured owner
         owner_number = os.environ.get("WHATSAPP_OWNER_NUMBER", "***REMOVED***")
         sender_number = payload.get("senderNumber") or std_input.sender_id
+        group_persona = None
         if owner_number and not sender_number.startswith(owner_number):
             # Contact groups with "reply" ON may also get replies (OFF by default, owner always allowed)
-            from utils.contact_groups import sender_may_reply
+            from utils.contact_groups import sender_may_reply, persona_for_sender
             if sender_may_reply(sender_number):
-                pass
+                group_persona = persona_for_sender(sender_number)
             else:
               logger.info(f"[WhatsApp] Ignored message from unauthorized sender: {std_input.sender_id} (number: {sender_number})")
               return
@@ -695,6 +696,9 @@ async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundT
                 uploaded_files=std_input.files,
                 is_voice_call=std_input.is_voice
             )
+            if group_persona:
+                # Reply-ON group member: that group's personality/name, and the owner's profile stays untouched
+                initial_state["group_persona"] = group_persona
             result = await pipeline_exec.ainvoke(initial_state)
             
             # Voice output (TTS) if input was voice
