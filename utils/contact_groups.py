@@ -187,3 +187,34 @@ def persona_prompt(persona: Optional[dict], base: str) -> str:
         out += f" In this chat your name is '{persona['display_name']}'."
     out += " You are replying to a contact of the user, not to the user."
     return out
+
+
+# ── Master "pause replies" switch ────────────────────────────────────────────
+# One flag that stops ALL automatic WhatsApp replies (owner included). Group
+# permissions keep governing everything else. Off by default. If the file is
+# unreadable the switch counts as off (old behavior).
+SETTINGS_PATH = BASE_DIR / "data" / "whatsapp_settings.json"
+
+
+def replies_paused(path: Optional[Path] = None) -> bool:
+    try:
+        data = json.loads(Path(path or SETTINGS_PATH).read_text(encoding="utf-8"))
+        return bool(isinstance(data, dict) and data.get("paused") is True)
+    except Exception:
+        return False
+
+
+def set_paused(value: bool, path: Optional[Path] = None) -> bool:
+    p = Path(path or SETTINGS_PATH)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            data = {}
+    except Exception:
+        data = {}
+    data["paused"] = bool(value)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, p)
+    return data["paused"]
