@@ -175,3 +175,10 @@
 .wx .wx-body { display:flex; flex-direction:column; gap:16px; }
 .wx .wa-switch input:checked + .wa-slider { background:linear-gradient(135deg,#7c4dff,#5b34d6); box-shadow:0 0 14px rgba(124,77,255,.5); }
 .wx .wx-vcf input[type=file] { background:transparent; border:1px dashed rgba(255,255,255,.18); padding:12px; border-radius:12px; width:100%; }
+
+/* pause replies master switch */
+.wx-pause { display:flex; align-items:center; gap:12px; padding:10px 14px; border-radius:14px; background:rgba(0,0,0,.25); border:1px solid var(--wx-line); cursor:pointer; }
+.wx-pause-t b { display:block; font-size:.9rem; font-weight:600; }
+.wx-pause-t small { color:var(--wx-muted); font-size:.74rem; }
+.wx-paused-banner { margin-top:12px; padding:12px 16px; border-radius:14px; background:rgba(124,77,255,.12); border:1px solid rgba(124,77,255,.4); color:#e6e1ff; font-size:.9rem; }
+@media (max-width:760px) { .wx-pause { width:100%; } }
