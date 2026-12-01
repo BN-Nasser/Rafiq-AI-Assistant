@@ -243,6 +243,16 @@ function renderCard(container, config) {
         btn.addEventListener('click', () => handleAction(config.id, config.actionId));
     }
 
+    // The circular-arrows icon on a connected card ("Refresh Connection") had no handler.
+    // It now re-reads the live status of every integration.
+    const refreshIcon = card.querySelector('button[title="Refresh Connection"]');
+    if (refreshIcon) {
+        refreshIcon.addEventListener('click', () => {
+            refreshIcon.classList.add('spinning');
+            refresh(container);
+        });
+    }
+
     if (config.id === 'companion') {
         const autostartBtn = card.querySelector(`#${config.autostartId}`);
         if (autostartBtn) {
