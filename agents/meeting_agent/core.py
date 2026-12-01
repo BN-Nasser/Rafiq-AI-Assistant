@@ -1194,11 +1194,8 @@ class MemoryClient:
 
     def _get_col(self):
         if self._col is None:
-            from chromadb.config import Settings
-            client = chromadb.PersistentClient(
-                path=CHROMA_PATH,
-                settings=Settings(anonymized_telemetry=False)
-            )
+            from utils.chromadb_singleton import get_chroma_client
+            client = get_chroma_client(CHROMA_PATH)
             self._col = client.get_or_create_collection(
                 name=CHROMA_COL,
                 metadata={"hnsw:space": "cosine"},
@@ -1466,5 +1463,4 @@ class MeetingAgent:
             if minutes.decisions:
                 self.memory.store_decisions(mid, minutes)
         except Exception: pass
-
 
