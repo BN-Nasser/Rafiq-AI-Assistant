@@ -119,7 +119,7 @@ export class RafiqEcosystem {
     if (this.angerLevel === 1) {
       this.showBubble("What are you looking at? Leave my wife alone.", true, 'family');
     } else if (this.angerLevel === 2) {
-      this.showBubble("I said, stop bothering her! Focus on your work, Mohamed!", true, 'family');
+      this.showBubble("I said, stop bothering her! Focus on your work!", true, 'family');
     } else if (this.angerLevel >= 3) {
       this.triggerScreenCrack();
       this.angerLevel = 0; // reset
