@@ -36,8 +36,8 @@ class FakeCol:
 class FakeMgr:
     def __init__(self):
         self.collections = {
-            "semantic": FakeCol({"s1": ("Mohamed lives in Cairo", {"importance": 3}),
-                                 "s2": ("mohamed lives in cairo.", {"importance": 2}),
+            "semantic": FakeCol({"s1": ("The user lives in Cairo", {"importance": 3}),
+                                 "s2": ("the user lives in cairo.", {"importance": 2}),
                                  "s3": ("Likes tea", {"importance": 1}),
                                  "s4": ("Works on Rafiq", {})}),
             "episodic": FakeCol({"e1": ("Sent report", {"date": d(40)}),
@@ -91,7 +91,7 @@ def test_changed_memory_is_409_and_bad_token_refused():
     m = FakeMgr()
     c = client(m)
     p = c.post("/api/memory/maintenance/preview", json={"action": "compact"}).json()
-    m.collections["semantic"].rows["s9"] = ("Mohamed lives in Cairo!", {"importance": 1})
+    m.collections["semantic"].rows["s9"] = ("The user lives in Cairo!", {"importance": 1})
     r = c.post("/api/memory/maintenance/run", json={"action": "compact", "token": p["token"]})
     assert r.status_code == 409
     assert c.post("/api/memory/maintenance/run", json={"action": "compact", "token": "x"}).status_code == 400
