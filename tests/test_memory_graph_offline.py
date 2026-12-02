@@ -16,7 +16,7 @@ def test_empty():
 
 
 def test_hubs_items_and_counts():
-    g = build_graph({"semantic": {"count": 5, "items": [{"id": "a", "text": "Mohamed lives in Cairo Egypt"}]},
+    g = build_graph({"semantic": {"count": 5, "items": [{"id": "a", "text": "The user lives in Cairo Egypt"}]},
                      "working": {"count": 0, "items": []}})
     ids = {n["id"] for n in g["nodes"]}
     assert {"you", "layer:semantic", "layer:working", "semantic:a"} <= ids
