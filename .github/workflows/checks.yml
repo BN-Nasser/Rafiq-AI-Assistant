@@ -17,7 +17,7 @@ jobs:
       - name: Install only what the offline tests need
         run: pip install "tenacity<9" pytest langgraph fastapi httpx pyyaml
       - name: Agent checks (fake models) and pipeline routing (fake nodes)
-        run: python -m pytest tests/test_agent_evals.py tests/test_pipeline_offline.py tests/test_recovery_offline.py tests/test_contact_groups_offline.py tests/test_contact_groups_api_offline.py tests/test_contact_directory_offline.py tests/test_contact_directory_api_offline.py tests/test_memory_graph_offline.py tests/test_tool_registry_path_offline.py tests/test_group_persona_offline.py tests/test_group_privacy_offline.py tests/test_reply_pause_offline.py tests/test_memory_maintenance_offline.py tests/test_docker_compose_offline.py tests/test_requirements_offline.py -q -p no:cacheprovider --noconftest
+        run: python -m pytest tests/test_agent_evals.py tests/test_pipeline_offline.py tests/test_recovery_offline.py tests/test_contact_groups_offline.py tests/test_contact_groups_api_offline.py tests/test_contact_directory_offline.py tests/test_contact_directory_api_offline.py tests/test_memory_graph_offline.py tests/test_tool_registry_path_offline.py tests/test_group_persona_offline.py tests/test_group_privacy_offline.py tests/test_reply_pause_offline.py tests/test_memory_maintenance_offline.py tests/test_docker_compose_offline.py tests/test_requirements_offline.py tests/test_deepdoc_wiring_offline.py -q -p no:cacheprovider --noconftest
       - name: UI scripts parse
         run: |
           for f in ui/js/*.js ui/js/dashboards/*.js; do node --check "$f" || exit 1; done
