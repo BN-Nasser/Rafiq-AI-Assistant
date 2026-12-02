@@ -1,7 +1,7 @@
 from pathlib import Path
 import sys
 import fitz
-from agents.file_agent.libs.deepdoc.parser import PlainParser
+from agents.file_agent.tools.libs.deepdoc.parser import PlainParser
 
 class PDFTool:
     def extract(self, file_path: str) -> str:
