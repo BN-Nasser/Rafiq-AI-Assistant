@@ -58,3 +58,12 @@ tenacity>=8.1.0,<9.0.0
 tqdm>=4.66.5
 pyyaml>=6.0.2
 requests>=2.32.3
+
+# --- Data, cache & task workers (core: imported on the app paths) ---
+sqlalchemy>=2.0.30
+pandas>=2.2.0
+scipy>=1.13.0
+redis>=5.0.0
+docker>=7.0.0
+celery>=5.4.0
+langchain-core>=0.3.0
