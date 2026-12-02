@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VENDORED = ("agents/file_agent/tools/libs",)
+VENDORED = ("agents/file_agent/tools/libs", "desktop_ui")  # desktop_ui ships its own requirements.txt
 LOCAL = {"agents", "api", "config", "database", "external", "graph",
          "integrations", "services", "ui", "utils", "run", "sitecustomize", "tests", "conftest"}
 MODULE_TO_DIST = {
@@ -27,7 +27,8 @@ MODULE_TO_DIST = {
     "googleapiclient": "google-api-python-client", "google_auth_oauthlib": "google-auth-oauthlib",
     "google": "google-api-python-client", "infinity": "infinity-emb",
     "pyannote": "pyannote.audio", "sklearn": "scikit-learn", "slack_bolt": "slack-bolt",
-    "roman_numbers": "roman-numbers", "discord": "discord.py",
+    "roman_numbers": "roman-numbers", "discord": "discord.py", "packaging": "packaging",
+    "websockets": "websockets", "pynvml": "pynvml",
 }
 KNOWN_MISSING = {
     "workers": "celery app package, not in this repo; the import is lazy and optional",
