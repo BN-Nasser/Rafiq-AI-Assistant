@@ -3,7 +3,7 @@ import sys
 import numpy as np
 from PIL import Image
 import pytesseract
-from agents.file_agent.libs.deepdoc.vision.ocr import OCR
+from agents.file_agent.tools.libs.deepdoc.vision.ocr import OCR
 
 class ImageTool:
     def extract(self, file_path: str) -> str:
