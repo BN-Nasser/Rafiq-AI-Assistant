@@ -71,6 +71,7 @@ from api.endpoints import router as api_router
 from agents.memory_agent.agent import get_memory_manager
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from agents.services.task_runner.engine import TaskExecutionEngine
+from utils.api_token import token_ok
 
 app = FastAPI(title="Rafiq API", version="2.0")
 app.include_router(api_router)
@@ -86,6 +87,14 @@ async def daily_memory_cleanup():
         print("[Scheduler] Daily memory cleanup completed successfully.")
     except Exception as e:
         print(f"[Scheduler Error] Memory cleanup failed: {e}")
+
+# Optional API token: when API_TOKEN is set, /api/* needs
+# "Authorization: Bearer <token>" or "X-API-Token". Off by default.
+@app.middleware("http")
+async def api_token_guard(request, call_next):
+    if not token_ok(request):
+        return JSONResponse({"detail": "invalid or missing API token"}, status_code=401)
+    return await call_next(request)
 
 # CORS
 app.add_middleware(
