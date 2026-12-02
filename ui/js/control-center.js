@@ -400,7 +400,7 @@ class ControlCenter {
                     <div style="margin-top:20px; display:flex; flex-direction:column; gap:15px;">
                         <div class="cc-field">
                             <label style="display:block; font-size:0.8rem; color:var(--cc-text-muted); margin-bottom:5px;">Your Nickname</label>
-                            <input type="text" id="user-nickname" class="cc-input" value="${data.nickname || 'Mohamed'}" style="width:100%; background:rgba(0,0,0,0.2); border:1px solid var(--cc-border); padding:10px; border-radius:8px; color:white;">
+                            <input type="text" id="user-nickname" class="cc-input" value="${data.nickname || 'friend'}" style="width:100%; background:rgba(0,0,0,0.2); border:1px solid var(--cc-border); padding:10px; border-radius:8px; color:white;">
                         </div>
                         
                         <div class="cc-field">
