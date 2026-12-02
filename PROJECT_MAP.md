@@ -82,7 +82,7 @@ Why three: they grew at different times. Merging them is a later, import-checked
 
 ## 8. Candidates for removal: candidate, pending (nothing removed)
 
-Each one needs Mohamed's per-item OK. Recommendations are only advice.
+Each one needs the owner's per-item OK. Recommendations are only advice.
 
 | # | Item | Why it is a candidate | Advice |
 |---|---|---|---|
