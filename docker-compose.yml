@@ -1,48 +1,47 @@
-version: "3.8"
-
+# Rafiq AI Assistant.
+#   docker compose up                 -> api only (sqlite + local chroma, data in ./data)
+#   docker compose --profile full up  -> api + mysql + redis + chroma
+#   docker compose --profile workers up -> adds celery worker + flower
+#                                          (needs a workers package, not in this repo yet)
 services:
   api:
     build: .
     ports:
       - "8000:8000"
     environment:
-      - DATABASE_URL=${DATABASE_URL}
-      - REDIS_URL=${REDIS_URL}
-      - CHROMA_HOST=${CHROMA_HOST}
-    depends_on:
-      - mysql
-      - redis
-      - chroma
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///data/rafiq.db}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - CHROMA_HOST=${CHROMA_HOST:-chroma}
+    volumes:
+      - ./data:/app/data
 
   worker:
+    profiles: ["workers"]
     build: .
-    command: celery -A workers.celery_app worker --loglevel=info --concurrency=4
-    environment:
-      - DATABASE_URL=${DATABASE_URL}
-      - REDIS_URL=${REDIS_URL}
+    command: celery -A workers.celery_app worker --loglevel=info
     depends_on:
       - redis
-      - mysql
 
   flower:
+    profiles: ["workers"]
     build: .
-    command: celery -A workers.celery_app flower --port=5555
-    ports:
-      - "5555:5555"
+    command: celery -A workers.celery_app flower
     depends_on:
       - redis
 
   mysql:
+    profiles: ["full"]
     image: mysql:8.0
     environment:
-      MYSQL_DATABASE: ${MYSQL_DATABASE}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-rafiq}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rafiq-dev}
     volumes:
       - ./data/mysql:/var/lib/mysql
     ports:
       - "3306:3306"
 
   redis:
+    profiles: ["workers", "full"]
     image: redis:7-alpine
     volumes:
       - ./data/redis:/data
@@ -50,6 +49,7 @@ services:
       - "6379:6379"
 
   chroma:
+    profiles: ["full"]
     image: chromadb/chroma:latest
     ports:
       - "8001:8000"
