@@ -1,0 +1,40 @@
+# Optional feature packs. Not needed for the core app.
+# Install what you use:  pip install -r requirements-extra.txt
+
+# Document OCR (deepdoc scanned PDF/image fallback)
+opencv-python-headless>=4.9.0
+
+# Google tools (gmail, calendar)
+google-auth-oauthlib>=1.2.0
+google-api-python-client>=2.130.0
+
+# Browser automation, computer use, meeting notes
+playwright>=1.44.0
+pyautogui>=0.9.54
+mss>=9.0.1
+psutil>=5.9.0
+anthropic>=0.34.0
+pyannote.audio>=3.3.0
+
+# Search/scout and NLP helpers
+scrapling>=0.2.0
+trafilatura>=1.9.0
+sumy>=0.11.0
+scikit-learn>=1.4.0
+nltk>=3.8.1
+tiktoken>=0.7.0
+python-dateutil>=2.9.0
+strenum>=0.4.15
+chardet>=5.2.0
+cn2an>=0.5.22
+word2number>=1.1
+roman-numbers>=1.0.2
+infinity-emb>=0.0.1
+
+# Channel integrations
+aiohttp>=3.9.0
+slack-bolt>=1.19.0
+discord.py>=2.3.0
+spotipy>=2.23.0
+rich>=13.7.0
+plotly>=5.22.0
