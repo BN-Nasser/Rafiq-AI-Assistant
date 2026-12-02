@@ -705,7 +705,7 @@ def attach_media_context(chunks, table_context_size=0, image_context_size=0):
 
 
 def append_context2table_image4pdf(sections: list, tabls: list, table_context_size=0, return_context=False):
-    from agents.file_agent.libs.deepdoc.parser import PdfParser
+    from agents.file_agent.tools.libs.deepdoc.parser import PdfParser
     if table_context_size <=0:
         return [] if return_context else tabls
 
@@ -1068,7 +1068,7 @@ def hierarchical_merge(bull, sections, depth):
 
 
 def naive_merge(sections: str | list, chunk_token_num=128, delimiter="\n。；！？", overlapped_percent=0):
-    from agents.file_agent.libs.deepdoc.parser.pdf_parser import RAGFlowPdfParser
+    from agents.file_agent.tools.libs.deepdoc.parser.pdf_parser import RAGFlowPdfParser
     if not sections:
         return []
     if isinstance(sections, str):
@@ -1127,7 +1127,7 @@ def naive_merge(sections: str | list, chunk_token_num=128, delimiter="\n。；�
 
 
 def naive_merge_with_images(texts, images, chunk_token_num=128, delimiter="\n。；！？", overlapped_percent=0):
-    from agents.file_agent.libs.deepdoc.parser.pdf_parser import RAGFlowPdfParser
+    from agents.file_agent.tools.libs.deepdoc.parser.pdf_parser import RAGFlowPdfParser
     if not texts or len(texts) != len(images):
         return [], []
     cks = [""]
