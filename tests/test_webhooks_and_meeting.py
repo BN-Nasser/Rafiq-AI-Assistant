@@ -97,7 +97,7 @@ class TestWhatsAppWebhook:
         payload = {
             "entry": [
                 {
-                    "from": "***REMOVED***@c.us",
+                    "from": "201000000000@c.us",
                     "body": "مرحبا يا رفيق",
                     "hasMedia": False,
                 }
@@ -114,7 +114,7 @@ class TestWhatsAppWebhook:
         payload = {
             "entry": [
                 {
-                    "from": "***REMOVED***@c.us",
+                    "from": "201000000000@c.us",
                     "body": "",
                     "hasMedia": True,
                     "media": {"mimetype": "audio/ogg; codecs=opus", "data": ""},
@@ -127,7 +127,7 @@ class TestWhatsAppWebhook:
     def test_flat_payload_no_entry(self, test_client):
         """If bridge sends flat dict (no 'entry' wrapper), should still work."""
         payload = {
-            "from": "***REMOVED***@c.us",
+            "from": "201000000000@c.us",
             "body": "test flat",
             "hasMedia": False,
         }
@@ -201,7 +201,7 @@ class TestChannelAdapter:
 
     def test_from_whatsapp_text(self):
         from integrations.channel_adapter import from_whatsapp
-        payload = {"body": "مرحبا", "from": "***REMOVED***@c.us", "hasMedia": False}
+        payload = {"body": "مرحبا", "from": "201000000000@c.us", "hasMedia": False}
         std = from_whatsapp(payload)
         assert std.user_input == "مرحبا"
         assert std.channel == "whatsapp"
@@ -211,7 +211,7 @@ class TestChannelAdapter:
         from integrations.channel_adapter import from_whatsapp
         payload = {
             "body": "",
-            "from": "***REMOVED***@c.us",
+            "from": "201000000000@c.us",
             "hasMedia": True,
             "media": {"mimetype": "audio/ogg; codecs=opus", "data": ""},
         }
