@@ -651,10 +651,12 @@ async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundT
             return
         
         # Security: Only reply to the configured owner
-        owner_number = os.environ.get("WHATSAPP_OWNER_NUMBER", "***REMOVED***")
+        owner_number = os.environ.get("WHATSAPP_OWNER_NUMBER", "")
         sender_number = payload.get("senderNumber") or std_input.sender_id
         group_persona = None
-        if owner_number and not sender_number.startswith(owner_number):
+        # The owner (env) is always allowed. When no owner is set, only
+        # group-approved contacts get replies (deny by default).
+        if not (owner_number and sender_number.startswith(owner_number)):
             # Contact groups with "reply" ON may also get replies (OFF by default, owner always allowed)
             from utils.contact_groups import sender_may_reply, persona_for_sender
             if sender_may_reply(sender_number):
