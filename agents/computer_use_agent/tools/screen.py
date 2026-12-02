@@ -88,7 +88,7 @@ def analyze_screen_state(llm_client, instruction):
     """
     try:
         import numpy as np
-        from agents.file_agent.libs.deepdoc.vision import OCR
+        from agents.file_agent.tools.libs.deepdoc.vision import OCR
         
         screenshot = take_screenshot()
         if screenshot is None:
