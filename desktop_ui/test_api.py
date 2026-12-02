@@ -12,7 +12,7 @@ if __name__ == "__main__":
     print("🤖 Testing Rafiq UI Backend API...")
     
     print("\n1. Making Rafiq jump and say hello...")
-    send_command({"type": "bubble", "message": "Hello Mohamed, I am awake!"})
+    send_command({"type": "bubble", "message": "Hello there, I am awake!"})
     send_command({"type": "action", "action": "jump"})
     time.sleep(3)
     
