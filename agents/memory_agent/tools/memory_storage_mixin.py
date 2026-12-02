@@ -1,3 +1,4 @@
+import os
 import logging
 from datetime import datetime
 from uuid import uuid4
@@ -88,8 +89,8 @@ class MemoryStorageMixin:
             "education", "degree", "family", "born",
             "occupation", "location", "city", "country",
             "graduate", "university", "disease", "condition",
-            "mohamed", "nasser", "rafiq",
-        ]
+            "rafiq",
+        ] + [k.strip().lower() for k in os.getenv("OWNER_KEYWORDS", "").split(",") if k.strip()]
         if any(k in text_lower for k in critical_keywords):
             return 5
 
