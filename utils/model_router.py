@@ -227,8 +227,13 @@ class ModelRouter:
     return SafeLLMWrapper(llm, provider="openai")
 
   def _get_api_llm(self, model: Optional[str] = None):
-    provider = self.config["api_provider"]
-    model    = model or self.config["api_model"]
+    provider = self.config.get("api_provider", "")
+    model    = model or self.config.get("api_model", "")
+    if not provider or not model:
+      raise ValueError(
+        "No LLM configured yet. Complete onboarding first: config.json is "
+        "missing or has no model_config with api_provider/api_model."
+      )
     api_key  = self.config.get("api_key") or ""
 
     # Also get the active profile's api_key as fallback
@@ -454,8 +459,11 @@ def get_model_router(force_reload=False) -> ModelRouter:
   global _instance
   if _instance is None or force_reload:
     config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "config", "config.json")
-    with open(config_path) as f:
-      config = json.load(f)
+    config = {}
+    if os.path.exists(config_path):
+      with open(config_path) as f:
+        config = json.load(f)
+    config.setdefault("model_config", {})
     _instance = ModelRouter(config)
   return _instance
 
@@ -470,4 +478,3 @@ def reload_model_router():
   clear_all_cooldowns()
   _instance = None
   return get_model_router(force_reload=True)
-
