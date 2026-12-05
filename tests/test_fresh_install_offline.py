@@ -21,5 +21,5 @@ def test_gateway_without_config_json():
 
 def test_server_channels_guard_config_json():
     from pathlib import Path
-    src = Path("config/server.py").read_text(encoding="utf-8")
+    src = Path("config/routes/channels.py").read_text(encoding="utf-8")
     assert "config_path.exists()" in src
