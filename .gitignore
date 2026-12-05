@@ -85,3 +85,7 @@ chroma_data/
 
 # External agents/submodules
 external/
+
+
+# Generated app output (presentations, reports) - keep local only
+outputs/
