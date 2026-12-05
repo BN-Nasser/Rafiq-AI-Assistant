@@ -18,6 +18,10 @@ def test_owner_number_not_hardcoded():
 
 
 def test_owner_env_has_no_default():
+    routes_dir = ROOT / "config" / "routes"
     src = (ROOT / "config" / "server.py").read_text(encoding="utf-8")
+    src += "\n".join(
+        p.read_text(encoding="utf-8") for p in sorted(routes_dir.glob("*.py"))
+    )
     assert 'WHATSAPP_OWNER_NUMBER", "")' in src
     assert "".join(PIECES) not in src
