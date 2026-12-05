@@ -407,8 +407,10 @@ async def setup_integration(request: Request):
 async def get_channels():
     from pathlib import Path
     config_path = Path(__file__).resolve().parent / "config.json"
-    with open(config_path) as f:
-        config = json.load(f)
+    config = {}
+    if config_path.exists():
+        with open(config_path) as f:
+            config = json.load(f)
     return config.get("channels", {})
 
 @app.post("/api/config/channels")
@@ -420,8 +422,10 @@ async def update_channels(request: Request):
     
     from pathlib import Path
     config_path = Path(__file__).resolve().parent / "config.json"
-    with open(config_path) as f:
-        config = json.load(f)
+    config = {}
+    if config_path.exists():
+        with open(config_path) as f:
+            config = json.load(f)
     
     config["channels"] = new_channels
     with open(config_path, "w") as f:
