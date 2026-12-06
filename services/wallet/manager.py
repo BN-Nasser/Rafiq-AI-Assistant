@@ -18,8 +18,12 @@ class AIWallet:
             async with httpx.AsyncClient() as client:
                 resp = await client.get(url)
                 data = resp.json()
-                if data["status"] == "1":
-                    return {"balance_wei": data["result"], "balance_eth": float(data["result"]) / 10**18}
+                if data.get("status") == "1":
+                    try:
+                        wei = int(data["result"])
+                    except (KeyError, TypeError, ValueError):
+                        return {"error": "Unexpected response from explorer API"}
+                    return {"balance_wei": data["result"], "balance_eth": wei / 10**18}
         return {"error": "Network or Address not supported"}
 
     async def simulate_transaction(self, to_address: str, amount: float) -> Dict[str, Any]:
