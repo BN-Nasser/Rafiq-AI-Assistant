@@ -43,7 +43,7 @@ class IntegrationService:
                     creds = json.load(f)
                     if any("calendar" in s for s in creds.get("scopes", [])):
                         status["calendar"] = "connected"
-            except:
+            except Exception:
                 pass
 
         # 4. GitHub
