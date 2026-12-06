@@ -69,7 +69,7 @@ class WhatsAppChannel(BaseChannel):
             async with aiohttp.ClientSession() as session:
                 async with session.get(f"{self.base_url}/status") as resp:
                     return resp.status == 200
-        except: return False
+        except Exception: return False
 
 class EmailChannel(BaseChannel):
     def __init__(self, config): self.config = config
