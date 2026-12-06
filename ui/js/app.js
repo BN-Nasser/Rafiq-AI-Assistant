@@ -1257,7 +1257,7 @@ function init() {
       visualizeWaveform();
     } catch (err) {
       console.error('[Rafiq] Mic access denied or error:', err);
-      alert('Could not access microphone. Please allow mic permissions.');
+      showToast('Could not access microphone. Please allow mic permissions.', 'error');
     }
   }
 
