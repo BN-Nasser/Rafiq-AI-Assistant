@@ -2313,3 +2313,11 @@ svg {
 .input-top-area.is-recording #mic-btn {
     display: none !important;
 }
+
+
+/* ── Landing suggestion chips ── */
+.landing-welcome-text { margin-bottom: 28px; }
+.suggestion-chips { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; max-width: 640px; margin: 0 auto; }
+.suggestion-chip { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.09); background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.85); font-size: 0.92rem; cursor: pointer; transition: all .2s ease; }
+.suggestion-chip:hover { background: rgba(124,77,255,0.14); border-color: rgba(124,77,255,0.45); transform: translateY(-1px); }
+.suggestion-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: #7c4dff; flex: none; }
