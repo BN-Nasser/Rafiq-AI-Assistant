@@ -40,6 +40,7 @@ class PDFWriterTool:
                 check=True,
                 capture_output=True,
                 text=True,
+                timeout=120,
             )
             if os.path.exists(generated):
                 if generated != pdf_path:
