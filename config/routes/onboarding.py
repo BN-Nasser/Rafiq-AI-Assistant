@@ -14,7 +14,7 @@ async def get_onboarding_status():
     if not setup_file.exists():
         return {"complete": False}
     
-    with open(setup_file) as f:
+    with open(setup_file, encoding="utf-8") as f:
         try:
             data = json.load(f)
             # Consider it complete if either UI says complete or terminal setup is complete
@@ -32,7 +32,7 @@ async def complete_onboarding():
     data = {"status": "complete", "date": datetime.now().isoformat(), "ui_complete": True}
     
     if setup_file.exists():
-        with open(setup_file, "r") as f:
+        with open(setup_file, "r", encoding="utf-8") as f:
             try:
                 existing = json.load(f)
                 existing.update(data)
@@ -40,7 +40,7 @@ async def complete_onboarding():
             except Exception:
                 pass
                 
-    with open(setup_file, "w") as f:
+    with open(setup_file, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
         
     return {"status": "success"}
@@ -51,11 +51,11 @@ async def reset_onboarding():
     import json
     setup_file = Path(__file__).resolve().parent / "SETUP_COMPLETE.json"
     if setup_file.exists():
-        with open(setup_file, "r") as f:
+        with open(setup_file, "r", encoding="utf-8") as f:
             try:
                 data = json.load(f)
                 data["ui_complete"] = False
-                with open(setup_file, "w") as f2:
+                with open(setup_file, "w", encoding="utf-8") as f2:
                     json.dump(data, f2, indent=2)
             except Exception:
                 pass
