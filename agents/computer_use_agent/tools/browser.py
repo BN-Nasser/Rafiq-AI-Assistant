@@ -75,7 +75,7 @@ def run_browser(action: str, url: str = None, selector: str = None, text: str = 
                                     if page.locator(s).is_visible(timeout=2000):
                                         target_selector = s
                                         break
-                                except: continue
+                                except Exception: continue
                         
                         if target_selector:
                             logger.info(f"Typing into {target_selector}...")
