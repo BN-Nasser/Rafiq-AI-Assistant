@@ -223,7 +223,7 @@ def step_4(config):
             idx = int(choice) - 1
             config["model_config"]["local_model"] = models[idx] if 0 <= idx < len(models) else models[0]
             save_config(config)
-    except:
+    except Exception:
         print(f"    {R}Ollama not running. Skipping local model setup.{N}")
 
 # ─── Step 5: Finalize ────────────────────────────────────────────
@@ -281,7 +281,7 @@ def management_menu():
                     if "email" in conf["model_config"]: del conf["model_config"]["email"]; save_config(conf)
                 else: save_env(k.upper() + "_API_KEY" if k=="notion" else k.upper() + "_BOT_TOKEN" if k=="telegram" else k.upper() + "_TOKEN", "")
                 print(f"  {G}✓ Reset.{N}")
-        except: pass
+        except Exception: pass
 
 def link_missing():
     while True:
@@ -296,7 +296,7 @@ def link_missing():
         c = input(f"\n  Select: ").strip()
         if c == "0" or not c: break
         try: step_3({missing[int(c)-1][1]: True}, load_config())
-        except: pass
+        except Exception: pass
 
 def main():
     import argparse
