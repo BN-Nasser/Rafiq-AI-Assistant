@@ -461,7 +461,7 @@ class GmailClient:
                     CREDENTIALS_PATH, GMAIL_SCOPES
                 )
                 creds = flow.run_local_server(port=0)
-            with open(TOKEN_PATH, "w") as fh:
+            with open(TOKEN_PATH, "w", encoding="utf-8") as fh:
                 fh.write(creds.to_json())
 
         self._service = build("gmail", "v1", credentials=creds)
