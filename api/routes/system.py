@@ -69,7 +69,7 @@ X-GNOME-Autostart-enabled=true
 Comment=Start Rafiq Desktop Companion and Backend on boot
 """
         try:
-            with open(autostart_file, "w") as f:
+            with open(autostart_file, "w", encoding="utf-8") as f:
                 f.write(content)
             # Make the file executable
             os.chmod(autostart_file, 0o755)
