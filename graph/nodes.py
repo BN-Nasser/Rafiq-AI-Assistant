@@ -718,15 +718,13 @@ async def scout_setup_node(state: GraphState):
     max_topics = 20
 
     from agents.scout_agent.tools.source_manager_tool import SourceManagerTool
+    from utils.parsing import safe_int
     sm = SourceManagerTool()
 
     if intent == "briefing" or state.get("selected_block") == "daily_briefing":
         config = sm.get_interests_config()
         interests = config.get("interests", [])
-        try:
-            max_topics = int(config.get("max_topics", 20))
-        except Exception:
-            max_topics = 20
+        max_topics = safe_int(config.get("max_topics", 20), 20)
         extracted_topic = ", ".join(interests) if interests else "AI"
     else:
         from utils.helpers import get_llm
