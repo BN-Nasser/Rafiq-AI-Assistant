@@ -37,7 +37,7 @@ def get_pid():
     """Read PID from file and check if process is alive."""
     if not PID_FILE.exists():
         return None
-    pid = int(PID_FILE.read_text().strip())
+    pid = int(PID_FILE.read_text(encoding="utf-8").strip())
     try:
         os.kill(pid, 0)  # Check if process exists
         return pid
