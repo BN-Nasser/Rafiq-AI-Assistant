@@ -96,7 +96,7 @@ async def get_memory_stats():
                 all_docs = col.get()
                 total_chars = sum(len(d) for d in all_docs.get("documents", []))
                 return total_chars // 4
-            except:
+            except Exception:
                 return 0
         
         semantic_tokens = count_collection_tokens(semantic_col)
