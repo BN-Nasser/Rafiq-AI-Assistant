@@ -51,7 +51,7 @@ Example:
             if "```json" in response:
                 response = response.split("```json")[1].split("```")[0].strip()
             return json.loads(response)
-        except:
+        except Exception:
             return [{"step": 1, "action": "unknown", "description": task_description}]
 
     def replan_step(self, description: str,
