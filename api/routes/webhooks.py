@@ -35,8 +35,12 @@ async def webhook_telegram(request: Request):
     logger.info(f"[Webhook/Telegram] Received {msg_type} message from {message.get('from', {}).get('id', '?')}")
 
     try:
+        from pathlib import Path
+        from dotenv import dotenv_values
+        env = dotenv_values(Path(__file__).resolve().parent.parent.parent / "config" / "envs" / "services.env")
+        allowed = env.get("TELEGRAM_ALLOWED_USERS") or os.getenv("TELEGRAM_ALLOWED_USERS", "")
         from graph.main import handle_telegram_update
-        asyncio.create_task(handle_telegram_update(payload, None, ""))
+        asyncio.create_task(handle_telegram_update(payload, None, allowed))
     except Exception as exc:
         logger.error(f"[Webhook/Telegram] Failed to enqueue handler: {exc}")
 
