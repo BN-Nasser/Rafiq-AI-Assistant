@@ -22,5 +22,5 @@ class SandboxService:
             client = docker.from_env()
             containers = client.containers.list(filters={"label": "owner=rafiq"})
             return {"active_sandboxes": len(containers)}
-        except:
+        except Exception:
             return {"active_sandboxes": 0, "error": "Docker not found or inaccessible"}
