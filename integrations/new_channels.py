@@ -5,6 +5,15 @@ from typing import Dict, Any
 
 logger = logging.getLogger(__name__)
 
+
+def _allowed_ids(env_var: str) -> set:
+    """Configured user/owner IDs for a channel.
+
+    An empty set means nothing is configured, and callers must fail closed
+    (ignore everyone) rather than fail open.
+    """
+    return {v.strip() for v in os.getenv(env_var, "").split(",") if v.strip()}
+
 async def start_discord_bot(config: Dict[str, Any]):
     """
     Launches Discord Bot listener in the background using discord.py.
@@ -35,10 +44,10 @@ async def start_discord_bot(config: Dict[str, Any]):
         if message.author == bot.user:
             return
 
-        # Security check: authorize configured owner ID only if provided
-        owner_id = os.getenv("DISCORD_OWNER_ID")
-        if owner_id and str(message.author.id) != str(owner_id):
-            logger.info(f"Discord: Blocked message from unauthorized user ID: {message.author.id}")
+        # Authorization: only configured owner IDs may drive the assistant.
+        # Fail closed: with DISCORD_OWNER_ID unset, ignore everyone.
+        if str(message.author.id) not in _allowed_ids("DISCORD_OWNER_ID"):
+            logger.warning(f"Discord: Blocked message from unauthorized user ID: {message.author.id}")
             return
 
         async with message.channel.typing():
@@ -76,6 +85,8 @@ async def start_discord_bot(config: Dict[str, Any]):
                 await message.channel.send(reply)
 
     try:
+        if not _allowed_ids("DISCORD_OWNER_ID"):
+            logger.warning("Discord: DISCORD_OWNER_ID not set - the bot will ignore ALL messages until it is.")
         logger.info("Discord Bot: Establishing connection...")
         await bot.start(token)
     except Exception as e:
@@ -112,6 +123,12 @@ async def start_slack_bot(config: Dict[str, Any]):
         sender_id = event.get("user", "")
         channel_id = event.get("channel", "")
 
+        # Authorization: only configured user IDs may drive the assistant.
+        # Fail closed: with SLACK_ALLOWED_USER_IDS unset, ignore everyone.
+        if sender_id not in _allowed_ids("SLACK_ALLOWED_USER_IDS"):
+            logger.warning(f"Slack: Blocked message from unauthorized user ID: {sender_id}")
+            return
+
         from graph.state_factory import create_initial_state
         from graph.pipeline import build_pipeline
 
@@ -128,6 +145,8 @@ async def start_slack_bot(config: Dict[str, Any]):
         await say(text=reply, channel=channel_id)
 
     try:
+        if not _allowed_ids("SLACK_ALLOWED_USER_IDS"):
+            logger.warning("Slack: SLACK_ALLOWED_USER_IDS not set - the bot will ignore ALL messages until it is.")
         logger.info("Slack Bot: Establishing socket mode connection...")
         handler = AsyncSocketModeHandler(app, app_token)
         await handler.start_async()
