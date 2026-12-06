@@ -21,7 +21,7 @@ async def get_memory_stats():
         import json as json_mod
         
         config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "config", "config.json")
-        with open(config_path) as f:
+        with open(config_path, encoding="utf-8") as f:
             cfg = json_mod.load(f)
         
         mode = cfg["model_config"]["mode"]
