@@ -23,7 +23,7 @@ def get_system_capabilities():
     if token_path.exists():
         try:
             import json
-            with open(token_path) as f:
+            with open(token_path, encoding="utf-8") as f:
                 token_data = json.load(f)
                 scopes = token_data.get("scopes", [])
                 caps["calendar"] = any("calendar" in s for s in scopes)
