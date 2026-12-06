@@ -65,7 +65,7 @@ def _normalize_reply_text(value: Any) -> str:
             try:
                 data = json.loads(text)
                 return _normalize_reply_text(data)
-            except:
+            except Exception:
                 pass
         return text
 
