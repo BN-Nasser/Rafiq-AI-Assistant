@@ -79,7 +79,7 @@ Respond with EXACTLY one word: SIMPLE or COMPLEX."""
                 new_params = json.loads(refined_str)
                 if isinstance(new_params, dict):
                     params = new_params
-            except:
+            except Exception:
                 pass # Use original if refinement fails
 
             if on_step_callback:
