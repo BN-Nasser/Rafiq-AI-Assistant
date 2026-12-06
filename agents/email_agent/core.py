@@ -234,14 +234,28 @@ CREATE INDEX IF NOT EXISTS idx_blocked      ON blocked_senders(email);
 """
 
 
+_SCHEMA_READY = False
+
+
 @contextmanager
 def _db():
-    """WAL-mode SQLite connection with auto-commit / rollback."""
+    """WAL-mode SQLite connection with auto-commit / rollback.
+
+    Lazily applies the schema on first use so read-only calls (e.g.
+    db_get_pending_drafts) work on a brand-new install before the agent
+    ever ran db_init().
+    """
+    global _SCHEMA_READY
+    db_dir = os.path.dirname(os.path.abspath(SQLITE_PATH))
+    os.makedirs(db_dir, exist_ok=True)
     con = sqlite3.connect(SQLITE_PATH)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
     con.execute("PRAGMA foreign_keys=ON")
     try:
+        if not _SCHEMA_READY:
+            con.executescript(_SCHEMA)
+            _SCHEMA_READY = True
         yield con
         con.commit()
     except Exception:
