@@ -45,7 +45,7 @@ class SpotifyTool:
         if not sp: return None
         try:
             return sp.current_user_playing_track()
-        except:
+        except Exception:
             return None
 
     def play(self, uri=None):
@@ -54,7 +54,7 @@ class SpotifyTool:
         try:
             sp.start_playback(uris=[uri] if uri else None)
             return True
-        except:
+        except Exception:
             return False
 
     def pause(self):
@@ -63,7 +63,7 @@ class SpotifyTool:
         try:
             sp.pause_playback()
             return True
-        except:
+        except Exception:
             return False
 
     def next_track(self):
@@ -72,5 +72,5 @@ class SpotifyTool:
         try:
             sp.next_track()
             return True
-        except:
+        except Exception:
             return False
