@@ -955,6 +955,17 @@ function init() {
   });
 
   if (sendBtn) sendBtn.addEventListener('click', sendMessage);
+
+  // Landing quick-start chips: fill the input and send on tap.
+  document.querySelectorAll('.suggestion-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const input = byId('chat-input');
+      if (!input) return;
+      input.value = chip.dataset.prompt || chip.textContent.trim();
+      input.dispatchEvent(new Event('input'));
+      sendMessage();
+    });
+  });
   if (newChatBtn) {
     newChatBtn.addEventListener('click', () => {
       const messages = byId('chat-messages');
