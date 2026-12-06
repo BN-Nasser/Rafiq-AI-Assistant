@@ -1,6 +1,7 @@
 import json
 import os
 from typing import Dict, List
+from utils.parsing import safe_int
 
 
 SOURCES_FILE = "data/scout/sources.json"
@@ -62,10 +63,7 @@ class SourceManagerTool:
 
     def set_interests_config(self, interests: List[str], max_topics: int = 20) -> None:
         self.data["interests"] = [i.strip() for i in interests if i.strip()]
-        try:
-            max_topics_int = int(max_topics)
-        except Exception:
-            max_topics_int = 20
+        max_topics_int = safe_int(max_topics, 20)
 
         # Clamp to a reasonable range to prevent accidental overloads.
         if max_topics_int < 1:
