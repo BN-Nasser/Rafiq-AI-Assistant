@@ -18,7 +18,7 @@ class EmailMonitor:
 
     def load_config(self):
         if self.config_path.exists():
-            with open(self.config_path, 'r') as f:
+            with open(self.config_path, 'r', encoding="utf-8") as f:
                 config = json.load(f)
                 email_cfg = config.get("model_config", {}).get("email", {})
                 self.check_interval = email_cfg.get("interval", 300)
