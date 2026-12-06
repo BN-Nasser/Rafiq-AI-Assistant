@@ -32,11 +32,12 @@ class ScoutAgent(BaseAgent):
 
     async def _run_news_scout(self, state: GraphState) -> GraphState:
         from agents.scout_agent.tools.source_manager_tool import SourceManagerTool
+        from utils.parsing import safe_int
         sm = SourceManagerTool()
 
         config = sm.get_interests_config()
         topics = config.get("interests", [])
-        max_articles = int(config.get("max_topics", 20))
+        max_articles = safe_int(config.get("max_topics", 20), 20)
 
         if not topics:
             field_data = sm.get_user_field()
