@@ -98,7 +98,7 @@ class CalendarDashboard {
         const desc = document.getElementById('event-desc').value;
 
         if (!title || !date) {
-            alert('Please enter at least a title and date.');
+            showToast('Please enter at least a title and date.', 'error');
             return;
         }
 
@@ -116,7 +116,7 @@ class CalendarDashboard {
                          start: { dateTime: startIso }, local: true });
             localStorage.setItem('rafiq_local_events', JSON.stringify(local));
 
-            alert(`Event "${title}" saved on this device. It is not synced to Google Calendar yet.`);
+            showToast(`Event "${title}" saved on this device. It is not synced to Google Calendar yet.`, 'info');
             this.closeAddEvent();
             this.closeDayDetail();
 
@@ -128,7 +128,7 @@ class CalendarDashboard {
             document.getElementById('event-title').value = '';
             document.getElementById('event-desc').value = '';
         } catch (e) {
-            alert('Failed to save event.');
+            showToast('Failed to save event.', 'error');
         } finally {
             btn.textContent = originalText;
             btn.disabled = false;
