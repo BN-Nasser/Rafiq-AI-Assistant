@@ -5,12 +5,12 @@ def update_env_variable(key, value, file_path="config/envs/services.env"):
     # Ensure directory exists
     os.makedirs(os.path.dirname(file_path), exist_ok=True)
     if not os.path.exists(file_path):
-        with open(file_path, "w") as f:
+        with open(file_path, "w", encoding="utf-8") as f:
             f.write(f"{key}={value}\n")
         os.environ[key] = value
         return
 
-    with open(file_path, "r") as f:
+    with open(file_path, "r", encoding="utf-8") as f:
         lines = f.readlines()
 
     updated = False
@@ -28,7 +28,7 @@ def update_env_variable(key, value, file_path="config/envs/services.env"):
             new_lines[-1] += "\n"
         new_lines.append(f"{key}={value}\n")
 
-    with open(file_path, "w") as f:
+    with open(file_path, "w", encoding="utf-8") as f:
         f.writelines(new_lines)
 
     os.environ[key] = value
