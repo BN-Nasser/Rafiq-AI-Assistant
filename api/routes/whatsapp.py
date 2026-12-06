@@ -173,48 +173,40 @@ async def get_profile_picture(contact_id: str):
         return {"url": None, "error": str(e)}
 
 
+async def _bridge_post(path: str, payload: dict, timeout: float = 30.0):
+    """POST to the WhatsApp bridge, surfacing a clean 502 when it is down."""
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.post(f"{WA_BRIDGE_URL}{path}", json=payload)
+            return resp.json()
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"bridge_unreachable: {e.__class__.__name__}")
+
+
 @router.post("/send-voice")
 async def send_voice_note(payload: dict):
     """Send a voice note (PTT) to a contact."""
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post(f"{WA_BRIDGE_URL}/send-voice", json=payload)
-            return resp.json()
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    return await _bridge_post("/send-voice", payload)
 
 
 @router.post("/send-location")
 async def send_location(payload: dict):
     """Send a GPS location to a contact."""
-    try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.post(f"{WA_BRIDGE_URL}/send-location", json=payload)
-            return resp.json()
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    return await _bridge_post("/send-location", payload, timeout=15.0)
 
 
 @router.post("/send-contact")
 async def send_contact_vcard(payload: dict):
     """Send a contact card (vCard) to a chat."""
-    try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.post(f"{WA_BRIDGE_URL}/send-contact", json=payload)
-            return resp.json()
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    return await _bridge_post("/send-contact", payload, timeout=15.0)
 
 
 @router.post("/send-sticker")
 async def send_sticker(payload: dict):
     """Send a sticker image to a chat."""
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post(f"{WA_BRIDGE_URL}/send-sticker", json=payload)
-            return resp.json()
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    return await _bridge_post("/send-sticker", payload)
 
 
 @router.get("/message-status/{message_id}")
@@ -312,15 +304,10 @@ async def send_to_whitelist_group(group_id: int, req: BulkSendRequest):
         raise HTTPException(status_code=403, detail=problem)
     targets = [{"type": m["type"], "id": m["id"]} for m in group["members"]]
     
-    try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            payload = {"targets": targets, "body": req.message}
-            if req.media_path:
-                payload["media_path"] = req.media_path
-            resp = await client.post(f"{WA_BRIDGE_URL}/send-bulk", json=payload)
-            return resp.json()
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    payload = {"targets": targets, "body": req.message}
+    if req.media_path:
+        payload["media_path"] = req.media_path
+    return await _bridge_post("/send-bulk", payload, timeout=60.0)
 
 
 class WaSettings(BaseModel):
@@ -372,15 +359,10 @@ async def group_send(req: GroupSendRequest):
     if problem:
         raise HTTPException(status_code=403, detail=problem)
     targets = [{"type": m.get("type", "contact"), "id": m["id"]} for m in g.get("members", []) if m.get("id")]
-    try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            payload = {"targets": targets, "body": req.message.strip()}
-            if req.media_path:
-                payload["media_path"] = req.media_path
-            resp = await client.post(f"{WA_BRIDGE_URL}/send-bulk", json=payload)
-            return resp.json()
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    payload = {"targets": targets, "body": req.message.strip()}
+    if req.media_path:
+        payload["media_path"] = req.media_path
+    return await _bridge_post("/send-bulk", payload, timeout=60.0)
 
 
 @router.get("/directory")
