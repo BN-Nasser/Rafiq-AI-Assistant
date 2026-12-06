@@ -46,6 +46,11 @@ class VisualBrowser:
         )
         
         match = re.search(r'\{.*\}', response.content[0].text, re.DOTALL)
-        return json.loads(match.group()) if match else {"found": False}
+        if not match:
+            return {"found": False}
+        try:
+            return json.loads(match.group())
+        except json.JSONDecodeError:
+            return {"found": False}
 
 visual_browser = VisualBrowser()
