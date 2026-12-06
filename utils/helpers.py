@@ -101,14 +101,6 @@ def parse_json_response(text: str | dict | list) -> dict | list:
 
     raise ValueError(f"Failed to parse JSON from response:\n{text[:200]}...")
 
-def truncate(text: str, max_chars: int = 5000) -> str:
-    """Safe text truncation."""
-    if not text:
-        return ""
-    if len(text) <= max_chars:
-        return text
-    return text[:max_chars] + "... [TRUNCATED]"
-
 import threading
 _embedding_model_instance = None
 _embedding_lock = threading.Lock()
