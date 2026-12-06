@@ -2321,3 +2321,34 @@ svg {
 .suggestion-chip { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.09); background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.85); font-size: 0.92rem; cursor: pointer; transition: all .2s ease; }
 .suggestion-chip:hover { background: rgba(124,77,255,0.14); border-color: rgba(124,77,255,0.45); transform: translateY(-1px); }
 .suggestion-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: #7c4dff; flex: none; }
+
+/* Message action bar (copy / regenerate on AI replies) */
+.chat-message { position: relative; }
+.msg-actions {
+    position: absolute; bottom: -13px; right: 14px;
+    display: flex; gap: 2px; align-items: center;
+    background: rgba(22, 22, 27, 0.92);
+    border: 1px solid rgba(255,255,255,0.09);
+    border-radius: 10px; padding: 3px;
+    opacity: 0; transform: translateY(4px);
+    transition: opacity .18s ease, transform .18s ease;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+    z-index: 5;
+}
+.chat-message:hover .msg-actions, .msg-actions.show-tip { opacity: 1; transform: translateY(0); }
+.msg-action-btn {
+    width: 26px; height: 26px; border: none; border-radius: 7px;
+    background: transparent; color: rgba(255,255,255,0.55);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: background .15s ease, color .15s ease;
+}
+.msg-action-btn:hover { background: rgba(124,77,255,0.18); color: #cfc2ff; }
+.msg-action-btn svg { width: 14px; height: 14px; }
+.msg-action-btn.copied { color: #4ade80; }
+.msg-actions .copy-tip { font-size: 0.68rem; color: #4ade80; padding: 0 6px 0 2px; display: none; }
+.msg-actions.show-tip .copy-tip { display: inline; }
+.chat-message.ai pre {
+    background: rgba(12,12,16,0.85); border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 12px; padding: 14px 16px; overflow-x: auto; margin: 12px 0 18px;
+}
+.chat-message.ai pre code { font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; color: #d7d7e0; }
