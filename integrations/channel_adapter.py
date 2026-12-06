@@ -284,17 +284,22 @@ async def send_response(result: Dict[str, Any], channel: str, sender_id: str):
             caption = caption[:980].rstrip() + "\n…"
 
         timeout = httpx.Timeout(180.0, connect=15.0)
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                if file_to_send:
+                    logger.info(f"ChannelAdapter: Attempting to send file {file_to_send} to WhatsApp")
+                resp = await client.post(
+                    wa_url,
+                    json={
+                        "to": sender_id,
+                        "body": caption if media_path else reply_text,
+                        "media_path": media_path,
+                    },
+                )
+        except Exception as exc:
+            logger.error(f"WhatsApp bridge unreachable while sending to {sender_id}: {exc}")
+            return
         async with httpx.AsyncClient(timeout=timeout) as client:
-            if file_to_send:
-                logger.info(f"ChannelAdapter: Attempting to send file {file_to_send} to WhatsApp")
-            resp = await client.post(
-                wa_url,
-                json={
-                    "to": sender_id,
-                    "body": caption if media_path else reply_text,
-                    "media_path": media_path,
-                },
-            )
             if resp.status_code >= 400:
                 logger.error(f"WhatsApp send failed ({resp.status_code}): {resp.text}")
                 detail = (resp.text or "")[:600]
