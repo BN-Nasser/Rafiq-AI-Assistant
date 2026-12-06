@@ -34,7 +34,7 @@ class SystemMonitor:
         """Event"""
         try:
             return psutil.disk_usage('/').percent
-        except:
+        except Exception:
             return psutil.disk_usage('C:\\').percent
 
     def get_network_speed(self):
@@ -48,7 +48,7 @@ class SystemMonitor:
                 "upload": upload,
                 "download": download
             }
-        except:
+        except Exception:
             return {"upload": 0, "download": 0}
 
     def get_gpu_percent(self):
@@ -61,16 +61,16 @@ class SystemMonitor:
                     handle = pynvml.nvmlDeviceGetHandleByIndex(0)
                     gpu_percent = pynvml.nvmlDeviceGetUtilizationRates(handle).gpu
                     return gpu_percent
-                except:
+                except Exception:
                     return 0
                 finally:
                     try:
                         pynvml.nvmlShutdown()
-                    except:
+                    except Exception:
                         pass
             else:
                 return 0
-        except:
+        except Exception:
             return 0
 
     def get_gpu_temperature(self):
@@ -83,16 +83,16 @@ class SystemMonitor:
                     handle = pynvml.nvmlDeviceGetHandleByIndex(0)
                     temp = pynvml.nvmlDeviceGetTemperature(handle, 0)
                     return temp
-                except:
+                except Exception:
                     return 0
                 finally:
                     try:
                         pynvml.nvmlShutdown()
-                    except:
+                    except Exception:
                         pass
             else:
                 return 0
-        except:
+        except Exception:
             return 0
 
     def calculate_score(self, cpu, memory, gpu, gpu_temp):
