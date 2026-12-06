@@ -6,6 +6,7 @@ Read only: nothing here writes or deletes memory.
 """
 import re
 from typing import Any, Dict, List
+from utils.parsing import safe_int
 
 LAYER_LABELS = {
     "semantic": "Facts",
@@ -41,7 +42,7 @@ def build_graph(layers: Dict[str, Dict[str, Any]], max_per_layer: int = 24, link
     for key in sorted(layers):
         layer = layers[key] or {}
         items = list(layer.get("items") or [])[:max_per_layer]
-        total = int(layer.get("count", len(items)) or 0)
+        total = safe_int(layer.get("count", len(items)) or 0)
         counts[key] = total
         hub = f"layer:{key}"
         nodes.append({"id": hub, "kind": "hub", "layer": key, "label": LAYER_LABELS.get(key, key.title()),
