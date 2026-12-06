@@ -61,7 +61,7 @@ class MemoryCoreMixin:
                     "config",
                     "config.json",
                 )
-                with open(config_path) as f:
+                with open(config_path, encoding="utf-8") as f:
                     config = json.load(f)
                 self.model_name = (
                     config["model_config"].get("api_model")
