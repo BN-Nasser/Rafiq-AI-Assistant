@@ -1,3 +1,4 @@
+import asyncio
 import os
 import requests
 from pathlib import Path
@@ -58,7 +59,7 @@ async def get_integrations_status():
                     "Authorization": f"Bearer {notion_key}",
                     "Notion-Version": "2022-06-28"
                 }
-                resp = requests.get(url, headers=headers, timeout=5)
+                resp = await asyncio.to_thread(requests.get, url, headers=headers, timeout=5)
                 if resp.status_code == 200:
                     db_data = resp.json()
                     title_list = db_data.get("title", [])
