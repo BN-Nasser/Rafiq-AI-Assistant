@@ -30,7 +30,7 @@ class ZoomTool:
         }
         
         try:
-            response = requests.post(url, headers=headers)
+            response = requests.post(url, headers=headers, timeout=10)
             if response.status_code != 200:
                 logger.error(f"Zoom Auth Failed: {response.status_code} - {response.text}")
                 return None
@@ -72,7 +72,7 @@ class ZoomTool:
         }
 
         try:
-            response = requests.post(url, headers=headers, json=payload)
+            response = requests.post(url, headers=headers, json=payload, timeout=15)
             if response.status_code != 201:
                 logger.error(f"Zoom Meeting Creation Failed: {response.status_code} - {response.text}")
                 return {"error": f"{response.status_code} - {response.text}"}
