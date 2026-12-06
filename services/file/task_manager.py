@@ -50,5 +50,8 @@ class TaskManager:
     def get_task(self, task_id):
         data = self.redis.get(f"{self.prefix}{task_id}")
         if data:
-            return json.loads(data)
+            try:
+                return json.loads(data)
+            except json.JSONDecodeError:
+                return None
         return None
