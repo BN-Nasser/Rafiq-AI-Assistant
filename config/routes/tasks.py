@@ -284,8 +284,12 @@ async def upload_task_attachment(
     Returns JSON with `stored_path` and a public url under `/data/uploads`.
     """
     try:
-        # Security: enforce allowed extensions and max size
-        ALLOWED_EXTS = {'.txt', '.md', '.pdf', '.docx', '.doc', '.png', '.jpg', '.jpeg', '.gif', '.csv', '.xlsx', '.pptx'}
+        # Security: enforce allowed extensions and max size, stream to disk
+        # (never buffer the whole upload in memory).
+        from utils.uploads import (
+            DOC_EXTS, UploadTooLarge, UploadTypeNotAllowed,
+            sanitize_filename, validate_extension, save_upload_stream,
+        )
         MAX_MB = int(os.environ.get('MAX_UPLOAD_MB', '20'))
         MAX_BYTES = MAX_MB * 1024 * 1024
         from config.config import get_uploads_dir
@@ -299,21 +303,18 @@ async def upload_task_attachment(
         target_dir = uploads_dir / str(proj) / str(tid)
         target_dir.mkdir(parents=True, exist_ok=True)
 
-        # Sanitize filename
-        filename = os.path.basename(file.filename or "upload")
-        safe_name = filename.replace("..", "_").replace('/', '_').replace('\\', '_')
+        safe_name = sanitize_filename(file.filename or "upload")
         dest_path = target_dir / safe_name
 
-        contents = await file.read()
-        if len(contents) > MAX_BYTES:
-            return JSONResponse(status_code=413, content={"error": f"File too large (max {MAX_MB} MB)"})
+        try:
+            validate_extension(safe_name, DOC_EXTS)
+        except UploadTypeNotAllowed as e:
+            return JSONResponse(status_code=400, content={"error": str(e)})
 
-        ext = os.path.splitext(safe_name)[1].lower()
-        if ext not in ALLOWED_EXTS:
-            return JSONResponse(status_code=400, content={"error": f"File type not allowed: {ext}"})
-
-        with open(dest_path, "wb") as out_f:
-            out_f.write(contents)
+        try:
+            await save_upload_stream(file, dest_path, MAX_BYTES)
+        except UploadTooLarge as e:
+            return JSONResponse(status_code=413, content={"error": str(e)})
 
         # Build a public url (served from /data/uploads)
         public_url = "/data/uploads/" + "/".join([str(proj), str(tid), safe_name])
