@@ -104,7 +104,8 @@ class WebSocketServer:
                     capture_output=True,
                     text=True,
                     encoding='utf-8',
-                    errors='replace'
+                    errors='replace',
+                    timeout=10
                 )
 
                 if result.stdout:
@@ -120,7 +121,8 @@ class WebSocketServer:
                                         f'taskkill /F /PID {pid}',
                                         shell=True,
                                         capture_output=True,
-                                        text=True
+                                        text=True,
+                                        timeout=10
                                     )
 
                                     if kill_result.returncode == 0:
@@ -289,4 +291,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
