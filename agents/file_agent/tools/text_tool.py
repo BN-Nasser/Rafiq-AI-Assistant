@@ -14,7 +14,11 @@ class TextTool:
             html = Path(file_path).read_text(encoding="utf-8", errors="ignore")
             return BeautifulSoup(html, "html.parser").get_text("\n", strip=True)
         if ext == ".json":
-            data = json.loads(Path(file_path).read_text(encoding="utf-8", errors="ignore"))
+            raw = Path(file_path).read_text(encoding="utf-8", errors="ignore")
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError:
+                return raw
             return json.dumps(data, indent=2, ensure_ascii=False)
         if ext == ".csv":
             return pd.read_csv(file_path).to_string(index=False)
