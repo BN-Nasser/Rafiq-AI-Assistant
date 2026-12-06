@@ -74,7 +74,14 @@ class CodeCore:
     def run_tests(self, repo_path: str, test_command: str = "pytest"):
         """Executes tests and returns results."""
         import subprocess
-        result = subprocess.run(test_command.split(), cwd=repo_path, capture_output=True, text=True)
+        try:
+            result = subprocess.run(test_command.split(), cwd=repo_path, capture_output=True, text=True, timeout=180)
+        except subprocess.TimeoutExpired:
+            return {
+                "exit_code": -1,
+                "stdout": "",
+                "stderr": "test command timed out after 180s"
+            }
         return {
             "exit_code": result.returncode,
             "stdout": result.stdout,
