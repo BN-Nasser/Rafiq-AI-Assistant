@@ -20,7 +20,7 @@ async def get_onboarding_status():
             # Consider it complete if either UI says complete or terminal setup is complete
             is_complete = data.get("ui_complete", False) or data.get("status") == "complete"
             return {"complete": is_complete}
-        except:
+        except Exception:
             return {"complete": False}
 
 @router.post("/api/onboarding/complete")
@@ -37,7 +37,7 @@ async def complete_onboarding():
                 existing = json.load(f)
                 existing.update(data)
                 data = existing
-            except:
+            except Exception:
                 pass
                 
     with open(setup_file, "w") as f:
@@ -57,6 +57,6 @@ async def reset_onboarding():
                 data["ui_complete"] = False
                 with open(setup_file, "w") as f2:
                     json.dump(data, f2, indent=2)
-            except:
+            except Exception:
                 pass
     return {"status": "success"}
