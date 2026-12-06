@@ -158,8 +158,13 @@ class SecurityGuard:
         if sender_id in channel_owners:
             return True, "owner"
 
+        # Fail closed: a channel with no configured owner IDs must NOT silently
+        # become open to everyone. Apply the DM policy to every sender instead.
         if not channel_owners:
-            return True, "no_restrictions"
+            logger.warning(
+                f"[Security] No owner IDs configured for channel '{channel}'; "
+                f"applying dm_policy '{self.dm_policy}' to all senders"
+            )
 
         if self.dm_policy == "pairing":
             if self.dm_pairing.is_approved(channel, sender_id):
