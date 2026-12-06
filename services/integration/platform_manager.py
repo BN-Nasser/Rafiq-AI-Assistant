@@ -39,7 +39,7 @@ class IntegrationService:
             # Check for calendar scope in token if possible
             try:
                 import json
-                with open(token_path, 'r') as f:
+                with open(token_path, 'r', encoding="utf-8") as f:
                     creds = json.load(f)
                     if any("calendar" in s for s in creds.get("scopes", [])):
                         status["calendar"] = "connected"
