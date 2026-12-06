@@ -87,7 +87,10 @@ async def start_telegram_polling(config):
     import httpx
     base_url = f"https://api.telegram.org/bot{token}"
     offset = 0
+    retry_wait = 5
 
+    if not allowed:
+        logger.warning("Telegram: TELEGRAM_ALLOWED_USERS is empty - ALL messages will be ignored (fail closed).")
     logger.info("Telegram: Polling started.")
 
     async with httpx.AsyncClient(timeout=60) as client:
@@ -124,12 +127,12 @@ async def handle_telegram_update(update, token, allowed_users):
 
         std_input = from_telegram(update)
 
-        # Security: check allowed users
-        if allowed_users:
-            allowed_list = [u.strip() for u in allowed_users.split(",")]
-            if std_input.sender_id not in allowed_list:
-                logger.warning(f"Telegram: Unauthorized user {std_input.sender_id}")
-                return
+        # Security: only configured users may drive the assistant.
+        # Fail closed: an empty allowlist blocks everyone.
+        allowed_list = [u.strip() for u in (allowed_users or "").split(",") if u.strip()]
+        if std_input.sender_id not in allowed_list:
+            logger.warning(f"Telegram: Unauthorized user {std_input.sender_id}")
+            return
 
         # Immediately show "typing..." so user knows Rafiq is working
         import asyncio
