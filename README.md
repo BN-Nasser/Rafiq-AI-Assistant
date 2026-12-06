@@ -82,7 +82,7 @@ RAFIQ/
 
 ### 1. Installation
 ```bash
-git clone https://github.com/MO-NASSER9/rafiq-ai-assistant.git
+git clone https://github.com/BN-Nasser/Rafiq-AI-Assistant.git
 cd rafiq
 conda create -n rafiq python=3.11 -y && conda activate rafiq
 pip install -r requirements.txt
