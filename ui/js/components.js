@@ -310,6 +310,41 @@ export function addChatMessage(container, role, text, agentName = 'Rafiq', files
         }
 
         msgDiv.appendChild(metaDiv);
+
+        // Hover action bar: copy + regenerate
+        const actions = createElement('div', 'msg-actions');
+        const copyBtn = createElement('button', 'msg-action-btn');
+        copyBtn.title = 'Copy';
+        copyBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+        const copyTip = createElement('span', 'copy-tip');
+        copyTip.textContent = 'Copied';
+        const regenBtn = createElement('button', 'msg-action-btn');
+        regenBtn.title = 'Regenerate response';
+        regenBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
+
+        copyBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            try {
+                await navigator.clipboard.writeText(contentContainer.innerText.trim());
+                copyBtn.classList.add('copied');
+                copyBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg>';
+                actions.classList.add('show-tip');
+                setTimeout(() => {
+                    copyBtn.classList.remove('copied');
+                    copyBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+                    actions.classList.remove('show-tip');
+                }, 1500);
+            } catch (err) { /* clipboard unavailable */ }
+        });
+        regenBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (window.__rafiqRegenerate) window.__rafiqRegenerate();
+        });
+
+        actions.appendChild(copyBtn);
+        actions.appendChild(copyTip);
+        actions.appendChild(regenBtn);
+        msgDiv.appendChild(actions);
     }
 
     const landing = document.getElementById('landing-state');
