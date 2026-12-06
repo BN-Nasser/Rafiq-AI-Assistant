@@ -77,7 +77,7 @@ def parse_json_response(text: str | dict | list) -> dict | list:
                                 # Last ditch: replace single quotes with double if it looks like a simple dict
                                 fixed_json = potential_json.replace("'", '"')
                                 return json.loads(fixed_json)
-                        except:
+                        except Exception:
                             pass
             escape = (char == "\\" and not escape)
 
