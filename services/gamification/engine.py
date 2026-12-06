@@ -13,11 +13,14 @@ class GamificationEngine:
 
     def _load(self):
         if self.data_path.exists():
-            return json.loads(self.data_path.read_text())
+            try:
+                return json.loads(self.data_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                pass
         return {"xp": 0, "level": 1, "achievements": [], "stats": {}}
 
     def _save(self):
-        self.data_path.write_text(json.dumps(self.state, indent=2))
+        self.data_path.write_text(json.dumps(self.state, indent=2), encoding="utf-8")
 
     def add_xp(self, amount: int, reason: str):
         self.state["xp"] += amount
