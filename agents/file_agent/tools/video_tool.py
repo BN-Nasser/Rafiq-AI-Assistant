@@ -10,20 +10,24 @@ class VideoTool:
 
     def extract(self, file_path: str) -> str:
         audio_path = file_path.replace(os.path.splitext(file_path)[1], ".wav")
-        subprocess.run(
-            [
-                "ffmpeg",
-                "-i",
-                file_path,
-                "-ar",
-                "16000",
-                "-ac",
-                "1",
-                "-y",
-                audio_path,
-            ],
-            capture_output=True,
-        )
+        try:
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-i",
+                    file_path,
+                    "-ar",
+                    "16000",
+                    "-ac",
+                    "1",
+                    "-y",
+                    audio_path,
+                ],
+                capture_output=True,
+                timeout=180,
+            )
+        except subprocess.TimeoutExpired:
+            return ""
         segments, _ = self.model.transcribe(audio_path)
         os.remove(audio_path)
         return " ".join([s.text for s in segments])
