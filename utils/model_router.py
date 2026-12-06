@@ -461,7 +461,7 @@ def get_model_router(force_reload=False) -> ModelRouter:
     config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "config", "config.json")
     config = {}
     if os.path.exists(config_path):
-      with open(config_path) as f:
+      with open(config_path, encoding="utf-8") as f:
         config = json.load(f)
     config.setdefault("model_config", {})
     _instance = ModelRouter(config)
