@@ -31,7 +31,7 @@ class SandboxManager:
             client = docker.from_env()
             client.ping()
             return True
-        except:
+        except Exception:
             return False
 
     async def execute(self, code: str, language: str = "python", backend: Optional[str] = None) -> Dict[str, Any]:
