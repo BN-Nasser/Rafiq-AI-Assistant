@@ -209,7 +209,7 @@ class ControlCenter {
                         this.openConnectionModal(id);
                     }
                 } else {
-                    alert(`Managing ${id} settings. This module is active and healthy.`);
+                    showToast(`Managing ${id} settings. This module is active and healthy.`, 'info');
                 }
             });
         });
@@ -312,10 +312,10 @@ class ControlCenter {
             try {
                 await window.api.saveIntegrationConfig(platform, config);
                 modal.classList.add('hidden');
-                alert(`${platform} connected successfully!`);
+                showToast(`${platform} connected successfully!`, 'success');
                 this.renderConnectors();
             } catch (e) {
-                alert('Save failed: ' + e.message);
+                showToast('Save failed: ' + e.message, 'error');
             } finally {
                 saveBtn.textContent = 'Save & Connect';
                 saveBtn.removeEventListener('click', saveHandler);
@@ -426,7 +426,7 @@ class ControlCenter {
                 });
                 
                 if (saveResp.ok) {
-                    alert('Rafiq identity updated successfully!');
+                    showToast('Rafiq identity updated successfully!', 'success');
                     this.renderPersonality();
                 }
             });
