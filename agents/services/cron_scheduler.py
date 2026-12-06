@@ -23,7 +23,7 @@ class CronManager:
             self._save_jobs()
             return
         try:
-            with open(self.data_file, "r") as f:
+            with open(self.data_file, "r", encoding="utf-8") as f:
                 self.jobs = json.load(f)
         except Exception as e:
             logger.error(f"Failed to load cronjobs: {e}")
@@ -31,7 +31,7 @@ class CronManager:
 
     def _save_jobs(self):
         try:
-            with open(self.data_file, "w") as f:
+            with open(self.data_file, "w", encoding="utf-8") as f:
                 json.dump(self.jobs, f, indent=4)
         except Exception as e:
             logger.error(f"Failed to save cronjobs: {e}")
