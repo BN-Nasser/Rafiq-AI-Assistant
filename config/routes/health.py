@@ -1,3 +1,4 @@
+import asyncio
 import requests
 from datetime import datetime
 from agents.memory_agent.agent import get_memory_manager
@@ -43,7 +44,7 @@ async def health_check():
 
     # 3. WhatsApp Bridge Check
     try:
-        wa_res = requests.get("http://localhost:3001/status", timeout=2)
+        wa_res = await asyncio.to_thread(requests.get, "http://localhost:3001/status", timeout=2)
         if wa_res.status_code == 200:
             health["services"]["whatsapp"] = wa_res.json().get("status", "connected")
     except Exception:
