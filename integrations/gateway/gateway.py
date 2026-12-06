@@ -223,7 +223,7 @@ def get_gateway(config: Optional[dict] = None) -> RafiqGateway:
             from pathlib import Path
             config_path = Path(__file__).resolve().parent.parent.parent / "config" / "config.json"
             if config_path.exists():
-                with open(config_path) as f:
+                with open(config_path, encoding="utf-8") as f:
                     config = json.load(f)
             else:
                 config = {}
