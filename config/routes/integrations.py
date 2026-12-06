@@ -18,7 +18,7 @@ async def get_integrations_status():
     
     # Ensure env variables are loaded from the latest services.env
     if SERVICES_ENV.exists():
-        with open(SERVICES_ENV, "r") as f:
+        with open(SERVICES_ENV, "r", encoding="utf-8") as f:
             for line in f:
                 if "=" in line:
                     p = line.strip().split("=", 1)
@@ -36,7 +36,7 @@ async def get_integrations_status():
     token_path = BASE_DIR / "data" / "gmail_token.json"
     if token_path.exists():
         try:
-            with open(token_path, 'r') as f:
+            with open(token_path, 'r', encoding="utf-8") as f:
                 creds = json.load(f)
             status["google"]["connected"] = True
             status["google"]["scopes"] = creds.get("scopes", [])
@@ -111,7 +111,7 @@ async def setup_integration(request: Request):
     # Read existing env
     lines = []
     if env_file.exists():
-        with open(env_file, "r") as f:
+        with open(env_file, "r", encoding="utf-8") as f:
             lines = f.readlines()
             
     updates = {}
@@ -149,7 +149,7 @@ async def setup_integration(request: Request):
             new_lines.append(f"{key}={value}\n")
             
     # Write back
-    with open(env_file, "w") as f:
+    with open(env_file, "w", encoding="utf-8") as f:
         f.writelines(new_lines)
         
     # Update current process environment
