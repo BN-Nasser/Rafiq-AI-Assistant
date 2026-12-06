@@ -263,6 +263,118 @@ function renderCard(container, config) {
     container.appendChild(card);
 }
 
+/* ------------------------------------------------------------------ */
+/* Toast notifications (replaces native alert())                       */
+/* ------------------------------------------------------------------ */
+
+function showToast(message, type = 'info') {
+    let holder = document.querySelector('.cm-toast-holder');
+    if (!holder) {
+        holder = document.createElement('div');
+        holder.className = 'cm-toast-holder';
+        document.body.appendChild(holder);
+    }
+    const toast = document.createElement('div');
+    toast.className = `cm-toast ${type}`;
+    toast.textContent = message;
+    holder.appendChild(toast);
+    requestAnimationFrame(() => toast.classList.add('show'));
+    setTimeout(() => {
+        toast.classList.remove('show');
+        setTimeout(() => toast.remove(), 300);
+    }, 3600);
+}
+
+/* ------------------------------------------------------------------ */
+/* Connect modal (replaces native prompt() for credentials)            */
+/* ------------------------------------------------------------------ */
+
+const CONNECT_FIELDS = {
+    notion: {
+        title: 'Connect Notion',
+        icon: '\u{1F4CB}',
+        subtitle: 'Link your workspace so Rafiq can read and write pages.',
+        fields: [
+            { key: 'apiKey', label: 'Integration Token', type: 'password', placeholder: 'ntn_...', hint: 'From notion.so/my-integrations → Internal Integration Token' },
+            { key: 'databaseId', label: 'Database ID', type: 'text', placeholder: '32-character database ID', hint: 'The part after the workspace name in your database URL' },
+        ],
+    },
+    telegram: {
+        title: 'Connect Telegram',
+        icon: '\u{2708}\u{FE0F}',
+        subtitle: 'Control Rafiq from any of your devices through your own bot.',
+        fields: [
+            { key: 'botToken', label: 'Bot Token', type: 'password', placeholder: '123456:ABC-DEF...', hint: 'From @BotFather on Telegram' },
+        ],
+    },
+    github: {
+        title: 'Connect GitHub',
+        icon: '\u{1F419}',
+        subtitle: 'Grant access to your code for automated analysis and deployments.',
+        fields: [
+            { key: 'token', label: 'Personal Access Token', type: 'password', placeholder: 'ghp_... or github_pat_...', hint: 'Classic or fine-grained, from github.com/settings/tokens' },
+        ],
+    },
+};
+
+/**
+ * Open the glass connect modal for a service.
+ * Resolves to the entered credentials object, or null when dismissed.
+ */
+export function openConnectModal(service) {
+    const cfg = CONNECT_FIELDS[service];
+    if (!cfg) return Promise.resolve(null);
+
+    return new Promise((resolve) => {
+        const overlay = document.createElement('div');
+        overlay.className = 'connect-modal-overlay';
+        overlay.innerHTML = `
+            <div class="connect-modal" role="dialog" aria-modal="true" aria-label="${cfg.title}">
+                <h3><span class="cm-icon">${cfg.icon}</span> ${cfg.title}</h3>
+                <p class="cm-sub">${cfg.subtitle}</p>
+                <form class="cm-form" novalidate>
+                    ${cfg.fields.map((f, i) => `
+                        <label for="cm-field-${i}">${f.label}</label>
+                        <input id="cm-field-${i}" data-key="${f.key}" type="${f.type}" placeholder="${f.placeholder}" autocomplete="off">
+                        <div class="cm-hint">${f.hint}</div>
+                    `).join('')}
+                    <div class="cm-actions">
+                        <button type="button" class="cm-btn cm-cancel">Cancel</button>
+                        <button type="submit" class="cm-btn cm-save">Connect</button>
+                    </div>
+                </form>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+
+        const onKey = (e) => { if (e.key === 'Escape') close(null); };
+        const close = (value) => {
+            document.removeEventListener('keydown', onKey);
+            overlay.remove();
+            resolve(value);
+        };
+
+        document.addEventListener('keydown', onKey);
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) close(null); });
+        overlay.querySelector('.cm-cancel').addEventListener('click', () => close(null));
+        overlay.querySelector('.cm-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const values = {};
+            let valid = true;
+            overlay.querySelectorAll('input[data-key]').forEach((inp) => {
+                const v = inp.value.trim();
+                inp.classList.toggle('cm-invalid', !v);
+                if (!v) valid = false;
+                values[inp.dataset.key] = v;
+            });
+            if (valid) close(values);
+        });
+
+        const first = overlay.querySelector('input');
+        if (first) first.focus();
+    });
+}
+
 async function handleAction(serviceId, btnId) {
     console.log(`Action triggered for ${serviceId}: ${btnId}`);
     
@@ -277,10 +389,10 @@ async function handleAction(serviceId, btnId) {
                 const grid = document.getElementById('connections-grid');
                 if (grid) refresh(grid);
             } else {
-                alert(`Error: ${result.message}`);
+                showToast(`Error: ${result.message}`, 'error');
             }
         } catch (e) {
-            alert(`Action failed: ${e.message}`);
+            showToast(`Action failed: ${e.message}`, 'error');
         } finally {
             if (btn) btn.disabled = false;
         }
@@ -292,21 +404,10 @@ async function handleAction(serviceId, btnId) {
         return;
     }
 
-    if (serviceId === 'notion') {
-        const apiKey = prompt("Enter your Notion Internal Integration Token (ntn_...):");
-        if (!apiKey) return;
-        const databaseId = prompt("Enter your Notion Database ID (the 32-character ID):");
-        if (!databaseId) return;
-        
-        await saveSetup('notion', { apiKey, databaseId });
-    } else if (serviceId === 'telegram') {
-        const botToken = prompt("Enter your Telegram Bot Token from @BotFather:");
-        if (!botToken) return;
-        await saveSetup('telegram', { botToken });
-    } else if (serviceId === 'github') {
-        const token = prompt("Enter your GitHub Personal Access Token (classic or fine-grained):");
-        if (!token) return;
-        await saveSetup('github', { token });
+    if (serviceId === 'notion' || serviceId === 'telegram' || serviceId === 'github') {
+        const credentials = await openConnectModal(serviceId);
+        if (!credentials) return;
+        await saveSetup(serviceId, credentials);
     } else if (serviceId === 'whatsapp') {
         // Trigger WA QR logic
         const waBtn = document.getElementById('connect-wa-btn');
@@ -319,15 +420,15 @@ async function handleCompanionAutostartToggle() {
         const resp = await fetch('/api/system/companion/toggle-autostart', { method: 'POST' });
         const result = await resp.json();
         if (result.status === 'success') {
-            alert(result.message);
+            showToast(result.message, 'success');
             // Refresh grid
             const grid = document.getElementById('connections-grid');
             if (grid) refresh(grid);
         } else {
-            alert(`Error: ${result.message}`);
+            showToast(`Error: ${result.message}`, 'error');
         }
     } catch (e) {
-        alert(`Failed to toggle autostart: ${e.message}`);
+        showToast(`Failed to toggle autostart: ${e.message}`, 'error');
     }
 }
 
@@ -340,14 +441,14 @@ async function saveSetup(service, credentials) {
         });
         const result = await resp.json();
         if (result.status === 'success') {
-            alert(`${service} integration updated! Refreshing status...`);
+            showToast(`${service} integration updated! Refreshing status...`, 'success');
             // Refresh the grid
             const grid = document.getElementById('connections-grid');
             if (grid) refresh(grid);
         } else {
-            alert(`Error: ${result.error || 'Failed to update'}`);
+            showToast(`Error: ${result.error || 'Failed to update'}`, 'error');
         }
     } catch (e) {
-        alert(`Setup failed: ${e.message}`);
+        showToast(`Setup failed: ${e.message}`, 'error');
     }
 }
