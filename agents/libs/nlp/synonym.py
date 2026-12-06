@@ -38,7 +38,7 @@ class Dealer:
         self.dictionary = None
         path = os.path.join(get_project_base_directory(), "rag/res", "synonym.json")
         try:
-            with open(path, 'r') as f:
+            with open(path, 'r', encoding="utf-8") as f:
                 self.dictionary = json.load(f)
 
             self.dictionary = { (k.lower() if isinstance(k, str) else k): v for k, v in self.dictionary.items() }
