@@ -124,7 +124,7 @@ export class InterestsManager {
             
             this.updateBadge();
         } catch (err) {
-            alert("Error saving interests");
+            showToast("Error saving interests", 'error');
             this.saveBtn.disabled = false;
             this.saveBtn.textContent = 'Save Interests';
         }
