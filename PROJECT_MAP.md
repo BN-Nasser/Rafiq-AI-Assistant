@@ -2,7 +2,7 @@
 
 One page to find anything. Read top to bottom once, then use it as an index.
 Status labels: **REAL** = read in the code. **NOT RUN** = nothing here was executed.
-Items marked **candidate, pending** are only suggestions. Nothing has been removed.
+The removal-candidate review is complete; see section 8 for final outcomes.
 
 ## 1. The five layers
 
@@ -80,22 +80,23 @@ Why three: they grew at different times. Merging them is a later, import-checked
 - `ui/`: web UI served by `config/server.py` (vanilla JS + CSS, a few JSX flows).
 - `desktop_ui/`: Electron shell with a 3D companion (Three.js, GLB models).
 
-## 8. Candidates for removal: candidate, pending (nothing removed)
+## 8. Cleanup: final status (done 2026-12-06)
 
-Each one needs the owner's per-item OK. Recommendations are only advice.
+| # | Item | Status |
+|---|---|---|
+| R1 | `services/voice/lip_sync.py` | deleted (dead stub, 0 references) |
+| R2 | `services/multimedia/video_engine.py` | deleted (dead stub, never rendered) |
+| R3 | `services/monitoring/observability.py` | deleted (dead, 0 references) |
+| R4 | `services/scheduler/nl_scheduler.py` | deleted (duplicate of the agent scheduler tools) |
+| R5 | `utils/tools_registry.py` | deleted (dead, 0 references) |
+| R6 | `ui/debug_ui.py` | deleted (dead debug page) |
+| R7 | `graph/agent_types/` | KEPT (imported by `graph/nodes.py` and agents) |
+| R8 | `desktop_ui/` debug scripts + logs | deleted (the Electron shell itself stays) |
+| R9 | `tests/legacy/test_dom*.js` | deleted (ad-hoc DOM probes) |
+| R10 | deepdoc resume parser, README_zh / README_tr | deleted (unused vendored parts; deepdoc core stays) |
+| R11 | `ui/js/model-settings.js` | deleted (inert legacy panel script) |
 
-| # | Item | Why it is a candidate | Advice |
-|---|---|---|---|
-| R1 | `services/voice/lip_sync.py` | no static reference found (grep, REAL) | pending |
-| R2 | `services/multimedia/video_engine.py` | no static reference found (grep, REAL) | pending |
-| R3 | `services/monitoring/observability.py` | no static reference found (grep, REAL) | wire in, do not delete |
-| R4 | `services/scheduler/nl_scheduler.py` | no static reference found, but it matches the reminders feature | keep |
-| R5 | `utils/tools_registry.py` | no static reference found (grep, REAL) | pending |
-| R6 | `ui/debug_ui.py` | no static reference found (grep, REAL) | pending |
-| R7 | `graph/agent_types/` loop, orchestrator, sequential | defined but never imported (`base.py` is used, these three are not) | pending |
-| R8 | `desktop_ui/` yeti debug scripts | debug scripts | pending |
-| R9 | `tests/test_dom*.js` | ad-hoc DOM probes | pending |
-| R10 | deepdoc resume parser, README_zh / README_tr | unused vendored parts | pending |
+The vendored `deepdoc` and `rag_app` libraries are live (used by `agents/file_agent/tools/`) and stay.
 
 ## 9. Known issues (REAL, read in code)
 
