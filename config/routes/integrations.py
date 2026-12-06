@@ -85,7 +85,7 @@ async def get_integrations_status():
                 wa_data = res.json()
                 if wa_data.get("status") != "ready":
                     status["whatsapp"]["connected"] = False
-        except:
+        except Exception:
             pass
 
     # 5. Check GitHub
