@@ -675,7 +675,7 @@ class Markdown(MarkdownParser):
             encoding = find_codec(binary)
             txt = binary.decode(encoding, errors="ignore")
         else:
-            with open(filename, "r") as f:
+            with open(filename, "r", encoding="utf-8") as f:
                 txt = f.read()
 
         remainder, tables = self.extract_tables_and_remainder(f"{txt}\n", separate_tables=separate_tables)
