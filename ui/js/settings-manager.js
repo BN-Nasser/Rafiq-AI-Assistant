@@ -154,7 +154,7 @@ class SettingsManager {
             const data = await res.json();
             
             if (data.status === 'started') {
-                alert(data.message); // "Google Login flow started. Please check the browser window that just opened."
+                showToast(data.message, 'info'); // "Google Login flow started. Please check the browser window that just opened."
             }
 
             // Restore button after a few seconds assuming user is doing the auth flow
@@ -164,7 +164,7 @@ class SettingsManager {
             }, 5000);
 
         } catch (e) {
-            alert("Error starting Google Login: " + e.message);
+            showToast("Error starting Google Login: " + e.message, 'error');
         }
     }
 
@@ -235,11 +235,11 @@ class SettingsManager {
             const res = await fetch('/api/integrations/whatsapp/reset', { method: 'POST' });
             const data = await res.json();
             if (data.status === 'success') {
-                alert("Session wiped! Please restart Rafiq (stop and start the 'run' command) to generate a new code.");
+                showToast("Session wiped! Please restart Rafiq (stop and start the 'run' command) to generate a new code.", 'success');
                 window.location.reload();
             }
         } catch (e) {
-            alert("Error: " + e.message);
+            showToast("Error: " + e.message, 'error');
         }
     }
 
@@ -250,11 +250,11 @@ class SettingsManager {
             const res = await fetch('/api/memory/clear/all', { method: 'DELETE' });
             const data = await res.json();
             if (data.status === 'success') {
-                alert(`Memory cleared! ${data.deleted_count} items forgotten.`);
+                showToast(`Memory cleared! ${data.deleted_count} items forgotten.`, 'success');
                 this.updateMemoryStats();
             }
         } catch (e) {
-            alert("Error clearing memory: " + e.message);
+            showToast("Error clearing memory: " + e.message, 'error');
         }
     }
 
@@ -271,7 +271,7 @@ class SettingsManager {
                 window.location.reload();
             }
         } catch (e) {
-            alert("Error resetting onboarding: " + e.message);
+            showToast("Error resetting onboarding: " + e.message, 'error');
         }
     }
 
