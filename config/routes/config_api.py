@@ -78,7 +78,7 @@ async def update_env(request: Request):
     
     lines = []
     if env_path.exists():
-        with open(env_path, "r") as f:
+        with open(env_path, "r", encoding="utf-8") as f:
             lines = f.readlines()
             
     found = False
@@ -93,7 +93,7 @@ async def update_env(request: Request):
     if not found:
         new_lines.append(f"{key}={value}\n")
         
-    with open(env_path, "w") as f:
+    with open(env_path, "w", encoding="utf-8") as f:
         f.writelines(new_lines)
         
     # Update current process environment
