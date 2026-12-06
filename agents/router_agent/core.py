@@ -122,8 +122,23 @@ def _apply_overrides(decision, standard, state, source) -> tuple[RouteDecision, 
     return decision, source
 
 
+# Blocks that need a configured integration to work at all.
+_BLOCK_REQUIREMENTS = {
+    "email": ("gmail", "Gmail is not connected"),
+    "github": ("github", "GitHub is not connected"),
+}
+
+
 def _validate_capabilities(decision, caps, reasoning) -> tuple[RouteDecision, str]:
-    """Intended to reject blocks the machine cannot run. Not enforced yet: returns its inputs unchanged."""
+    """Reject blocks the machine cannot run: fall back to chat with an explanation."""
+    req = _BLOCK_REQUIREMENTS.get(decision.block)
+    if req:
+        cap_key, reason = req
+        if not caps.get(cap_key):
+            logger.info("Router | block %s rejected: %s", decision.block, reason)
+            decision.block = "chat"
+            decision.confidence = min(decision.confidence, 0.5)
+            reasoning = f"{reason}; falling back to chat"
     return decision, reasoning
 
 
