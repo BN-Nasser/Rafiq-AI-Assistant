@@ -32,6 +32,16 @@ const state = {
   activeJobId: null
 };
 window.__rafiqComponents = { addChatMessage };
+window.__rafiqRegenerate = () => {
+  const messages = byId('chat-messages');
+  const input = byId('chat-input');
+  if (!messages || !input) return;
+  const users = messages.querySelectorAll('.chat-message.user .message-content');
+  if (!users.length) return;
+  input.value = users[users.length - 1].innerText.trim();
+  input.dispatchEvent(new Event('input'));
+  sendMessage();
+};
 const HEADER_ICONS = {
   sun: `<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path><circle cx="12" cy="12" r="4"></circle></svg>`,
   moon: `<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3c0 5 4 9 9 9 .27 0 .53-.01.79-.03z"></path></svg>`,
@@ -822,22 +832,7 @@ async function sendMessage() {
     if (finalPayload.show_task_input || st.show_task_input) {
       console.log("!!! SIGNAL RECEIVED !!!", finalPayload);
       
-      if (window.showTaskInput) {
-          window.showTaskInput(messages);
-      } else {
-          // Emergency Inline Implementation
-          const wrapper = document.createElement('div');
-          wrapper.className = 'chat-message ai';
-          wrapper.innerHTML = `
-            <div style="background:red; color:white; padding:20px; border-radius:10px; z-index:9999; position:relative;">
-                <h2>🚨 ARCHITECT WIDGET SIGNAL DETECTED 🚨</h2>
-                <p>If you see this but not the tree, the CSS is broken.</p>
-                <button onclick="window.showTaskInput(document.getElementById('chat-messages'))">Force Try showTaskInput</button>
-            </div>
-          `;
-          messages.appendChild(wrapper);
-          messages.scrollTop = messages.scrollHeight;
-      }
+      showTaskInput(messages);
     }
     
     if (st.briefing_content || st.briefing_tasks || st.briefing_news) {
