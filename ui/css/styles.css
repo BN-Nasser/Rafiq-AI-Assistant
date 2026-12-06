@@ -2980,3 +2980,60 @@ input[type="checkbox"]:checked::after {
     width: 18px;
     height: 18px;
 }
+/* ---------------------------------------------------------- */
+/* Connect modal + toasts (replaces native prompt()/alert())   */
+/* ---------------------------------------------------------- */
+.connect-modal-overlay {
+    position: fixed; inset: 0; z-index: 1000;
+    background: rgba(5, 5, 8, 0.6); backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    animation: cmFade .18s ease;
+}
+@keyframes cmFade { from { opacity: 0; } to { opacity: 1; } }
+.connect-modal {
+    width: min(420px, 92vw);
+    background: rgba(22, 22, 27, 0.96);
+    border: 1px solid rgba(255,255,255,0.09);
+    border-radius: 18px; padding: 26px 26px 22px;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.5);
+    animation: cmPop .2s ease;
+}
+@keyframes cmPop { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+.connect-modal h3 { margin: 0 0 4px; font-size: 1.1rem; color: #fff; display: flex; align-items: center; gap: 10px; }
+.connect-modal h3 .cm-icon { width: 30px; height: 30px; border-radius: 9px; background: rgba(124,77,255,0.16); display: flex; align-items: center; justify-content: center; font-size: 15px; }
+.connect-modal p.cm-sub { margin: 0 0 18px; font-size: 0.82rem; color: rgba(255,255,255,0.5); }
+.connect-modal label { display: block; font-size: 0.78rem; color: rgba(255,255,255,0.6); margin: 0 0 6px; }
+.connect-modal input {
+    width: 100%; box-sizing: border-box; margin-bottom: 14px;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 10px; padding: 11px 14px; color: #fff; font-size: 0.9rem; outline: none;
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+.connect-modal input:focus { border-color: rgba(124,77,255,0.55); box-shadow: 0 0 0 3px rgba(124,77,255,0.14); }
+.connect-modal input.cm-invalid { border-color: rgba(255,80,80,0.7); box-shadow: 0 0 0 3px rgba(255,80,80,0.15); }
+.connect-modal .cm-hint { font-size: 0.72rem; color: rgba(255,255,255,0.38); margin: -8px 0 14px; }
+.connect-modal .cm-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
+.connect-modal .cm-btn { border: none; border-radius: 10px; padding: 10px 18px; font-size: 0.88rem; cursor: pointer; transition: all .15s ease; }
+.connect-modal .cm-cancel { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.75); }
+.connect-modal .cm-cancel:hover { background: rgba(255,255,255,0.1); }
+.connect-modal .cm-save { background: #7c4dff; color: #fff; font-weight: 600; }
+.connect-modal .cm-save:hover { background: #8f63ff; transform: translateY(-1px); }
+
+.cm-toast-holder {
+    position: fixed; bottom: 24px; right: 24px; z-index: 1100;
+    display: flex; flex-direction: column; gap: 10px; align-items: flex-end;
+}
+.cm-toast {
+    max-width: 360px;
+    background: rgba(22, 22, 27, 0.96);
+    border: 1px solid rgba(255,255,255,0.09);
+    border-left: 3px solid rgba(255,255,255,0.3);
+    border-radius: 12px; padding: 12px 16px;
+    color: rgba(255,255,255,0.88); font-size: 0.85rem;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    opacity: 0; transform: translateY(12px);
+    transition: opacity .25s ease, transform .25s ease;
+}
+.cm-toast.show { opacity: 1; transform: none; }
+.cm-toast.success { border-left-color: #7c4dff; }
+.cm-toast.error { border-left-color: #ff5050; }
