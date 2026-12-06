@@ -25,21 +25,38 @@ router = APIRouter(prefix="/api/meeting", tags=["meeting"])
 @router.post("/upload")
 async def api_meeting_upload(file: UploadFile = File(...), title: str = "Uploaded Meeting"):
     """Accept an audio file, pass it to MeetingAgent for analysis, and return minutes."""
+    from utils.uploads import (
+        MEETING_EXTS, TRANSCRIPT_EXTS, UploadTooLarge, UploadTypeNotAllowed,
+        validate_extension, save_upload_stream,
+    )
+    try:
+        ext = validate_extension(file.filename or "", MEETING_EXTS)
+    except UploadTypeNotAllowed as e:
+        return JSONResponse(status_code=400, content={"status": "error", "message": str(e)})
+
     save_dir = os.path.join("data", "uploads")
     os.makedirs(save_dir, exist_ok=True)
-    filename = f"meeting_{uuid.uuid4().hex}{os.path.splitext(file.filename)[1]}"
+    filename = f"meeting_{uuid.uuid4().hex}{ext}"
     path = os.path.join(save_dir, filename)
 
-    with open(path, "wb") as fh:
-        fh.write(await file.read())
+    max_mb = int(os.environ.get("MAX_MEETING_UPLOAD_MB", "200"))
+    try:
+        await save_upload_stream(file, path, max_mb * 1024 * 1024)
+    except UploadTooLarge as e:
+        return JSONResponse(status_code=413, content={"status": "error", "message": str(e)})
 
     try:
         from agents.meeting_agent.core import MeetingAgent
         agent = MeetingAgent()
-        with open(path, "rb") as fh:
-            audio_bytes = fh.read()
-        _, ext = os.path.splitext(path)
-        result = agent.process_audio_bytes(audio_bytes, file_extension=ext, title=title)
+        if ext in TRANSCRIPT_EXTS:
+            # Pasted/exported transcript: skip audio pipeline, extract minutes directly.
+            with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                transcript_text = fh.read()
+            result = agent.process_transcript(transcript_text, title=title)
+        else:
+            with open(path, "rb") as fh:
+                audio_bytes = fh.read()
+            result = agent.process_audio_bytes(audio_bytes, file_extension=ext, title=title)
 
         if result.ok:
             return JSONResponse({
