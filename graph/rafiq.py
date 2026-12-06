@@ -145,7 +145,7 @@ def cmd_status():
         stats = mgr.get_memory_stats()
         total = sum(s["count"] for s in stats.values())
         print(f"\n  Memory:      {C}{total} items stored{N}")
-    except:
+    except Exception:
         pass
 
     # Setup status
