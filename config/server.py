@@ -85,9 +85,23 @@ async def api_token_guard(request, call_next):
     return await call_next(request)
 
 # CORS
+# The web UI is served same-origin (mounted at "/") and uses relative /api paths,
+# so no cross-origin browser access is required in normal use. Cross-origin calls
+# are limited to localhost development origins; add more via the CORS_ORIGINS env
+# var (comma-separated). Never allow "*" with credentials: any website could then
+# read this local API (chat history, tasks, files) from the user's browser.
+_cors_origins = [
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+    "http://localhost:8765",
+    "http://127.0.0.1:8765",
+]
+_extra_origins = os.environ.get("CORS_ORIGINS", "").strip()
+if _extra_origins:
+    _cors_origins.extend(o.strip() for o in _extra_origins.split(",") if o.strip())
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
