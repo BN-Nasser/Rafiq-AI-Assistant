@@ -13,7 +13,7 @@ async def get_channels():
     config_path = Path(__file__).resolve().parent / "config.json"
     config = {}
     if config_path.exists():
-        with open(config_path) as f:
+        with open(config_path, encoding="utf-8") as f:
             config = json.load(f)
     return config.get("channels", {})
 
@@ -28,11 +28,11 @@ async def update_channels(request: Request):
     config_path = Path(__file__).resolve().parent / "config.json"
     config = {}
     if config_path.exists():
-        with open(config_path) as f:
+        with open(config_path, encoding="utf-8") as f:
             config = json.load(f)
     
     config["channels"] = new_channels
-    with open(config_path, "w") as f:
+    with open(config_path, "w", encoding="utf-8") as f:
         json.dump(config, f, indent=2)
     
     # Reload server or main process would be better, but for now we just save
