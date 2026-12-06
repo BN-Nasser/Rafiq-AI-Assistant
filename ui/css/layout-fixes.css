@@ -284,7 +284,7 @@
    AI replies used to shrink to their content (a narrow box in a wide window). Now every message,
    plan card and indicator lives in one centered column, and AI replies fill it. */
 .chat-messages {
-    --chat-col: 1080px;
+    --chat-col: 1500px;
     padding: 32px clamp(16px, 4vw, 56px) 24px;
     gap: 22px;
     scroll-behavior: smooth;
@@ -316,7 +316,7 @@
 .chat-message.user {
     align-self: center;
     width: auto;
-    max-width: min(78%, 720px);
+    max-width: min(78%, 900px);
     margin-left: auto;
     margin-right: max(0px, calc((100% - var(--chat-col)) / 2));
     padding: 14px 20px;
