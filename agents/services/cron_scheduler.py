@@ -86,7 +86,7 @@ class CronManager:
             self._save_jobs()
             try:
                 self.scheduler.remove_job(job_id)
-            except:
+            except Exception:
                 pass
             return True
         return False
