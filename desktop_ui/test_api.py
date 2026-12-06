@@ -3,7 +3,7 @@ import time
 
 def send_command(payload):
     try:
-        response = requests.post('http://localhost:8766/command', json=payload)
+        response = requests.post('http://localhost:8766/command', json=payload, timeout=10)
         print(f"Sent {payload['type']} -> Response: {response.json()}")
     except Exception as e:
         print(f"Failed to send command. Is the UI running? Error: {e}")
