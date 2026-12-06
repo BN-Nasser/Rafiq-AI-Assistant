@@ -92,7 +92,7 @@ Why three: they grew at different times. Merging them is a later, import-checked
 | R6 | `ui/debug_ui.py` | deleted (dead debug page) |
 | R7 | `graph/agent_types/` | KEPT (imported by `graph/nodes.py` and agents) |
 | R8 | `desktop_ui/` debug scripts + logs | deleted (the Electron shell itself stays) |
-| R9 | `tests/legacy/test_dom*.js` | deleted (ad-hoc DOM probes) |
+| R9 | `tests/legacy/` (3 JS DOM scripts + 5 manual integration scripts) | deleted (excluded from the suite; superseded by offline tests) |
 | R10 | deepdoc resume parser, README_zh / README_tr | deleted (unused vendored parts; deepdoc core stays) |
 | R11 | `ui/js/model-settings.js` | deleted (inert legacy panel script) |
 
