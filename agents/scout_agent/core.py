@@ -14,6 +14,7 @@ from agents.scout_agent.tools.devto_tool import DevToTool
 from agents.scout_agent.tools.hackernews_tool import HackerNewsTool
 from agents.scout_agent.tools.summarizer_tool import SummarizerTool
 from agents.tools.report.report_tool import ReportTool
+from utils.parsing import safe_float
 
 logger = logging.getLogger(__name__)
 
@@ -165,7 +166,7 @@ class ScoutCore:
             "url": url,
             "summary": (r.get("content") or r.get("body") or r.get("description") or r.get("summary") or "")[:1000],
             "published_at": (r.get("published_date") or r.get("date") or r.get("created_at") or "Recently"),
-            "relevance_score": float(r.get("score") or r.get("relevance", 0) or 0.7),
+            "relevance_score": safe_float(r.get("score") or r.get("relevance", 0) or 0.7, 0.7),
             "category": "News",
             "topic": topic,
             "image": raw_image if self._is_valid_image(raw_image) else "",
