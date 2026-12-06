@@ -100,7 +100,7 @@ class CalendarTool:
             s = datetime.fromisoformat(start.replace('Z', '+00:00'))
             e = datetime.fromisoformat(end.replace('Z', '+00:00'))
             return int((e - s).total_seconds() / 60)
-        except:
+        except Exception:
             return 0
 
     def create_event(self, title: str, start_time: str, end_time: str, 
