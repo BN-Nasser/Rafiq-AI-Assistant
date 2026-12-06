@@ -199,7 +199,7 @@ def step_3_telegram():
         import urllib.request, ssl
         ctx = ssl._create_unverified_context()
         url = f"https://api.telegram.org/bot{token}/getMe"
-        with urllib.request.urlopen(url, context=ctx) as r:
+        with urllib.request.urlopen(url, context=ctx, timeout=10) as r:
             data = json.load(r)
             if data.get("ok"):
                 save_env("TELEGRAM_BOT_TOKEN", token)
