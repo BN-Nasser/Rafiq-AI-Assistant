@@ -37,12 +37,12 @@ def calculate_statistics(series: pd.Series) -> Dict[str, Any]:
             # Skewness and Kurtosis require at least 3 values usually, but pandas handles it gracefully
             try:
                 stats["skewness"] = float(clean_series.skew())
-            except:
+            except Exception:
                 stats["skewness"] = 0.0
                 
             try:
                 stats["kurtosis"] = float(clean_series.kurt())
-            except:
+            except Exception:
                 stats["kurtosis"] = 0.0
     return stats
 
