@@ -23,6 +23,10 @@ def _iter_offenders():
             except Exception:
                 continue
             for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("read_text", "write_text"):
+                    if not any(k.arg == "encoding" for k in node.keywords):
+                        yield f"{os.path.relpath(path, REPO_ROOT)}:{node.lineno} {node.func.attr}"
+                    continue
                 if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "open"):
                     continue
                 mode = None
@@ -38,7 +42,7 @@ def _iter_offenders():
                 yield f"{os.path.relpath(path, REPO_ROOT)}:{node.lineno}"
 
 
-def test_text_mode_open_has_utf8_encoding():
+def test_text_mode_io_has_utf8_encoding():
     offenders = list(_iter_offenders())
     assert not offenders, (
         "text-mode open() without explicit encoding:\n" + "\n".join(offenders)
