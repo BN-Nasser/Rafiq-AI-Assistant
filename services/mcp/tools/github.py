@@ -1,3 +1,4 @@
+import asyncio
 import os
 import requests
 import base64
@@ -24,20 +25,20 @@ class GitHubMCPTool:
         """Lists user repositories."""
         url = f"{self.base_url}/user/repos"
         # Remove affiliation='owner' to see ALL repos (collab, org, etc.)
-        resp = requests.get(url, headers=self.headers, params={"sort": "updated", "per_page": limit}, timeout=10)
+        resp = await asyncio.to_thread(requests.get, url, headers=self.headers, params={"sort": "updated", "per_page": limit}, timeout=10)
         resp.raise_for_status()
         return resp.json()
 
     async def get_repo_summary(self, owner: str, repo: str):
         """Gets basic info and README."""
         url = f"{self.base_url}/repos/{owner}/{repo}"
-        res = requests.get(url, headers=self.headers, timeout=10)
+        res = await asyncio.to_thread(requests.get, url, headers=self.headers, timeout=10)
         if res.status_code != 200:
             return {"error": f"Failed to fetch repo. Status: {res.status_code}"}
         
         data = res.json()
         readme_url = f"{self.base_url}/repos/{owner}/{repo}/readme"
-        readme_res = requests.get(readme_url, headers=self.headers, timeout=10)
+        readme_res = await asyncio.to_thread(requests.get, readme_url, headers=self.headers, timeout=10)
         readme = ""
         if readme_res.status_code == 200:
             readme = base64.b64decode(readme_res.json()["content"]).decode('utf-8')[:5000]
@@ -53,30 +54,30 @@ class GitHubMCPTool:
         """Creates a new repository."""
         url = f"{self.base_url}/user/repos"
         payload = {"name": name, "description": description, "private": private, "auto_init": True}
-        resp = requests.post(url, headers=self.headers, json=payload, timeout=10)
+        resp = await asyncio.to_thread(requests.post, url, headers=self.headers, json=payload, timeout=10)
         resp.raise_for_status()
         return resp.json()
 
     async def get_tree(self, owner: str, repo: str, branch: str = "main"):
         """Fetches recursive file tree."""
         ref_url = f"{self.base_url}/repos/{owner}/{repo}/git/ref/heads/{branch}"
-        ref_resp = requests.get(ref_url, headers=self.headers, timeout=10)
+        ref_resp = await asyncio.to_thread(requests.get, ref_url, headers=self.headers, timeout=10)
         if ref_resp.status_code != 200:
             branch = "master"
             ref_url = f"{self.base_url}/repos/{owner}/{repo}/git/ref/heads/{branch}"
-            ref_resp = requests.get(ref_url, headers=self.headers, timeout=10)
+            ref_resp = await asyncio.to_thread(requests.get, ref_url, headers=self.headers, timeout=10)
             if ref_resp.status_code != 200:
                 return {"error": "Branch not found"}
 
         sha = ref_resp.json()["object"]["sha"]
         tree_url = f"{self.base_url}/repos/{owner}/{repo}/git/trees/{sha}?recursive=1"
-        tree_resp = requests.get(tree_url, headers=self.headers, timeout=10)
+        tree_resp = await asyncio.to_thread(requests.get, tree_url, headers=self.headers, timeout=10)
         return tree_resp.json().get("tree", [])
 
     async def get_file(self, owner: str, repo: str, path: str):
         """Reads file content."""
         url = f"{self.base_url}/repos/{owner}/{repo}/contents/{path}"
-        resp = requests.get(url, headers=self.headers, timeout=10)
+        resp = await asyncio.to_thread(requests.get, url, headers=self.headers, timeout=10)
         resp.raise_for_status()
         data = resp.json()
         if "content" in data:
