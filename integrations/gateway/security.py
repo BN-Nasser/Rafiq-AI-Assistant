@@ -58,7 +58,7 @@ class DMPairing:
     def _load(self):
         if self._store_path.exists():
             try:
-                data = json.loads(self._store_path.read_text())
+                data = json.loads(self._store_path.read_text(encoding="utf-8"))
                 self._approved = {k: set(v) for k, v in data.get("approved", {}).items()}
             except Exception as e:
                 logger.warning(f"[DMPairing] Failed to load store: {e}")
@@ -67,7 +67,7 @@ class DMPairing:
         try:
             self._store_path.parent.mkdir(parents=True, exist_ok=True)
             data = {"approved": {k: list(v) for k, v in self._approved.items()}}
-            self._store_path.write_text(json.dumps(data, indent=2))
+            self._store_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
         except Exception as e:
             logger.error(f"[DMPairing] Failed to save store: {e}")
 
@@ -132,7 +132,7 @@ class SecurityGuard:
         wa_whitelist_path = BASE_DIR / "data" / "whatsapp_whitelist.json"
         if wa_whitelist_path.exists():
             try:
-                data = json.loads(wa_whitelist_path.read_text())
+                data = json.loads(wa_whitelist_path.read_text(encoding="utf-8"))
                 owners["whatsapp"] = data.get("allowed", [])
             except Exception:
                 pass
