@@ -14,11 +14,14 @@ class KanbanBoard:
 
     def _load(self):
         if self.data_path.exists():
-            return json.loads(self.data_path.read_text())
+            try:
+                return json.loads(self.data_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                pass
         return {"TODO": [], "DOING": [], "DONE": []}
 
     def _save(self):
-        self.data_path.write_text(json.dumps(self.board, indent=2))
+        self.data_path.write_text(json.dumps(self.board, indent=2), encoding="utf-8")
 
     def add_task(self, title: str, description: str):
         self.board["TODO"].append({"title": title, "description": description})
