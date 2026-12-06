@@ -72,7 +72,11 @@ class MarpTool:
         ]
         
         try:
-            result = subprocess.run(cmd, check=True, capture_output=True, text=True)
+            result = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            if tmp_md_path.exists():
+                os.remove(tmp_md_path)
+            raise RuntimeError("Marp CLI timed out after 120s")
         except subprocess.CalledProcessError as e:
             if tmp_md_path.exists():
                 os.remove(tmp_md_path)
