@@ -782,7 +782,7 @@ export function showTaskInput(chatHistory) {
                 const fileText = await fileResp.text();
                 wrapper.innerHTML = '';
                 renderTaskPlan(wrapper, rawTasks, filepath, chatHistory);
-                alert('All projects processed. Final plan saved to: ' + filepath);
+                showToast('All projects processed. Final plan saved to: ' + filepath, 'success');
             } else {
                 wrapper.querySelector('.tp-loading').textContent = '❌ Failed to create plan file.';
             }
