@@ -239,7 +239,7 @@ def step_5():
   Note: To link Google Calendar, use the 'Login with Google'
   button on the Web Dashboard after starting the app.
 
-  To start: ./run
+  To start: python graph/main.py
 {'='*50}{N}
 """)
 
