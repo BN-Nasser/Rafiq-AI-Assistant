@@ -95,8 +95,7 @@ ollama pull phi3:3.8b
 
 **On Linux:**
 ```bash
-chmod +x run
-./run
+python graph/main.py
 ```
 
 **On Windows:**
