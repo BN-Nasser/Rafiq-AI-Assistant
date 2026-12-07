@@ -110,11 +110,11 @@ class CronManager:
 
         try:
             from graph.state_factory import create_initial_state
-            from graph.pipeline import build_pipeline
+            from graph.pipeline import get_pipeline
             from integrations.channel_adapter import send_response
             
             # Use background runner wrapper to avoid event loop conflicts
-            pipeline = build_pipeline()
+            pipeline = get_pipeline()
             initial_state = create_initial_state(
                 user_input=f"[CRON JOB AUTO-EXECUTION] {prompt}",
                 sender_id=chat_id,
