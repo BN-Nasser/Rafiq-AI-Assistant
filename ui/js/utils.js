@@ -8,26 +8,6 @@ export function hide(elementId) {
     if (el) el.classList.add('hidden');
 }
 
-export function getScoreClass(score) {
-    if (score >= 85) return 'score-high';
-    if (score >= 60) return 'score-medium';
-    return 'score-low';
-}
-
-let isMarkedConfigured = false;
-window.copyCode = function(id, btn) {
-    const el = document.getElementById(id + '-raw');
-    if(el) {
-        navigator.clipboard.writeText(el.textContent || el.innerText).then(() => {
-            if (btn) {
-                const oldHtml = btn.innerHTML;
-                btn.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg> Copied`;
-                setTimeout(() => btn.innerHTML = oldHtml, 2000);
-            }
-        });
-    }
-};
-
 export function parseMarkdownLegacy(text) {
     if (!text) return '';
     if (typeof marked !== 'undefined') {
@@ -70,11 +50,6 @@ export function parseMarkdownLegacy(text) {
         .replace(/\*\*(.*)\*\*/gim, '<strong>$1</strong>')
         .replace(/\*(.*)\*/gim, '<em>$1</em>')
         .replace(/\n/gim, '<br>');
-}
-
-export function setHTML(elementId, html) {
-    const el = document.getElementById(elementId);
-    if (el) el.innerHTML = html;
 }
 
 export function createElement(tag, className, innerHTML = '') {
