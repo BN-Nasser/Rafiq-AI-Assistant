@@ -114,7 +114,7 @@ class RafiqGateway:
     async def _run_pipeline(self, message: UnifiedMessage, session) -> Dict[str, Any]:
         """Run the LangGraph pipeline."""
         from graph.state_factory import create_initial_state
-        from graph.pipeline import build_pipeline
+        from graph.pipeline import get_pipeline
 
         uploaded_files = []
         has_files = message.has_media
@@ -124,7 +124,7 @@ class RafiqGateway:
             elif media.file_id:
                 uploaded_files.append({"type": media.media_type.value, "file_id": media.file_id})
 
-        pipeline = build_pipeline()
+        pipeline = get_pipeline()
         initial_state = create_initial_state(
             user_input=message.content,
             sender_id=message.sender_id,
