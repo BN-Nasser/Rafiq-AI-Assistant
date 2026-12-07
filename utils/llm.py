@@ -19,7 +19,6 @@ def release_model():
     except Exception as e:
         log("VRAM_Manager", f"Failed to release {model_name}: {e}", level="WARNING")
 
-import sys
 
 def _normalize_llm_content(content):
     """Normalize model response content into plain text."""
