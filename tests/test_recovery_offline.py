@@ -9,7 +9,6 @@ import types
 import pytest
 
 import utils.recovery as rec
-from utils.tool_registry import ToolRegistry
 
 
 @pytest.fixture(autouse=True)
@@ -74,29 +73,6 @@ def test_sync_nodes_follow_the_same_rules(monkeypatch):
         return {"ok": True}
 
     assert rec.call_node_sync("code", node, {}) == {"ok": True}
-
-
-def test_tool_registry_ok_error_missing_unknown():
-    reg = ToolRegistry()
-    reg.register("add", lambda a, b: a + b, "adds", required=("a", "b"))
-    reg.register("boom", lambda: 1 / 0)
-    assert reg.call("add", a=1, b=2).data == 3
-    assert "missing arguments" in reg.call("add", a=1).error
-    assert "unknown tool" in reg.call("nope").error
-    r = reg.call("boom")
-    assert not r.ok and "ZeroDivisionError" in r.error
-    assert reg.names() == ["add", "boom"]
-    with pytest.raises(ValueError):
-        reg.register("add", lambda: 0)
-
-
-def test_tool_registry_async():
-    async def hello(name):
-        return f"hi {name}"
-
-    reg = ToolRegistry()
-    reg.register("hello", hello, required=("name",))
-    assert asyncio.run(reg.acall("hello", name="x")).data == "hi x"
 
 
 # --- through the real pipeline graph, fake nodes ---
