@@ -122,7 +122,7 @@ async def handle_telegram_update(update, token, allowed_users):
     """Process a single Telegram update through the Rafiq pipeline."""
     try:
         from integrations.channel_adapter import from_telegram, send_response, send_typing
-        from graph.pipeline import build_pipeline
+        from graph.pipeline import get_pipeline
         import uuid
 
         std_input = from_telegram(update)
@@ -157,7 +157,7 @@ async def handle_telegram_update(update, token, allowed_users):
                     logger.info(f"Voice transcribed: {text[:50]}...")
 
             from graph.state_factory import create_initial_state
-            pipeline = build_pipeline()
+            pipeline = get_pipeline()
             initial_state = create_initial_state(
                 user_input=std_input.user_input,
                 sender_id=std_input.sender_id,
