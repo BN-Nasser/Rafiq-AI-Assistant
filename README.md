@@ -91,7 +91,7 @@ pip install -r requirements.txt
 ### 2. Execution
 ```bash
 # Start the full Rafiq system
-./task start
+python graph/main.py
 ```
 
 ---
