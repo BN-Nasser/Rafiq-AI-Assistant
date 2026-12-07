@@ -594,10 +594,6 @@ export function updatePipelineTotalTime(seconds) {
 }
 
 
-export function resetPipeline() {
-    removePipelineTracker();
-}
-
 export function renderNewsArticles(container, articles) {
     container.innerHTML = '';
     if (!articles || articles.length === 0) {
@@ -784,42 +780,6 @@ export function renderTasksSuite(container, tasks) {
     });
 
     container.appendChild(grid);
-}
-
-export function updateProgressStep(stepId) {
-    // Reset all
-    document.querySelectorAll('.agent-card').forEach(card => {
-        card.classList.remove('running', 'done');
-        card.querySelector('.agent-status').textContent = 'Waiting';
-    });
-    
-    // Ordered steps mapping
-    const steps = ['init', 'memory_recall', 'router', 'scout', 'report', 'briefing', 'file', 'web_search', 'memory_op', 'memory_store'];
-    const currentIndex = steps.indexOf(stepId);
-    
-    if (currentIndex >= 0) {
-        // Mark previous as done
-        for (let i = 0; i < currentIndex; i++) {
-            const el = document.getElementById(`agent-${steps[i]}`);
-            if (el) {
-                el.classList.add('done');
-                el.querySelector('.agent-status').textContent = 'Completed';
-            }
-        }
-        // Mark current as running
-        const currentEl = document.getElementById(`agent-${stepId}`);
-        if (currentEl) {
-            currentEl.classList.add('running');
-            currentEl.querySelector('.agent-status').textContent = 'Processing...';
-        }
-    }
-}
-
-export function updateTypingStatus(text) {
-    const el = document.querySelector('.typing-text');
-    if (el) {
-        el.textContent = text;
-    }
 }
 
 export function renderFileIntelligenceSuite(container, fileData, messageText) {
