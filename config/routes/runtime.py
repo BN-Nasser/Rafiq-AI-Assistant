@@ -1,14 +1,14 @@
 import logging
 import json
 import time
-from graph.pipeline import build_pipeline
+from graph.pipeline import get_pipeline
 
 logger = logging.getLogger("Rafiq.Server")
 
 jobs = {}
 
 # Build the pipeline
-pipeline = build_pipeline()
+pipeline = get_pipeline()
 
 async def run_pipeline_task(job_id: str, state: dict):
     jobs[job_id]["status"] = "running"
