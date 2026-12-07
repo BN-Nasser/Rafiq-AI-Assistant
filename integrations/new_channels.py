@@ -52,7 +52,7 @@ async def start_discord_bot(config: Dict[str, Any]):
 
         async with message.channel.typing():
             from graph.state_factory import create_initial_state
-            from graph.pipeline import build_pipeline
+            from graph.pipeline import get_pipeline
 
             # Process attached media files
             uploaded_files = []
@@ -65,7 +65,7 @@ async def start_discord_bot(config: Dict[str, Any]):
                     await attachment.save(file_path)
                     uploaded_files.append(file_path)
 
-            pipeline = build_pipeline()
+            pipeline = get_pipeline()
             initial_state = create_initial_state(
                 user_input=message.content,
                 sender_id=str(message.author.id),
@@ -130,9 +130,9 @@ async def start_slack_bot(config: Dict[str, Any]):
             return
 
         from graph.state_factory import create_initial_state
-        from graph.pipeline import build_pipeline
+        from graph.pipeline import get_pipeline
 
-        pipeline = build_pipeline()
+        pipeline = get_pipeline()
         initial_state = create_initial_state(
             user_input=user_input,
             sender_id=sender_id,
