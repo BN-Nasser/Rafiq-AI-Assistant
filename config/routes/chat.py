@@ -7,7 +7,7 @@ import json
 from fastapi import Request, Form, UploadFile, File, BackgroundTasks
 from fastapi.responses import JSONResponse, FileResponse
 from sse_starlette.sse import EventSourceResponse
-from graph.pipeline import build_pipeline
+from graph.pipeline import get_pipeline
 from config.routes.runtime import jobs, run_pipeline_task
 
 logger = logging.getLogger("Rafiq.Server")
@@ -22,7 +22,7 @@ async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundT
     
     async def process_whatsapp_message(payload):
         from integrations.channel_adapter import from_whatsapp, send_response, send_typing, materialize_whatsapp_uploads
-        from graph.pipeline import build_pipeline
+        from graph.pipeline import get_pipeline
         import asyncio
         
         std_input = from_whatsapp(payload)
@@ -87,7 +87,7 @@ async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundT
                 return
 
             from graph.state_factory import create_initial_state
-            pipeline_exec = build_pipeline()
+            pipeline_exec = get_pipeline()
             initial_state = create_initial_state(
                 user_input=user_msg,
                 sender_id=std_input.sender_id,
