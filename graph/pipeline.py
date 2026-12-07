@@ -230,3 +230,20 @@ def build_pipeline():
     g.add_edge("memory_store", END)
 
     return g.compile()
+
+
+# ── Shared compiled instance ─────────────────────────────────────────────────
+# Compiling the graph costs time and allocations; do it once per process.
+_pipeline_instance = None
+import threading as _threading
+_pipeline_lock = _threading.Lock()
+
+
+def get_pipeline():
+    """Return the shared compiled pipeline, building it once per process."""
+    global _pipeline_instance
+    if _pipeline_instance is None:
+        with _pipeline_lock:
+            if _pipeline_instance is None:
+                _pipeline_instance = build_pipeline()
+    return _pipeline_instance
