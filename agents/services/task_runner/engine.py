@@ -364,7 +364,7 @@ channel: {channel}
                 results["done"] += 1
                 continue
 
-            start_time = __import__("time").time()
+            start_time = time.time()
             index = step.get("index", "1")
             title = step.get("title", "")
 
@@ -411,7 +411,7 @@ channel: {channel}
                     f"Step failed '{title}': {e}"
                 )
 
-            elapsed = __import__("time").time() - start_time
+            elapsed = time.time() - start_time
 
             # Update MD file
             self.update_step_status(
@@ -453,75 +453,6 @@ channel: {channel}
                     pass
 
         return results
-
-    async def _execute_step(self, filepath: str, step: dict, on_step_done: callable) -> str:
-        """Executes a single step (task or subtask)."""
-        index = step["index"]
-        title = step["title"]
-
-        # 1. Update step status to [running]
-        self.update_step_status(filepath, index, "running")
-        self._append_log(filepath, title, "running")
-
-        # 2. Call callback
-        step_info = {"index": index, "title": title, "status": "running"}
-        try:
-            # Check if callback is async or sync
-            import inspect
-            if inspect.iscoroutinefunction(on_step_done):
-                await on_step_done(step_info)
-            else:
-                on_step_done(step_info)
-        except Exception as e:
-            logger.error(f"Callback error: {e}")
-
-        # 3. Execute
-        status = "done"
-        error_msg = ""
-        if self.is_code_task(title):
-            try:
-                from agents.code_agent.agent import CodeAgent
-                from graph.state import GraphState
-                
-                agent = CodeAgent()
-                # Create a minimal state for the agent
-                state = {
-                    "user_input": title,
-                    "channel": "task_runner"
-                }
-                result = await agent.run(state)
-                
-                if "❌" in result.get("chat_reply", ""):
-                    status = "failed"
-                    error_msg = result.get("chat_reply", "Unknown error")
-                else:
-                    status = "done"
-            except Exception as e:
-                status = "failed"
-                error_msg = str(e)
-        else:
-            # Non-code task: mark as done
-            status = "done"
-
-        # 4 & 5. Update and Log
-        self.update_step_status(filepath, index, status)
-        self._append_log(filepath, title, status, error_msg)
-
-        # Notify done
-        step_info["status"] = status
-        if error_msg:
-            step_info["error"] = error_msg
-        
-        try:
-            if inspect.iscoroutinefunction(on_step_done):
-                await on_step_done(step_info)
-            else:
-                on_step_done(step_info)
-        except Exception as e:
-            logger.error(f"Callback error: {e}")
-
-        # 6. If failed: handle notification (already done via callback)
-        return status
 
     def update_step_status(self, filepath, index, status):
         """Updates a specific task/subtask status in the MD file."""
