@@ -1,22 +1,8 @@
 import logging
 import uuid
-import os
-import subprocess
-import tempfile
 from typing import Optional, Dict, Any
 
 logger = logging.getLogger(__name__)
-
-import re
-
-# SAFETY: Patterns forbidden in local execution (Regex-ready)
-FORBIDDEN_PATTERNS = [
-    r"rm\s+-rf\s+/", r"shutil\.rmtree\(['\"]/['\"]\)", r"os\.system\(.*rm",
-    r"format\s+c:", r"del\s+/f\s+/s", r":\(\)\{\s+:\|:&\s+\};:",
-    r"import\s+socket", r"import\s+http", r"urllib\.request",
-    r"subprocess\.", r"os\.remove", r"os\.unlink", r"__import__",
-    r"open\(['\"]/etc/passwd", r"getattr\(", r"eval\("
-]
 
 from services.execution.backends import execution_manager
 
