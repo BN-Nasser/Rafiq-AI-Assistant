@@ -20,7 +20,7 @@ NODE_NAMES = [
     "task_aggregator_node", "task_planner_node",
     "scout_setup_node", "scout_search_node", "scout_filter_node", "scout_report_node",
     "skill_retrieval_node", "skill_extraction_node",
-    "spotify_node", "wallet_node", "swe_node", "mcp_node", "gamification_node", "github_node",
+    "spotify_node", "wallet_node", "mcp_node", "gamification_node", "github_node",
     "presentation_agent_node",
 ]
 
@@ -56,7 +56,7 @@ def test_pipeline_builds(pipeline_module):
 def test_every_block_routes_to_a_real_node(pipeline_module):
     blocks = ["chat", "github", "email", "meeting", "computer_use", "code_execution",
               "file_intelligence", "daily_briefing", "task_execution", "topic_report",
-              "spotify", "wallet", "swe_runner", "mcp", "gamification", "presentation",
+              "spotify", "wallet", "mcp", "gamification", "presentation",
               "scout", "dynamic_agent", "unknown_block"]
     graph = pipeline_module.build_pipeline().get_graph()
     names = set(graph.nodes)
@@ -64,7 +64,7 @@ def test_every_block_routes_to_a_real_node(pipeline_module):
         target = pipeline_module.route_after_router({"selected_block": b})
         assert target in {"done", "chat", "github", "email", "meeting", "computer_use", "code",
                           "file", "task_aggregator", "task_planner", "scout_setup", "spotify",
-                          "wallet", "swe_runner", "mcp", "gamification", "presentation",
+                          "wallet", "mcp", "gamification", "presentation",
                           "dynamic", "briefing"}, (b, target)
         # "done" is wired to skill_extraction, everything else is a node of the same name
         assert (target == "done") or (target in names), (b, target)
