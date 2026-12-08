@@ -18,12 +18,7 @@ class CodeAgent:
         self.state = state
         self.start_time = time.time()
         user_input = state.get("user_input", "")
-        intent = state.get("intent", "")
-        channel = state.get("channel", "web")
 
-        if user_input.strip().lower() in ('/task', '/tasks') and channel in ('telegram', 'whatsapp'):
-            return self._send_task_template()
-        
         # Code execution logic only
         if self.core.is_complex(user_input):
             return await self._run_with_plan(state)
