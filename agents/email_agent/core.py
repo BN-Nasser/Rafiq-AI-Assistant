@@ -109,23 +109,6 @@ def llm_call(system: str, user: str, max_tokens: int = 512) -> str:
     return str(content).strip()
 
 
-def get_client():
-    """Legacy compatibility wrapper — prefer llm_call() instead."""
-    from utils.model_router import get_model_router
-    llm = get_model_router().get_llm_for_task("chat")
-    if hasattr(llm, 'client'):
-        return llm.client
-    if hasattr(llm, '_llm') and hasattr(llm._llm, 'client'):
-        return llm._llm.client
-    return llm
-
-def _get_model_name():
-    from utils.model_router import get_model_router
-    router = get_model_router()
-    return router.config.get("local_model") or "gemma4:e2b-it-q4_K_M"
-
-MODEL_NAME = _get_model_name()
-
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CREDENTIALS_PATH    = os.getenv("GMAIL_CREDENTIALS_PATH", GMAIL_CREDENTIALS)
 TOKEN_PATH          = os.getenv("GMAIL_TOKEN_PATH", os.path.join(BASE_DIR, "../../data/gmail_token.json"))
