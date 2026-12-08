@@ -1,5 +1,4 @@
 from utils.llm import chat
-import json
 import re
 import logging
 
@@ -15,20 +14,27 @@ class CodeWriter:
         Check for these keywords (case insensitive).
         """
         ui_lower = user_input.lower()
-        
+
         patterns = {
             "python": ["python", "pandas", "numpy", "flask", "django", "matplotlib", "pip", ".py"],
-            "javascript": ["javascript", "js", "node", "npm", "react", "typescript", "ts", ".js", ".ts"],
+            "javascript": ["javascript", "js", "node", "npm", "react", "typescript", ".js", ".ts"],
             "bash": ["bash", "shell", "script", "terminal", "linux", "command", "chmod", "grep", "awk", "sed", ".sh"],
             "sql": ["sql", "query", "database", "select", "insert", "update", "delete", "join", ".sql"],
             "rust": ["rust", "cargo", ".rs"],
             "go": ["golang", "go build", ".go"]
         }
-        
+
         for lang, keywords in patterns.items():
-            if any(kw in ui_lower for kw in keywords):
-                return lang
-        
+            for kw in keywords:
+                if kw.startswith("."):
+                    # File extensions match as substrings (e.g. "main.py").
+                    if kw in ui_lower:
+                        return lang
+                elif re.search(rf"(?<![\w]){re.escape(kw)}(?![\w])", ui_lower):
+                    # Word keywords match on boundaries only, so "ts" inside
+                    # "tests" or "js" inside "adjusts" can't pick a wrong language.
+                    return lang
+
         return "python"
 
     def write_code(self, task, language="python", previous_code=None, error=None):
@@ -57,53 +63,3 @@ class CodeWriter:
                 return code_blocks[0]
         
         return response.strip()
-
-    def enrich_coding_task(self, task: dict) -> dict:
-        """
-        Takes a unified task dict.
-        If the task title contains coding keywords, uses LLM
-        to break it into programming subtasks.
-        Returns the same task dict with subtasks populated.
-        Never raises — returns task unchanged on any failure.
-        """
-        CODING_KEYWORDS = [
-            "code", "fix", "bug", "implement", "develop",
-            "build", "refactor", "test", "deploy", "api",
-            "function", "class", "script", "feature"
-        ]
-
-        title = task.get("title", "").lower()
-        if not any(kw in title for kw in CODING_KEYWORDS):
-            return task
-
-        try:
-            prompt = f"""
-          Break this programming task into clear subtasks:
-          Task: {task.get("title")}
-
-          Return a JSON list of strings only. Max 6 subtasks.
-          Example: ["Set up project structure",
-                    "Write main function", "Add error handling"]
-          Return ONLY the JSON list, nothing else.
-          """
-            response = chat(
-                prompt,
-                system="You are a senior developer. Return only JSON.",
-                agent_name="CodeEnricher"
-            )
-            response = response.strip()
-            
-            # Simple JSON extraction
-            if "[" in response:
-                match = re.search(r'\[.*?\]', response, re.DOTALL)
-                if match:
-                    response = match.group()
-            
-            subtasks = json.loads(response)
-            if isinstance(subtasks, list):
-                task["subtasks"] = [str(s) for s in subtasks[:6]]
-                task["agent_insight"] = "Task analyzed by Code Agent"
-        except Exception as e:
-            logger.warning(f"enrich_coding_task failed: {e}")
-            
-        return task
