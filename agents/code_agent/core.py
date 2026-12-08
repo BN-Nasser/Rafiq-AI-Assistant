@@ -1,8 +1,5 @@
 import logging
-import os
-import json
-import re
-from typing import List, Dict, Any, Optional
+from typing import Dict, Any
 
 from .tools.sandbox_manager import SandboxManager
 from .tools.code_writer import CodeWriter
@@ -56,36 +53,3 @@ class CodeCore:
 
     def cleanup_sandbox(self, sandbox_id: str):
         self.sandbox.cleanup_sandbox(sandbox_id)
-
-    # --- SWE (Software Engineering) Extension ---
-    
-    async def fix_issue(self, repo_path: str, issue_description: str) -> Dict[str, Any]:
-        """
-        Autonomous bug fixing loop.
-        """
-        # (Conceptual implementation inherited from SWE Runner)
-        return {
-            "status": "in_progress",
-            "repo": repo_path,
-            "steps": ["Exploring repository", "Searching for keywords"],
-            "plan": f"Fixing {issue_description}"
-        }
-
-    def run_tests(self, repo_path: str, test_command: str = "pytest"):
-        """Executes tests and returns results."""
-        import subprocess
-        try:
-            result = subprocess.run(test_command.split(), cwd=repo_path, capture_output=True, text=True, timeout=180)
-        except subprocess.TimeoutExpired:
-            return {
-                "exit_code": -1,
-                "stdout": "",
-                "stderr": "test command timed out after 180s"
-            }
-        return {
-            "exit_code": result.returncode,
-            "stdout": result.stdout,
-            "stderr": result.stderr
-        }
-
-code_core = CodeCore()
