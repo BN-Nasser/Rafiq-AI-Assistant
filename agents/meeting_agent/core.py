@@ -112,6 +112,7 @@ PRIORITY_COLOURS = {"high": "#FEE2E2", "medium": "#FEF9C3", "low": "#F0FDF4"}
 
 # Retry decorators
 _log = logging.getLogger("tenacity")
+logger = logging.getLogger(__name__)
 
 _llm_retry = retry(
     retry=retry_if_exception_type(Exception),
@@ -1430,10 +1431,10 @@ class MeetingAgent:
         result = ExportResult(meeting_id=mid)
         if "docx" in fmts:
             try: result.docx_path = self.docx_exp.export(minutes, mid)
-            except Exception: pass
+            except Exception as e: logger.warning("DOCX export failed: %s", e)
         if "pdf" in fmts:
             try: result.pdf_path = self.pdf_exp.export(minutes, mid)
-            except Exception: pass
+            except Exception as e: logger.warning("PDF export failed: %s", e)
         return result
 
     def _persist(
