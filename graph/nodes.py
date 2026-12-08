@@ -423,16 +423,6 @@ async def mcp_node(state: GraphState):
         return {**state, "chat_reply": f"حدث خطأ أثناء تنفيذ أداة MCP: {str(e)}", "current_action": "MCP error."}
 
 
-async def swe_node(state: GraphState):
-    state["current_step"] = "swe_runner"
-    state["current_action"] = "Running autonomous SWE loop..."
-    from agents.code_agent.core import code_core
-    user_input = state.get("user_input", "")
-    
-    res = await code_core.fix_issue("./", user_input)
-    reply = f"🏗️ **Autonomous SWE Runner started!**\n\nPlan: {res['plan']}\nSteps: {', '.join(res['steps'])}"
-    return {**state, "chat_reply": reply, "current_action": "SWE loop initiated."}
-
 
 async def code_node(state: GraphState):
     state["current_step"] = "code_execution"
