@@ -215,19 +215,6 @@ async def _handle_create_meeting(user_input: str, state: GraphState) -> dict:
                 "chat_reply": res_comp.get("chat_reply", "عذراً، فشلت كل المحاولات لإنشاء الاجتماع."),
                 "active_agents": ["Meeting Agent", "Computer Use Agent"]
             }
-        from utils.llm import chat as llm_chat
-        reply = llm_chat(
-            f"المستخدم طلب: '{user_input}'. لا يوجد ربط مع Google Calendar حالياً. "
-            f"أعطه رابط Google Meet مباشر: https://meet.google.com/new "
-            f"واشرح له بالعربي كيف ينشئ اجتماع من هذا الرابط. اذكر أنه يمكنه ربط التقويم عبر 'run setup'.",
-            system="You are Rafiq. Reply in Arabic.",
-            agent_name="MeetingAgent"
-        )
-        return {
-            "current_step": "meeting", 
-            "chat_reply": reply,
-            "active_agents": ["Meeting Agent"]
-        }
     except Exception as e:
         return {
             "current_step": "meeting",
@@ -258,10 +245,15 @@ def _parse_time_from_text(text: str, now: datetime.datetime) -> tuple:
             minute = int(m.group(2)) if m.group(2) else 0
             
             # PM detection
-            if any(w in text for w in ["مساء", "مساءً", "pm", "PM", "evening", "night"]):
+            # Latin markers match whole words only: a bare "am" would match
+            # inside "team"/"name" and silently flip the hour.
+            low = text.lower()
+            is_pm = "مساء" in text or re.search(r"\b(pm|evening|night)\b", low)
+            is_am = "صباح" in text or re.search(r"\b(am|morning)\b", low)
+            if is_pm:
                 if hour < 12:
                     hour += 12
-            elif any(w in text for w in ["صباحاً", "صباح", "am", "AM", "morning"]):
+            elif is_am:
                 if hour == 12:
                     hour = 0
             else:
