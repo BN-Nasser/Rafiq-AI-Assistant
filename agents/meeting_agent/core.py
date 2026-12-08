@@ -80,7 +80,8 @@ except ImportError:
 #  ①  CONFIG
 # ══════════════════════════════════════════════════════════════════════════════
 
-from config.settings import get_client, MODEL_NAME, CHROMA_DB_PATH, REPORTS_PATH
+import config.settings as _settings
+from config.settings import CHROMA_DB_PATH, REPORTS_PATH
 import os
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -786,30 +787,26 @@ class MeetingExtractor:
     def extract(self, transcript_text: str) -> MeetingMinutes:
         """
         Core extraction. Works for all input types (plain text, timestamped,
-        diarized). Falls back to minimal MeetingMinutes on any failure.
+        diarized). Unparseable output falls back to minimal MeetingMinutes.
         """
         text = transcript_text[: self._MAX_CHARS]
         prompt = (
             f"Extract structured meeting information from this transcript:\n\n"
             f"--- TRANSCRIPT START ---\n{text}\n--- TRANSCRIPT END ---"
         )
-        try:
-            client = get_client()
-            resp = client.chat.completions.create(
-                model=MODEL_NAME, max_tokens=4096,
-                messages=[
-                    {"role": "system", "content": _EXTRACT_SYSTEM},
-                    {"role": "user", "content": prompt}
-                ],
-            )
-            raw = resp.choices[0].message.content.strip()
-            return self._parse(raw)
-        except Exception as e:
-            print(f"[Meeting Extractor Error] {e}")
-            return MeetingMinutes(
-                title="Meeting Minutes",
-                summary="Extraction unavailable. Please review the transcript manually.",
-            )
+        # Provider/model are read at call time so a runtime provider switch
+        # applies. API errors propagate so @_llm_retry can retry and the
+        # caller can report a real failure instead of empty minutes.
+        client = _settings.get_client()
+        resp = client.chat.completions.create(
+            model=_settings.MODEL_NAME, max_tokens=4096,
+            messages=[
+                {"role": "system", "content": _EXTRACT_SYSTEM},
+                {"role": "user", "content": prompt}
+            ],
+        )
+        raw = (resp.choices[0].message.content or "").strip()
+        return self._parse(raw)
 
     def _parse(self, raw: str) -> MeetingMinutes:
         import re
@@ -1463,4 +1460,3 @@ class MeetingAgent:
             if minutes.decisions:
                 self.memory.store_decisions(mid, minutes)
         except Exception: pass
-
