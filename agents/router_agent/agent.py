@@ -5,7 +5,7 @@ from utils.helpers import parse_json_response
 from pydantic import BaseModel, Field
 
 class RouterDecision(BaseModel):
-    block: str = Field(description="The target block to route to. Options: chat, github, computer_use, code_execution, task_execution, daily_briefing, topic_report, deep_report, file_intelligence, email, meeting, spotify, wallet, swe_runner, mcp, gamification, presentation")
+    block: str = Field(description="The target block to route to. Options: chat, github, computer_use, code_execution, task_execution, daily_briefing, topic_report, deep_report, file_intelligence, email, meeting, spotify, wallet, mcp, gamification, presentation")
     intent_detail: str = Field(description="Specific intent if applicable (eda, report, summary, qa, menu, clean, risk, task_plan), or 'null'")
     confidence: float = Field(description="Confidence score from 0.0 to 1.0")
     reason: str = Field(description="A short one sentence reason for the routing decision")
@@ -41,31 +41,28 @@ Purpose: Control music, play/pause, manage playlists.
 6) wallet
 Purpose: Check crypto balances, simulate transactions.
 
-7) swe_runner
-Purpose: Autonomous software engineering (bug fixing, testing repo-wide).
-
-8) mcp
+7) mcp
 Purpose: Use external tools via Model Context Protocol (Notion, Google Drive, Slack, etc).
 RULE: Use this for generic MCP tools. GitHub is now handled by the `github` block.
 
-9) gamification
+8) gamification
 Purpose: View XP, levels, and achievements earned.
 
-10) file_intelligence
+9) file_intelligence
 Purpose: Analyze uploaded files (CSV/Excel/PDF).
 
-11) computer_use
+10) computer_use
 Purpose: Build software projects, create files/folders on disk, run terminal commands, open browsers, automate desktop tasks.
 RULE: When user asks to BUILD, CREATE, or CONSTRUCT a project/system/app (e.g. "ابني لي نظام", "اعمل مشروع", "build me an app"), ALWAYS use computer_use. This agent writes real code files to disk.
 
-12) code_execution
+11) code_execution
 Purpose: Run a single code snippet or script (not full projects).
 
-13) presentation
+12) presentation
 Purpose: Create, generate, or build presentation slides (PPTX, PDF, HTML slides).
 RULE: If user asks to make a presentation, slides, عرض تقديمي, سلايدات, or anything related to presentations, ALWAYS use this block.
 
-14) email / meeting / topic_report / deep_report
+13) email / meeting / topic_report / deep_report
 (Standard operational blocks)
 
 === Decision rules (high priority) ===
@@ -80,7 +77,7 @@ RULE: If user asks to make a presentation, slides, عرض تقديمي, سلاي
 
 === Output JSON schema ===
 {
-    "block": "chat|github|daily_briefing|topic_report|deep_report|file_intelligence|email|meeting|computer_use|code_execution|task_execution|spotify|wallet|swe_runner|mcp|gamification|presentation",
+    "block": "chat|github|daily_briefing|topic_report|deep_report|file_intelligence|email|meeting|computer_use|code_execution|task_execution|spotify|wallet|mcp|gamification|presentation",
     "intent_detail": "string_or_null",
     "confidence": 0.0,
     "reason": "one sentence",
@@ -181,7 +178,6 @@ def _normalize_intent_detail(block: str, intent_detail: str | None) -> str:
         "dynamic": {"null"},
         "spotify": {"null"},
         "wallet": {"null"},
-        "swe_runner": {"null"},
         "mcp": {"null"},
         "github": {"null"},
         "gamification": {"null"},
@@ -206,4 +202,3 @@ def _normalize_intent_detail(block: str, intent_detail: str | None) -> str:
 
     allowed = allowed_by_block.get(block, {"null"})
     return raw if raw in allowed else ("qa" if block == "chat" and raw != "null" else "null")
-
