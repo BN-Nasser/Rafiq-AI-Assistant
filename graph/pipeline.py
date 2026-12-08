@@ -21,7 +21,7 @@ from graph.nodes import (
     task_aggregator_node, task_planner_node,
     scout_setup_node, scout_search_node, scout_filter_node, scout_report_node,
     skill_retrieval_node, skill_extraction_node,
-    spotify_node, wallet_node, swe_node, mcp_node, gamification_node, github_node,
+    spotify_node, wallet_node, mcp_node, gamification_node, github_node,
     presentation_agent_node
 )
 import asyncio
@@ -89,7 +89,6 @@ def route_after_router(state: GraphState) -> str:
         "deep_report":       "scout_setup",
         "spotify":           "spotify",
         "wallet":            "wallet",
-        "swe_runner":        "swe_runner",
         "mcp":               "mcp",
         "gamification":      "gamification",
         "presentation":      "presentation",
@@ -167,7 +166,6 @@ def build_pipeline():
     g.add_node("scout_report",    scout_report_node)
     g.add_node("spotify",         spotify_node)
     g.add_node("wallet",          wallet_node)
-    g.add_node("swe_runner",      swe_node)
     g.add_node("mcp",             mcp_node)
     g.add_node("github",          github_node)
     g.add_node("task_planner",    task_planner_node)
@@ -196,7 +194,6 @@ def build_pipeline():
         "chat":            "chat",
         "spotify":         "spotify",
         "wallet":          "wallet",
-        "swe_runner":      "swe_runner",
         "mcp":             "mcp",
         "github":          "github",
         "gamification":    "gamification",
@@ -221,7 +218,7 @@ def build_pipeline():
         "done":        "skill_extraction",
     })
 
-    for node in ("chat", "meeting", "memory_op", "dynamic", "computer_use", "code", "spotify", "wallet", "swe_runner", "mcp", "github", "gamification", "task_planner", "presentation"):
+    for node in ("chat", "meeting", "memory_op", "dynamic", "computer_use", "code", "spotify", "wallet", "mcp", "github", "gamification", "task_planner", "presentation"):
         g.add_edge(node, "skill_extraction")
 
     g.add_edge("scout_report",    "skill_extraction")
