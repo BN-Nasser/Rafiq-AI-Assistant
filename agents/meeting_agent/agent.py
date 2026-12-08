@@ -74,7 +74,11 @@ async def run(state: GraphState) -> dict:
             for a in minutes.action_items:
                 reply += f"- {a.task} (المسؤول: {a.owner or 'غير محدد'}, الموعد: {a.deadline or 'غير محدد'})\n"
                 
-        reply += f"\n*ملفات التصدير: {result.export.docx_path}*"
+        exported = [p for p in (result.export.docx_path, result.export.pdf_path) if p]
+        if exported:
+            reply += "\n*ملفات التصدير: " + " | ".join(exported) + "*"
+        else:
+            reply += "\n*تعذّر إنشاء ملف التصدير، لكن التحليل أعلاه كامل.*"
     else:
         reply = f"❌ فشل في معالجة الاجتماع: {result.error}"
 
