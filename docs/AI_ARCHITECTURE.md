@@ -21,7 +21,7 @@ flowchart TD
   R -->|task_execution| TP[task_planner]
   R -->|daily_briefing| TA[task_aggregator] --> BR[briefing]
   R -->|topic_report / deep_report| SS[scout_setup] --> SE[scout_search] --> SF[scout_filter] --> SR[scout_report]
-  R -->|spotify, wallet, swe_runner, mcp, gamification, presentation, dynamic| OTHER[other nodes]
+  R -->|spotify, wallet, mcp, gamification, presentation, dynamic| OTHER[other nodes]
   CHAT & EM & ME & FI & CO & CU & GH & TP & BR & SR & OTHER --> SK[skill_extraction]
   SK --> MS[memory_store] --> END([end])
 ```
