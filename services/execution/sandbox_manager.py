@@ -9,13 +9,10 @@ class SandboxService:
     def __init__(self):
         self.manager = SandboxManager()
 
-    def execute(self, code: str, language: str = "python"):
-        sid = self.manager.create_sandbox()
-        try:
-            res = self.manager.execute_in_sandbox(sid, code, language)
-            return res
-        finally:
-            self.manager.cleanup_sandbox(sid)
+    async def execute(self, code: str, language: str = "python"):
+        # Async on purpose: the old sync path called loop.run_until_complete()
+        # inside FastAPI's running loop and always raised.
+        return await self.manager.execute(code, language)
 
     def get_status(self):
         try:
