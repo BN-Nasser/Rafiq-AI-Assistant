@@ -51,6 +51,9 @@ class CodeCore:
         # "Docker not available" on machines without Docker.
         return await self.sandbox.execute(code, language)
 
+    def can_execute(self) -> bool:
+        return self.sandbox.can_execute()
+
     def create_sandbox(self) -> str:
         return self.sandbox.create_sandbox()
 
