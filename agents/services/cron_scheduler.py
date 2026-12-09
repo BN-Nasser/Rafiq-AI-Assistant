@@ -64,6 +64,13 @@ class CronManager:
             logger.error(f"Invalid cron schedule for job {job_id}: {e}")
 
     def add_job(self, prompt: str, schedule: str, name: str = "", channel: str = "telegram", chat_id: str = "") -> str:
+        # Reject a bad schedule up front. Before, it was saved, reported as
+        # "created", and then silently never ran.
+        try:
+            CronTrigger.from_crontab((schedule or "").strip())
+        except Exception as e:
+            raise ValueError(f"Invalid cron schedule '{schedule}': {e}")
+        schedule = schedule.strip()
         job_id = str(uuid.uuid4())
         job_data = {
             "id": job_id,
