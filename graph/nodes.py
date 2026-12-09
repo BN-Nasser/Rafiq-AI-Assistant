@@ -474,21 +474,8 @@ async def spotify_node(state: GraphState):
     state["current_step"] = "spotify"
     state["current_action"] = "Managing Spotify playback..."
     from services.multimedia.spotify import spotify_controller
-    user_input = state.get("user_input", "").lower()
-    
-    if "play" in user_input:
-        await spotify_controller.play()
-        reply = "🎵 Playing your Spotify music."
-    elif "pause" in user_input or "stop" in user_input:
-        await spotify_controller.pause()
-        reply = "⏸️ Spotify paused."
-    else:
-        track = await spotify_controller.get_current_track()
-        if track and "item" in track:
-            reply = f"🎶 Currently playing: {track['item']['name']} by {track['item']['artists'][0]['name']}"
-        else:
-            reply = "I couldn't find any active Spotify playback."
-            
+    reply = await spotify_controller.handle(state.get("user_input", ""))
+
     return {**state, "chat_reply": reply, "current_action": "Spotify action complete."}
 
 
