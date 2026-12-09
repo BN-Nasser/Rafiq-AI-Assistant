@@ -55,8 +55,9 @@ class LocalBackend(BaseBackend):
 
         try:
             # Map language to execution command. For JS try node if available, otherwise skip execution safely.
-            if language == "python":
-                cmd = [os.sys.executable, temp_path]
+            if language in ("python", "py"):
+                import sys
+                cmd = [sys.executable, temp_path]
             elif language in ("javascript", "js", "node"):
                 # Prefer node if present
                 import shutil
@@ -75,10 +76,17 @@ class LocalBackend(BaseBackend):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE
             )
-            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=60)
-            return ExecutionResult(proc.returncode, stdout.decode(), stderr.decode())
-        except asyncio.TimeoutError:
-            return ExecutionResult(1, "", "Timeout: Execution exceeded 60s")
+            try:
+                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=60)
+            except asyncio.TimeoutError:
+                # Kill the runaway process; otherwise it keeps running after we report the timeout.
+                try:
+                    proc.kill()
+                    await proc.wait()
+                except Exception:
+                    pass
+                return ExecutionResult(1, "", "Timeout: Execution exceeded 60s")
+            return ExecutionResult(proc.returncode, stdout.decode(errors="replace"), stderr.decode(errors="replace"))
         except Exception as e:
             return ExecutionResult(1, "", str(e))
         finally:
@@ -214,4 +222,3 @@ class ExecutionManager:
             return await engine.execute(code, language)
 
 execution_manager = ExecutionManager()
-
