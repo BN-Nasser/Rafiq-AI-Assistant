@@ -35,8 +35,9 @@ def test_task_manager_returns_none_on_corrupt_redis_value():
     assert tm.get_task("abc") is None
 
 
-def test_wallet_handles_unexpected_explorer_response():
+def test_wallet_handles_unexpected_explorer_response(monkeypatch):
     import asyncio
+    monkeypatch.setenv("ETHERSCAN_API_KEY", "test-key")
     from services.wallet import manager as wm
 
     class _Resp:
@@ -50,7 +51,7 @@ def test_wallet_handles_unexpected_explorer_response():
         async def __aexit__(self, *a):
             return False
 
-        async def get(self, url):
+        async def get(self, url, params=None):
             return _Resp()
 
     orig = wm.httpx.AsyncClient
@@ -58,6 +59,6 @@ def test_wallet_handles_unexpected_explorer_response():
     try:
         w = wm.AIWallet()
         out = asyncio.run(w.get_balance("0xabc"))
-        assert out == {"error": "Network or Address not supported"}
+        assert out == {"error": "Explorer API returned no balance for this address"}
     finally:
         wm.httpx.AsyncClient = orig
