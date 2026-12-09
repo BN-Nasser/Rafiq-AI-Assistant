@@ -46,7 +46,10 @@ class CodeCore:
         return self.writer.write_code(user_input, language, current_code, last_error)
 
     async def execute_code(self, sandbox_id: str, code: str, language: str) -> Dict[str, Any]:
-        return await self.sandbox.execute(code, language, "local" if sandbox_id.startswith("local-") else "docker")
+        # Let SandboxManager pick its default backend (Docker when available,
+        # otherwise local). Forcing "docker" made every run fail with
+        # "Docker not available" on machines without Docker.
+        return await self.sandbox.execute(code, language)
 
     def create_sandbox(self) -> str:
         return self.sandbox.create_sandbox()
