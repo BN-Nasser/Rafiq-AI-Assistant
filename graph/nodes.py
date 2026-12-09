@@ -496,16 +496,8 @@ async def wallet_node(state: GraphState):
     state["current_step"] = "wallet"
     state["current_action"] = "Processing wallet request..."
     from services.wallet.manager import wallet_manager
-    user_input = state.get("user_input", "")
-    
-    # Simple logic for balance vs simulation
-    if "simulate" in user_input.lower():
-        res = await wallet_manager.simulate_transaction("0xTestAddress", 0.1)
-        reply = f"🛡️ Transaction simulation successful! Estimated Gas: {res['estimated_gas']}"
-    else:
-        # Placeholder address or extract from input
-        reply = "💰 Your AI Wallet is connected. Please specify an address or transaction type."
-        
+    reply = await wallet_manager.answer(state.get("user_input", ""))
+
     return {**state, "chat_reply": reply, "current_action": "Wallet operation complete."}
 
 
