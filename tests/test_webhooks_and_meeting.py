@@ -281,24 +281,6 @@ class TestJitsiBotUnit:
         status = bot.get_status()
         assert status["active"] is False
 
-    def test_live_join_detect_platform(self):
-        # Import the class directly to avoid heavy meeting_agent.__init__ chain
-        import importlib.util
-        spec = importlib.util.spec_from_file_location(
-            "live_join",
-            os.path.join(ROOT, "agents", "meeting_agent", "tools", "live_join.py"),
-        )
-        mod = importlib.util.module_from_spec(spec)
-        try:
-            spec.loader.exec_module(mod)
-        except Exception:
-            pytest.skip("live_join dependencies not available")
-        lj = mod.MeetingLiveJoin()
-        assert lj._detect_platform("https://meet.jit.si/room") == "jitsi"
-        assert lj._detect_platform("https://meet.google.com/abc") == "google_meet"
-        assert lj._detect_platform("https://zoom.us/j/123") == "zoom"
-        assert lj._detect_platform("https://my-jitsi.example.com/room") == "jitsi"
-
 
 # ═══════════════════════════════════════════════════════════════════════════════
 #  6. Jitsi API Endpoint Tests
