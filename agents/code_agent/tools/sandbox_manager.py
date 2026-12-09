@@ -20,6 +20,9 @@ class SandboxManager:
         except Exception:
             return False
 
+    def can_execute(self) -> bool:
+        return execution_manager.isolated_backend_available()
+
     async def execute(self, code: str, language: str = "python", backend: Optional[str] = None) -> Dict[str, Any]:
         target_backend = backend or self.default_backend
         result = await execution_manager.run(code, language, target_backend)
