@@ -53,3 +53,13 @@ def test_code_agent_replies_with_clear_message(monkeypatch):
     monkeypatch.setattr(ag.core, "write_code", lambda *a, **k: pytest.fail("LLM must not be called"))
     out = asyncio.run(ag._run_direct("write a python script that prints hello"))
     assert backends.LOCAL_EXEC_ENV in out["chat_reply"]
+
+
+def test_api_execute_route_fails_closed_and_does_not_crash(monkeypatch):
+    monkeypatch.delenv(backends.LOCAL_EXEC_ENV, raising=False)
+    from services.execution.sandbox_manager import SandboxService
+    svc = SandboxService()
+    monkeypatch.setattr(backends.execution_manager.backends["docker"], "client", None)
+    out = asyncio.run(svc.execute("print(1)", "python"))
+    assert out["exit_code"] == 1
+    assert backends.NO_SANDBOX_MARKER in out["stderr"]
