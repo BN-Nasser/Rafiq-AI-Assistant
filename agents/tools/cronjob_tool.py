@@ -33,7 +33,10 @@ def cronjob(
         if not prompt:
             return "Error: prompt is required for action 'create'."
         
-        new_id = manager.add_job(prompt, schedule, name or "", channel, chat_id)
+        try:
+            new_id = manager.add_job(prompt, schedule, name or "", channel, chat_id)
+        except ValueError as e:
+            return f"Error: {e} Use a 5-field crontab like '0 9 * * *'."
         return json.dumps({
             "success": True,
             "message": f"Cron job created successfully.",
@@ -55,7 +58,9 @@ def cronjob(
     elif action == "remove":
         if not job_id:
             return "Error: job_id is required for action 'remove'."
-        success = manager.remove_job(job_id)
+        # A chat may only remove its own jobs.
+        owned = any(j.get("id") == job_id and j.get("chat_id") == chat_id for j in manager.list_jobs())
+        success = owned and manager.remove_job(job_id)
         if success:
             return json.dumps({"success": True, "message": f"Job {job_id} removed."}, ensure_ascii=False)
         else:
