@@ -32,18 +32,6 @@ class SandboxManager:
             "stderr": result.stderr
         }
 
-    def execute_in_sandbox(self, sandbox_id, code, language="python"):
-        # Compatibility wrapper for sync calls
-        import asyncio
-        try:
-            loop = asyncio.get_event_loop()
-        except RuntimeError:
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-        
-        backend = "docker" if not sandbox_id.startswith("local-") else "local"
-        return loop.run_until_complete(self.execute(code, language, backend))
-
     def create_sandbox(self, image="python:3.11-slim"):
         return f"sandbox-{uuid.uuid4().hex[:8]}"
 
