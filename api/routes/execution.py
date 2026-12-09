@@ -9,7 +9,7 @@ exec_svc = ExecutionService()
 
 @router.post("/code/execute")
 async def api_code_execute(code: str, language: str = "python"):
-    return sandbox_svc.execute(code, language)
+    return await sandbox_svc.execute(code, language)
 
 @router.get("/code/sandbox/status")
 async def api_code_sandbox_status():
