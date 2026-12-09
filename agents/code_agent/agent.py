@@ -28,6 +28,10 @@ class CodeAgent:
     async def _run_direct(self, user_input: str) -> dict:
         from utils.loop_detector import ToolLoopDetector
         language = self.core.detect_language(user_input)
+        if not self.core.can_execute():
+            from services.execution.backends import NO_SANDBOX_MESSAGE
+            self._emit("code", ERROR, "No isolated sandbox available.")
+            return {"chat_reply": NO_SANDBOX_MESSAGE}
         self._emit("code", RUNNING, f"Writing {language} code...")
 
         sandbox_id = self.core.create_sandbox()
