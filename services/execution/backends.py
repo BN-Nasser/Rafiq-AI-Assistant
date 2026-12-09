@@ -18,6 +18,21 @@ FORBIDDEN_PATTERNS = [
     r"open\(['\"]/etc/passwd", r"getattr\(", r"eval\("
 ]
 
+LOCAL_EXEC_ENV = "RAFIQ_ALLOW_LOCAL_CODE_EXEC"
+NO_SANDBOX_MARKER = "BLOCKED_NO_SANDBOX:"
+NO_SANDBOX_MESSAGE = (
+    "تشغيل الكود متوقف: لا يوجد Docker لعزل التنفيذ. / "
+    "Code execution is disabled: Docker is not available to isolate it. "
+    "Install and start Docker, or, only if you accept that generated code will run "
+    f"directly on this computer without isolation, set {LOCAL_EXEC_ENV}=1 and restart."
+)
+
+
+def local_exec_allowed() -> bool:
+    """Running generated code directly on the host is opt-in (default off)."""
+    return os.getenv(LOCAL_EXEC_ENV, "").strip().lower() in ("1", "true", "yes", "on")
+
+
 class ExecutionResult:
     def __init__(self, exit_code: int, stdout: str, stderr: str):
         self.exit_code = exit_code
@@ -37,6 +52,10 @@ class BaseBackend(ABC):
 
 class LocalBackend(BaseBackend):
     async def execute(self, code: str, language: str = "python") -> ExecutionResult:
+        # Fail closed: no host subprocess unless the user explicitly opted in.
+        if not local_exec_allowed():
+            return ExecutionResult(1, "", f"{NO_SANDBOX_MARKER} {NO_SANDBOX_MESSAGE}")
+
         safety_error = self._check_safety(code)
         if safety_error:
             return ExecutionResult(1, "", safety_error)
@@ -205,6 +224,9 @@ class ExecutionManager:
             backend = "docker"
 
         engine = self.backends.get(backend, self.backends["local"])
+        if isinstance(engine, DockerBackend) and engine.client is None:
+            # No Docker: LocalBackend refuses to run unless the user opted in.
+            engine = self.backends["local"]
 
         # Trust level policies: standard and trusted gets customized permissions
         network_disabled = True
@@ -220,5 +242,10 @@ class ExecutionManager:
             return await engine.execute(code, language, network_disabled=network_disabled, mem_limit=mem_limit)
         else:
             return await engine.execute(code, language)
+
+    def isolated_backend_available(self) -> bool:
+        """True when code can run: Docker is up, or the user opted in to local runs."""
+        return self.backends["docker"].client is not None or local_exec_allowed()
+
 
 execution_manager = ExecutionManager()
