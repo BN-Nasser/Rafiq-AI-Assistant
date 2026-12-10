@@ -28,8 +28,6 @@ class MCPServer:
 
         # Legacy/Custom tools registration
         try:
-            from agents.tools.cronjob_tool import cronjob
-            self.register_tool("cronjob", "Manage scheduled background tasks (Cron jobs)", cronjob)
             from services.mcp.tools.notion import notion_tool
             self.register_tool("notion_list", "Lists Notion databases", notion_tool.list_databases)
         except Exception:
