@@ -501,9 +501,11 @@ async def gamification_node(state: GraphState):
 
 
 async def dynamic_node(state: GraphState):
+    # The dynamic-agent path is retired. It used to return the state with no
+    # reply, leaving the user with an empty answer. Hand the request to chat.
     state["current_step"] = "dynamic_block"
-    state["current_action"] = "Dynamic path currently disabled."
-    return state
+    state["current_action"] = "Dynamic path retired; answering with chat."
+    return await chat_node(state)
 
 
 async def memory_op_node(state: GraphState):
