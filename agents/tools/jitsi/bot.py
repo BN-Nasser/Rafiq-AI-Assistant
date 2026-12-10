@@ -189,9 +189,12 @@ class JitsiBot:
             session.state = BotState.IN_MEETING
             session.joined_at = time.time()
 
-            # Start audio recording
-            await self._start_recording()
-            session.state = BotState.RECORDING
+            # Start audio recording (state only claims RECORDING if it really started)
+            if await self._start_recording():
+                session.state = BotState.RECORDING
+            else:
+                session.state = BotState.IN_MEETING
+                session.error = "recording_unavailable"
 
             # Background monitor for participant count, etc.
             self._monitor_task = asyncio.create_task(self._monitor_loop())
@@ -235,6 +238,8 @@ class JitsiBot:
             session.state = BotState.PROCESSING
             analysis = await self._analyze_recording(recording_path)
             session.meeting_result = analysis
+        elif analyze:
+            logger.warning("[JitsiBot] No recording to analyze for session=%s", session.session_id)
 
         session.state = BotState.DONE
         self._session = None  # Allow new sessions
@@ -244,7 +249,9 @@ class JitsiBot:
             "room_url": session.room_url,
             "duration_sec": round(time.time() - session.joined_at) if session.joined_at else 0,
             "recording_path": recording_path,
+            "recorded": bool(recording_path),
             "analysis": analysis,
+            "note": "" if recording_path else "no audio was captured, so there was nothing to analyze",
         }
 
     def get_status(self) -> Dict[str, Any]:
@@ -342,15 +349,21 @@ class JitsiBot:
         await self._page.wait_for_timeout(5000)
         logger.info("[JitsiBot] Meeting page loaded")
 
-    async def _start_recording(self):
-        """Inject JS MediaRecorder to capture remote audio."""
+    async def _start_recording(self) -> bool:
+        """Inject JS MediaRecorder to capture remote audio.
+
+        Returns True only when the recorder is actually running, so callers never
+        report a recording that does not exist.
+        """
         if not self._page:
-            return
+            return False
         try:
             result = await self._page.evaluate(_JS_RECORDER_SETUP)
             logger.info(f"[JitsiBot] Recorder setup: {result}")
+            return result in ("setup_ok", "already_setup")
         except Exception as e:
-            logger.warning(f"[JitsiBot] Recorder setup warning: {e}")
+            logger.warning(f"[JitsiBot] Recorder setup failed: {e}")
+            return False
 
     async def _stop_recording(self) -> str:
         """Stop recording, extract audio data, save to file."""
@@ -431,7 +444,10 @@ class JitsiBot:
                 audio_bytes = f.read()
 
             _, ext = os.path.splitext(recording_path)
-            result = agent.process_audio_bytes(
+            # process_audio_bytes is blocking (transcription, diarization, LLM).
+            # Run it off the event loop so /api/meeting/jitsi/leave does not freeze the server.
+            result = await asyncio.to_thread(
+                agent.process_audio_bytes,
                 audio_bytes,
                 file_extension=ext,
                 title=f"Jitsi Meeting ({self._session.session_id if self._session else 'unknown'})",
