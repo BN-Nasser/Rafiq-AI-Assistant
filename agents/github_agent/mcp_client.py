@@ -5,6 +5,8 @@ import os
 
 logger = logging.getLogger(__name__)
 
+RPC_TIMEOUT_SECONDS = 60
+
 DOCKER_IMAGE = "ghcr.io/github/github-mcp-server"
 
 TOOLSETS = [
@@ -91,7 +93,11 @@ class GitHubMCPClient:
         await self._process.stdin.drain()
 
         while True:
-            raw = await self._process.stdout.readline()
+            try:
+                raw = await asyncio.wait_for(self._process.stdout.readline(), timeout=RPC_TIMEOUT_SECONDS)
+            except asyncio.TimeoutError:
+                # A hung server used to block the whole chat turn forever.
+                raise RuntimeError(f"GitHub MCP server did not answer within {RPC_TIMEOUT_SECONDS}s")
             if not raw:
                 raise RuntimeError("GitHub MCP server closed unexpectedly")
             try:
