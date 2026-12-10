@@ -676,5 +676,12 @@ async def memory_store_node(state: GraphState):
     except Exception:
         pass
 
+    if user_input and chat_reply:
+        try:
+            from services.gamification.engine import gamification_engine
+            gamification_engine.record_interaction()
+        except Exception:
+            pass  # XP is cosmetic; never break the reply path
+
     asyncio.create_task(_bg_run(dict(state)))
     return {"current_action": "Memory archiving in background."}
