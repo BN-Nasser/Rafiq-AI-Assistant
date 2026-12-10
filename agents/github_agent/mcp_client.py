@@ -29,6 +29,17 @@ TOOLSETS = [
 ]
 
 
+def _server_env() -> dict:
+    """Environment for the Docker MCP server.
+
+    The setup UI and the integrations page store the token as GITHUB_TOKEN;
+    older installs used GITHUB_PAT. Accept both, otherwise a configured token
+    is silently ignored and every GitHub call runs unauthenticated.
+    """
+    token = os.getenv("GITHUB_PAT") or os.getenv("GITHUB_TOKEN") or ""
+    return {**os.environ, "GITHUB_PERSONAL_ACCESS_TOKEN": token}
+
+
 class GitHubMCPClient:
     def __init__(self, read_only: bool = False):
         self.read_only = read_only
@@ -46,7 +57,7 @@ class GitHubMCPClient:
 
         cmd = ["docker", "run", "-i", "--rm", *env_args, DOCKER_IMAGE]
 
-        env = {**os.environ, "GITHUB_PERSONAL_ACCESS_TOKEN": os.getenv("GITHUB_PAT", "")}
+        env = _server_env()
 
         self._process = await asyncio.create_subprocess_exec(
             *cmd,
