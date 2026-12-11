@@ -113,7 +113,7 @@ class NotionTool:
         return {
             "id": page.get("id", ""),
             "title": page.get("title", "Untitled"),
-            "source": "notion",
+            "source": ["notion"],
             "priority": self._map_priority(
                 page.get("priority", "")
             ),
