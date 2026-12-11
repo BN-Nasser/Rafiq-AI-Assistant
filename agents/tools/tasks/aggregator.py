@@ -378,17 +378,28 @@ class TaskAggregator:
         seen = {}
         result = []
 
+        def _sources(task) -> list:
+            """Every task carries its sources as a list; tolerate a bare string."""
+            raw = task.get("source", [])
+            if isinstance(raw, str):
+                return [raw] if raw else []
+            return list(raw or [])
+
         for task in tasks:
-            title_key = task["title"].lower().strip()
+            task["source"] = _sources(task)
+            title_key = str(task.get("title") or "").lower().strip()
             title_key = "".join(
                 c for c in title_key
                 if c.isalnum() or c == " "
             )
+            # "send  the report" and "send the report" are the same task
+            title_key = " ".join(title_key.split())
 
             if title_key in seen:
                 # Merge sources
                 existing = seen[title_key]
-                for src in task.get("source", []):
+                existing["source"] = _sources(existing)
+                for src in _sources(task):
                     if src not in existing["source"]:
                         existing["source"].append(src)
                 # Keep earlier due date
