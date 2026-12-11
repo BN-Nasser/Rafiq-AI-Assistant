@@ -200,21 +200,6 @@ def start_api_server():
     )
 
 
-# Email Monitor
-def start_email_monitor(config):
-    """Start email monitoring in background thread."""
-    channels = config.get("channels", {})
-    if not channels.get("email"):
-        return
-    try:
-        from agents.email_agent.tools.email_monitor import get_email_monitor
-        monitor = get_email_monitor()
-        monitor.start_monitoring()
-        logger.info("Email: Monitor started.")
-    except Exception as e:
-        logger.warning(f"Email monitor failed to start: {e}")
-
-
 # WhatsApp Bridge
 async def start_whatsapp_bridge(config):
     """Starts the whatsapp-web.js node server in a persistent restart loop."""
@@ -319,10 +304,6 @@ async def run_all():
     api_thread = threading.Thread(target=start_api_server, daemon=True)
     api_thread.start()
     logger.info("API Server: Started on http://localhost:8000")
-
-    # 2. Start Email Monitor (if enabled)
-    if channels.get("email"):
-        start_email_monitor(config)
 
     # 3. Start Telegram Polling (if enabled)
     tasks = []
