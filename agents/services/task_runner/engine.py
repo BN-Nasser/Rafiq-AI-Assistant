@@ -387,24 +387,31 @@ channel: {channel}
             task_type = self.classifier.classify(step)
             step["task_type"] = task_type
 
+            skipped = False
             try:
                 if self.is_code_task(title):
                     result = await self._execute_code_task(
                         step
                     )
                 else:
-                    # Non-code tasks: mark done
+                    # Rafiq only runs code steps. Anything else is the user's to do:
+                    # never report a step as done when nothing was done.
                     result = {
-                        "success": True,
-                        "output": f"Marked complete: {title}"
+                        "success": False,
+                        "skipped": True,
+                        "error": "needs you: Rafiq does not run this step automatically",
                     }
 
                 success = result.get("success", False)
+                skipped = result.get("skipped", False)
                 error = result.get("error")
-                final_status = "done" if success else "failed"
+                final_status = (
+                    "skipped" if skipped else ("done" if success else "failed")
+                )
 
             except Exception as e:
                 success = False
+                skipped = False
                 error = str(e)
                 final_status = "failed"
                 logger.error(
@@ -435,7 +442,9 @@ channel: {channel}
             )
 
             # Update counts
-            if success:
+            if skipped:
+                results["skipped"] += 1
+            elif success:
                 results["done"] += 1
             else:
                 results["failed"] += 1
