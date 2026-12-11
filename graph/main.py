@@ -170,11 +170,15 @@ async def handle_telegram_update(update, token, allowed_users):
 
             # Voice output
             if std_input.is_voice:
-                from agents.tools.voice.tts import text_to_speech
+                from agents.tools.voice.tts import text_to_speech, usable_audio
                 voice_path = f"data/reports/reply_{uuid.uuid4().hex}.mp3"
                 pref_voice = result.get("preferred_voice", "default")
-                await text_to_speech(result.get("chat_reply", ""), voice_path, voice_profile=pref_voice)
-                result["voice_reply_path"] = voice_path
+                saved = await text_to_speech(result.get("chat_reply", ""), voice_path, voice_profile=pref_voice)
+                ready = usable_audio(saved)
+                if ready:
+                    result["voice_reply_path"] = ready
+                else:
+                    logger.warning("TTS produced no audio file; sending text only")
 
             await send_response(result, "telegram", std_input.sender_id)
             logger.info(f"Telegram: Replied to {std_input.sender_id}")
