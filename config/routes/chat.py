@@ -104,7 +104,7 @@ async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundT
             # Voice output (TTS) if input was voice
             if std_input.is_voice:
                 try:
-                    from agents.tools.voice.tts import text_to_speech
+                    from agents.tools.voice.tts import text_to_speech, usable_audio
                     from integrations.channel_adapter import _normalize_reply_text
                     import uuid
                     
@@ -120,14 +120,15 @@ async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundT
                         voice_reply_path = str(reports_dir / f"wa_reply_{uuid.uuid4().hex}.mp3")
                         pref_voice = result.get("preferred_voice", "default")
                         
-                        await text_to_speech(reply_text, voice_reply_path, voice_profile=pref_voice)
-                        
-                        # Only attach if file exists and is non-empty
-                        if os.path.exists(voice_reply_path) and os.path.getsize(voice_reply_path) > 0:
-                            result["voice_reply_path"] = voice_reply_path
-                            logger.info(f"[WhatsApp] TTS OK: {os.path.getsize(voice_reply_path)} bytes")
+                        saved = await text_to_speech(reply_text, voice_reply_path, voice_profile=pref_voice)
+
+                        # Use the path the engine actually wrote: it may differ (.wav vs .mp3)
+                        ready = usable_audio(saved)
+                        if ready:
+                            result["voice_reply_path"] = ready
+                            logger.info(f"[WhatsApp] TTS OK: {os.path.getsize(ready)} bytes")
                         else:
-                            logger.warning("[WhatsApp] TTS produced empty file, sending text only")
+                            logger.warning("[WhatsApp] TTS produced no audio file, sending text only")
                     else:
                         logger.warning(f"[WhatsApp] Reply too short for TTS: '{reply_text[:30]}'")
                 except Exception as tts_err:
