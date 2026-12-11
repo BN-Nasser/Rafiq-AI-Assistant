@@ -153,12 +153,13 @@ class RafiqGateway:
         """Generate voice reply."""
         try:
             import uuid as _uuid
-            from agents.tools.voice.tts import text_to_speech
+            from agents.tools.voice.tts import text_to_speech, usable_audio
             voice_path = f"data/reports/reply_{_uuid.uuid4().hex}.mp3"
             pref_voice = state.get("preferred_voice", "default") if state else "default"
-            result = await text_to_speech(response.text, voice_path, voice_profile=pref_voice)
-            if result:
-                response.voice_path = voice_path
+            saved = await text_to_speech(response.text, voice_path, voice_profile=pref_voice)
+            ready = usable_audio(saved)
+            if ready:
+                response.voice_path = ready
         except Exception as e:
             logger.error(f"[Gateway] TTS failed: {e}")
 
