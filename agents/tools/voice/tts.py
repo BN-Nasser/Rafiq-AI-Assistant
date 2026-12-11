@@ -75,6 +75,18 @@ async def _edge_tts_synthesize(text: str, output_path: str, profile: dict, lang:
         return None
 
 
+def usable_audio(path: Optional[str]) -> Optional[str]:
+    """Return path only when a real, non-empty audio file is there.
+
+    Synthesis engines can change the extension (Supertonic writes .wav for a
+    requested .mp3), so callers must use the returned path, not the one they
+    asked for, and must never announce a voice reply that does not exist.
+    """
+    if path and os.path.exists(path) and os.path.getsize(path) > 0:
+        return path
+    return None
+
+
 async def text_to_speech(text: str, output_path: str, lang: str = "ar", voice_profile: str = "default") -> Optional[str]:
     """
     Converts text to an mp3/wav file using the best available TTS engine with fallbacks.
