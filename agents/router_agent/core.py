@@ -5,7 +5,7 @@ Order of decisions inside run():
     2. _decide                   - fast keyword rules first, LLM router if no rule matched.
     3. _apply_overrides          - hard rules for ongoing sessions (open file session,
                                    pending task plan, "task ..." commands, uploaded files).
-    4. _validate_capabilities    - placeholder today: returns the decision unchanged.
+    4. _validate_capabilities    - a block whose capability is missing falls back to chat.
     5. VALID_BLOCKS check        - an unknown block falls back to "deep_report".
 Returns the state fields the graph needs: selected_block, selected_feature, intent,
 route_confidence, route_source, scout topics, and so on.
