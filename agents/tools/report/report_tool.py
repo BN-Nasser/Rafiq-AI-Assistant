@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 from datetime import datetime
@@ -8,6 +9,9 @@ from agents.tools.report.pdf_writer_tool import PDFWriterTool
 from agents.tools.report.word_writer_tool import WordWriterTool
 from agents.tools.report.templates.base_template import ReportData
 from config.config import get_reports_dir
+
+logger = logging.getLogger(__name__)
+
 
 class ReportTool:
     """
@@ -133,8 +137,12 @@ class ReportTool:
             ts = datetime.now().strftime("%Y%m%d_%H%M%S")
             chart_path = os.path.join(self.reports_path, "charts", f"chart_{ts}.png")
             os.makedirs(os.path.dirname(chart_path), exist_ok=True)
-            self.chart_tool.bar_chart(numeric_stats, "Key Metrics", chart_path)
-            charts.append(chart_path)
+            try:
+                self.chart_tool.bar_chart(numeric_stats, "Key Metrics", chart_path)
+            except Exception as e:
+                logger.warning("Report chart generation failed: %s", e)
+            if os.path.exists(chart_path):
+                charts.append(chart_path)
         return charts
 
     def _execute_pipeline(self, text: str, payload: dict, template_pref: str) -> dict:
@@ -163,8 +171,19 @@ class ReportTool:
         word_path = os.path.join(self.reports_path, filename)
         
         self.word_writer.write(data, word_path)
+
         pdf_path = word_path.replace(".docx", ".pdf")
-        self.pdf_writer.convert(word_path, pdf_path, report_data=payload)
+        pdf_ok = False
+        try:
+            pdf_ok = bool(
+                self.pdf_writer.convert(word_path, pdf_path, report_data=payload)
+            )
+        except Exception as e:
+            logger.warning("Report PDF conversion failed: %s", e)
+        if not pdf_ok or not os.path.exists(pdf_path):
+            # Never hand back a PDF path for a file that is not there.
+            logger.warning("Report PDF missing at %s; returning the Word file only", pdf_path)
+            pdf_path = None
         
         return {
             "word": word_path,
