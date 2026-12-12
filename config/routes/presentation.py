@@ -43,9 +43,11 @@ async def presentation_render(req: PresentationRenderRequest):
 async def presentation_download(filename: str):
     from fastapi.responses import FileResponse
     import os
-    base_dir = os.path.dirname(os.path.dirname(__file__))
-    file_path = os.path.join(base_dir, "outputs", "presentations", filename)
-    if os.path.exists(file_path):
+    # Ask the generator where it writes; the old path pointed inside config/.
+    from agents.presentation_agent.core import PresentationCore
+    safe_name = os.path.basename(filename)
+    file_path = str(PresentationCore().get_output_path(safe_name))
+    if safe_name and os.path.exists(file_path):
         return FileResponse(file_path)
     return JSONResponse(status_code=404, content={"error": "File not found"})
 
