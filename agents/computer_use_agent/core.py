@@ -100,8 +100,7 @@ Respond with EXACTLY one word: SIMPLE or COMPLEX."""
             task_context += f"\nStep {i+1} ({description}) Result:\n{str(res)[:1000]}\n"
             
             # 4. Verify
-            # (Simplified verification for now to save time)
-            success = "Error" not in str(res) and "Failed" not in str(res)
+            success = self._step_ok(res)
             
             step_res = {
                 "step": i + 1,
@@ -171,6 +170,33 @@ Respond with EXACTLY one word: SIMPLE or COMPLEX."""
             "output": output
         }
 
+    @staticmethod
+    def _step_ok(res) -> bool:
+        """Did this step actually work?
+
+        Structured results are read from their own fields, so {"success": False}
+        or {"error": ...} is not counted as progress. Plain strings fall back to
+        looking for an explicit failure marker instead of a substring of "Error".
+        """
+        if isinstance(res, dict):
+            if res.get("error"):
+                return False
+            for key in ("success", "ok"):
+                if key in res:
+                    return bool(res[key])
+            status = res.get("status")
+            if isinstance(status, str) and status.lower() in ("error", "failed", "failure"):
+                return False
+            return True
+
+        lowered = str(res or "").strip().lower()
+        if not lowered:
+            return False
+        for marker in ("error:", "error -", "failed", "unknown action", "not found", "traceback"):
+            if marker in lowered:
+                return False
+        return True
+
     async def execute_tool(self, action: str, params: Dict[str, Any]):
         """Dispatcher for low-level OS tools."""
         try:
@@ -198,7 +224,7 @@ Respond with EXACTLY one word: SIMPLE or COMPLEX."""
                 )
             elif action == "send_attachment":
                 return await self.send_last_attachment(params.get("file_path", ""))
-            return f"Unknown action: {action}"
+            return f"Error: unknown action '{action}'"
         except Exception as e:
             return f"Error: {e}"
 
