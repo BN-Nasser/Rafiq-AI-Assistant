@@ -129,11 +129,22 @@ class SecurityGuard:
         if tg_allowed:
             owners["telegram"] = [u.strip() for u in tg_allowed.split(",") if u.strip()]
 
+        # The owner's own number comes from the env var the webhook path already uses.
+        # (whatsapp_whitelist.json holds groups, not an "allowed" list, so reading
+        # that key always produced an empty owner set.)
+        wa_owner = os.getenv("WHATSAPP_OWNER_NUMBER", "").strip()
+        if wa_owner:
+            owners["whatsapp"] = [wa_owner]
+
         wa_whitelist_path = BASE_DIR / "data" / "whatsapp_whitelist.json"
         if wa_whitelist_path.exists():
             try:
                 data = json.loads(wa_whitelist_path.read_text(encoding="utf-8"))
-                owners["whatsapp"] = data.get("allowed", [])
+                legacy = data.get("allowed") or []
+                if legacy:
+                    owners["whatsapp"] = list(owners.get("whatsapp", [])) + [
+                        a for a in legacy if a not in owners.get("whatsapp", [])
+                    ]
             except Exception:
                 pass
 
@@ -142,6 +153,20 @@ class SecurityGuard:
             owners["discord"] = [discord_owner]
 
         return owners
+
+    def _is_owner(self, channel: str, sender_id: str) -> bool:
+        """Owner check that also matches a phone number with a WhatsApp suffix."""
+        for owner in self._owner_ids.get(channel, []):
+            if owner == sender_id:
+                return True
+            if channel == "whatsapp":
+                try:
+                    from utils.contact_groups import same_number
+                    if same_number(owner, sender_id):
+                        return True
+                except Exception:
+                    pass
+        return False
 
     def check_access(self, channel: str, sender_id: str) -> tuple:
         """
@@ -155,7 +180,7 @@ class SecurityGuard:
             return True, "open_policy"
 
         channel_owners = self._owner_ids.get(channel, [])
-        if sender_id in channel_owners:
+        if self._is_owner(channel, sender_id):
             return True, "owner"
 
         # Fail closed: a channel with no configured owner IDs must NOT silently
