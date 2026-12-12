@@ -50,6 +50,11 @@ class PresentationCore:
         return True
 
     def get_output_path(self, filename: str) -> Path:
-        base_dir = Path("outputs/presentations")
+        """Absolute path under <repo>/outputs/presentations.
+
+        Anchored to the repo, not the process working directory, so the
+        download route and the generator always agree on where a deck lives.
+        """
+        base_dir = Path(__file__).resolve().parents[2] / "outputs" / "presentations"
         base_dir.mkdir(parents=True, exist_ok=True)
-        return base_dir / filename
+        return base_dir / Path(filename).name
