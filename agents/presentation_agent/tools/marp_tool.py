@@ -52,7 +52,7 @@ class MarpTool:
             
         safe_title = re.sub(r'[^a-zA-Z0-9_\-]', '_', title)
         
-        tmp_dir = Path("outputs/presentations/tmp")
+        tmp_dir = self.core.get_output_path("tmp")
         tmp_dir.mkdir(parents=True, exist_ok=True)
         
         tmp_md_path = tmp_dir / f"{safe_title}.md"
