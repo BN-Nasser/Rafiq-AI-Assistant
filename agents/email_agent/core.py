@@ -1356,8 +1356,9 @@ class EmailAgent:
                 sender_email=email.sender_email, subject=email.subject,
                 summary=summary, category=cls.category,
             )
-        except Exception:
-            pass
+        except Exception as e:
+            # Email memory is optional; say so instead of failing silently.
+            logging.warning("Email memory update failed: %s", e)
 
     def send_approved_draft(
         self, draft_id: str, edited_body: Optional[str] = None
@@ -1384,7 +1385,13 @@ class EmailAgent:
                 summary="Reply sent.", category="reply_sent", our_reply=body[:200],
             )
             return True
-        except Exception:
+        except Exception as e:
+            # A send that failed must leave a trace: the draft goes back to pending
+            # and the reason is logged instead of vanishing.
+            logging.error(
+                "Draft %s send failed for %s: %s",
+                draft_id, draft["recipient"], e,
+            )
             db_update_draft_status(draft_id, "pending")
             return False
 
