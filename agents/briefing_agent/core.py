@@ -205,7 +205,14 @@ class BriefingCore:
             summary += f"- You have **{unread}** unread emails.\n"
         if news:
             summary += f"- There are **{len(news)}** news updates for your interests.\n"
-            
+
+        # A source that failed must not read as "nothing to report".
+        errors = state.get("errors") or []
+        if errors:
+            summary += "\n**Could not check:**\n"
+            for err in errors:
+                summary += f"- {err}\n"
+
         summary += "\nCheck the tabs above for full details."
             
         state["chat_reply"] = summary
