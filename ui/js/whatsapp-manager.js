@@ -512,11 +512,33 @@ class WhatsAppManager {
                 const btn = foot.querySelector('#wx-approve'); btn.disabled = true; btn.textContent = 'Sending…';
                 const s = await this._api('/groups/send', { method: 'POST', body: { group: g.id, message: p.message, approval_token: p.approval_token } });
                 if (!s.ok) { btn.disabled = false; btn.innerHTML = WA_ICONS.check + ' Approve and send'; prev.insertAdjacentHTML('beforeend', `<div class="wx-note bad">${wxEsc(s.error)}</div>`); return; }
-                this._closeOverlay(); this._toast(`Sent to ${p.recipient_count} ${p.recipient_count === 1 ? 'recipient' : 'recipients'} in ${g.name}`);
+                const batchId = s.data && s.data.batchId;
+                this._closeOverlay();
+                // The bridge sends in the background: say "sending", then report what really happened.
+                this._toast(`Sending to ${p.recipient_count} ${p.recipient_count === 1 ? 'recipient' : 'recipients'} in ${g.name}…`);
+                if (batchId) this._watchBatch(batchId, g.name);
             };
         };
         o.querySelector('#wx-review').onclick = review;
         wireCancel();
+    }
+
+    async _watchBatch(batchId, groupName) {
+        for (let i = 0; i < 60; i++) {
+            await new Promise(r => setTimeout(r, 2000));
+            const r = await this._api(`/groups/send-status/${encodeURIComponent(batchId)}`, { method: 'GET' });
+            if (!r.ok || !r.data) continue;
+            if (r.data.status !== 'done') continue;
+            const sent = r.data.sent || 0, failed = r.data.failed || 0;
+            if (failed === 0) {
+                this._toast(`Sent to ${sent} ${sent === 1 ? 'recipient' : 'recipients'} in ${groupName}`);
+            } else {
+                const first = (r.data.errors && r.data.errors[0] && r.data.errors[0].error) || 'unknown error';
+                this._toast(`Only ${sent} of ${sent + failed} went out in ${groupName}. ${failed} failed (${first})`);
+            }
+            return;
+        }
+        this._toast(`Still sending to ${groupName}. Check the group to confirm what arrived.`);
     }
 
     // ── settings (name, display name, personality) ──
