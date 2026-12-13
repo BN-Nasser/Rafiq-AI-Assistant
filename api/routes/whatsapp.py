@@ -185,6 +185,16 @@ async def _bridge_post(path: str, payload: dict, timeout: float = 30.0):
         raise HTTPException(status_code=502, detail=f"bridge_unreachable: {e.__class__.__name__}")
 
 
+async def _bridge_get(path: str, timeout: float = 15.0):
+    """GET from the WhatsApp bridge, surfacing a clean 502 when it is down."""
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.get(f"{WA_BRIDGE_URL}{path}")
+            return resp.json()
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"bridge_unreachable: {e.__class__.__name__}")
+
+
 @router.post("/send-voice")
 async def send_voice_note(payload: dict):
     """Send a voice note (PTT) to a contact."""
@@ -363,6 +373,12 @@ async def group_send(req: GroupSendRequest):
     if req.media_path:
         payload["media_path"] = req.media_path
     return await _bridge_post("/send-bulk", payload, timeout=60.0)
+
+
+@router.get("/groups/send-status/{batch_id}")
+async def group_send_status(batch_id: str):
+    """Real outcome of a bulk group send: how many went out, how many failed and why."""
+    return await _bridge_get(f"/batch/{batch_id}")
 
 
 @router.get("/directory")
