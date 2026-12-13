@@ -910,6 +910,18 @@ app.get('/message-status/:messageId', (req, res) => {
 });
 
 // ── Smart Bulk Send (with delay + template variables) ─────────────
+// Bulk send outcomes, so a caller can learn what really went out.
+const bulkBatches = new Map();
+const BULK_KEEP = 50;
+
+function rememberBulk(batchId, entry) {
+    bulkBatches.set(batchId, entry);
+    while (bulkBatches.size > BULK_KEEP) {
+        const oldest = bulkBatches.keys().next().value;
+        bulkBatches.delete(oldest);
+    }
+}
+
 app.post('/send-bulk', async (req, res) => {
     const {
         targets,         // [{ type, id, name?, variables? }]
@@ -929,6 +941,17 @@ app.post('/send-bulk', async (req, res) => {
     const batchId = `batch_${Date.now()}`;
     const results = [];
     let sentCount = 0, failCount = 0;
+
+    rememberBulk(batchId, {
+        batchId,
+        status: 'processing',
+        total: targets.length,
+        sent: 0,
+        failed: 0,
+        errors: [],
+        startedAt: Date.now(),
+        finishedAt: null,
+    });
 
     // Respond immediately with batch ID
     res.json({
@@ -985,8 +1008,26 @@ app.post('/send-bulk', async (req, res) => {
             failed: failCount,
             results,
         });
+
+        // Record the real outcome so the caller can stop guessing.
+        rememberBulk(batchId, {
+            batchId,
+            status: 'done',
+            total: targets.length,
+            sent: sentCount,
+            failed: failCount,
+            errors: results.filter(r => r.status === 'failed').map(r => ({ id: r.id, error: r.error })),
+            startedAt: bulkBatches.get(batchId)?.startedAt || Date.now(),
+            finishedAt: Date.now(),
+        });
         console.log(`[WA] Bulk [${batchId}] complete: ${sentCount} sent, ${failCount} failed`);
     })();
+});
+
+app.get('/batch/:batchId', (req, res) => {
+    const entry = bulkBatches.get(req.params.batchId);
+    if (!entry) return res.status(404).json({ error: 'unknown_batch' });
+    res.json(entry);
 });
 
 // ── Webhook Management ────────────────────────────────────────────
