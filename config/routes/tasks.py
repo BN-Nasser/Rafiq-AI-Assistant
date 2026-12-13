@@ -230,6 +230,35 @@ channel: {existing.get('channel', 'web')}
     
     return {"status": "success", "tasks": tasks}
 
+def plan_result_reply(result: dict, progress_log: list | None = None) -> str:
+    """Summary of a plan run that says what really happened.
+
+    A run is only "complete" when every step actually ran and succeeded;
+    skipped steps (Rafiq does not run them) are called out by name.
+    """
+    total = int(result.get("total") or 0)
+    done = int(result.get("done") or 0)
+    failed = int(result.get("failed") or 0)
+    skipped = int(result.get("skipped") or 0)
+
+    if failed == 0 and skipped == 0:
+        head = "✅ **Task Plan Complete**"
+    else:
+        head = "⚠️ **Task Plan Finished - not everything was done**"
+
+    lines = [
+        head,
+        "",
+        f"Done: {done}/{total}",
+        f"Failed: {failed}/{total}",
+    ]
+    if skipped:
+        lines.append(f"Needs you (Rafiq does not run these): {skipped}/{total}")
+    if progress_log:
+        lines += ["", "**Log:**", *progress_log]
+    return "\n".join(lines)
+
+
 @router.post("/api/tasks/approve")
 async def approve_task_plan(request: Request, background_tasks: BackgroundTasks):
     """Approves and starts executing a task plan."""
@@ -252,7 +281,8 @@ async def approve_task_plan(request: Request, background_tasks: BackgroundTasks)
         def on_step_done(step_info):
             status = step_info["status"]
             title = step_info["title"]
-            icon = "⏳" if status == "running" else "✅" if status == "done" else "❌"
+            icons = {"running": "⏳", "done": "✅", "skipped": "⏭️", "failed": "❌"}
+            icon = icons.get(status, "❌")
             msg = f"{icon} {title} ({status})"
             progress_log.append(msg)
             jobs[jid]["events"].append({
@@ -261,10 +291,8 @@ async def approve_task_plan(request: Request, background_tasks: BackgroundTasks)
             })
         
         result = await engine.execute(filepath, on_step_done)
-        
-        reply = f"✅ **Task Plan Complete**\n\nDone: {result['done']}/{result['total']}\nFailed: {result['failed']}/{result['total']}"
-        if progress_log:
-            reply += "\n\n**Log:**\n" + "\n".join(progress_log)
+
+        reply = plan_result_reply(result, progress_log)
         
         jobs[jid]["status"] = "completed"
         jobs[jid]["reply"] = reply
