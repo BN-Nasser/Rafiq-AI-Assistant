@@ -1474,7 +1474,12 @@ function pollExecution(jobId, logDiv, planDiv, chatHistory) {
         try {
             const data = JSON.parse(e.data);
             const header = planDiv.querySelector('.tp-plan-title h3');
-            if (header) header.textContent = '✅ Execution Complete';
+            // Let the server's verdict drive the header: only claim completion
+            // when it actually said the plan completed.
+            if (header) {
+                const ok = String(data.reply || '').trim().startsWith('✅');
+                header.textContent = ok ? '✅ Execution Complete' : '⚠️ Execution Finished';
+            }
 
             if (data.reply) {
                 const { addChatMessage } = window.__rafiqComponents || {};
