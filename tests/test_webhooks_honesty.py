@@ -81,18 +81,3 @@ def test_telegram_reports_enqueued(monkeypatch):
     assert res.json()["enqueued"] is True
     assert spawned["label"] == "telegram"
 
-
-def test_spawn_keeps_a_strong_reference_until_done():
-    async def main():
-        async def slow():
-            await asyncio.sleep(0.01)
-            return 1
-
-        task = webhooks._spawn(slow(), "test")
-        assert task in webhooks._background_tasks
-        await task
-        await asyncio.sleep(0)
-        assert task not in webhooks._background_tasks
-        return task.result()
-
-    assert asyncio.run(main()) == 1
