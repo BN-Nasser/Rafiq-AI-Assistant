@@ -6,6 +6,32 @@ from fastapi import APIRouter
 
 router = APIRouter()
 
+def context_usage_pcts(context_window: int, system_prompt_tokens: int, semantic_tokens: int,
+                       episodic_tokens: int, prefs_tokens: int, buffer_tokens: int) -> dict:
+    """Percentages of the model context window, under the names the UI badge reads.
+
+    The UI looks for context_usage.total_pct and the per-layer *_pct keys; without
+    them the badge sits at 0% no matter how much memory is loaded.
+    """
+    window = int(context_window or 0)
+
+    def pct(tokens: int) -> float:
+        if window <= 0:
+            return 0.0
+        return round((float(tokens or 0) / window) * 100, 1)
+
+    total_tokens = int(system_prompt_tokens or 0) + int(semantic_tokens or 0) + int(episodic_tokens or 0) \
+        + int(prefs_tokens or 0) + int(buffer_tokens or 0)
+    return {
+        "total_pct": pct(total_tokens),
+        "system_prompt_pct": pct(system_prompt_tokens),
+        "facts_memory_pct": pct(semantic_tokens),
+        "events_memory_pct": pct(episodic_tokens),
+        "preferences_pct": pct(prefs_tokens),
+        "conversation_buffer_pct": pct(buffer_tokens),
+    }
+
+
 @router.get("/api/memory/stats")
 async def get_memory_stats():
     """Returns real-time memory usage statistics with real context window from active model."""
@@ -132,7 +158,11 @@ async def get_memory_stats():
             "system_prompt": {"tokens": system_prompt_tokens},
             "used_tokens": used_tokens,
             "free_tokens": free_tokens,
-            "usage_percent": usage_pct
+            "usage_percent": usage_pct,
+            "context_usage": context_usage_pcts(
+                context_window, system_prompt_tokens, semantic_tokens,
+                episodic_tokens, prefs_tokens, buffer_tokens,
+            ),
         }
     except Exception as e:
         import traceback
