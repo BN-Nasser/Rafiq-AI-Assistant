@@ -7,6 +7,8 @@ Provides:
   POST /api/meeting/jitsi/leave      — Pull bot out & get analysis
   GET  /api/meeting/jitsi/status     — Bot status (idle / recording / etc.)
 """
+import asyncio
+
 from fastapi import APIRouter, UploadFile, File, Request
 from fastapi.responses import JSONResponse
 import os
@@ -52,11 +54,14 @@ async def api_meeting_upload(file: UploadFile = File(...), title: str = "Uploade
             # Pasted/exported transcript: skip audio pipeline, extract minutes directly.
             with open(path, "r", encoding="utf-8", errors="replace") as fh:
                 transcript_text = fh.read()
-            result = agent.process_transcript(transcript_text, title=title)
+            # Transcription + diarization + LLM extraction block for minutes.
+            result = await asyncio.to_thread(agent.process_transcript, transcript_text, title=title)
         else:
             with open(path, "rb") as fh:
                 audio_bytes = fh.read()
-            result = agent.process_audio_bytes(audio_bytes, file_extension=ext, title=title)
+            result = await asyncio.to_thread(
+                agent.process_audio_bytes, audio_bytes, file_extension=ext, title=title
+            )
 
         if result.ok:
             return JSONResponse({
