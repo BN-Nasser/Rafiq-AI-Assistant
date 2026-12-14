@@ -11,30 +11,11 @@ import os
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from utils.background import spawn as _spawn
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-# asyncio keeps only a weak reference to a task, so a fire-and-forget task with
-# no other reference can be garbage collected mid-flight and the message is
-# lost without a trace. Hold a strong reference until the task finishes.
-_background_tasks = set()
-
-
-def _spawn(coro, label):
-    """Run coro in the background, keeping it alive until it completes."""
-    task = asyncio.create_task(coro)
-    _background_tasks.add(task)
-    task.add_done_callback(_background_tasks.discard)
-
-    def _report(t):
-        if t.cancelled():
-            logger.warning("[Webhook] %s background task was cancelled", label)
-        elif t.exception() is not None:
-            logger.error("[Webhook] %s background task failed: %s", label, t.exception())
-
-    task.add_done_callback(_report)
-    return task
 
 
 def _internal_base_url(request):
