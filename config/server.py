@@ -182,4 +182,6 @@ async def startup_event():
         except Exception as e:
             print(f"[Server] Pre-warm notice: {e}")
             
-    asyncio.create_task(_prewarm())
+    from utils.background import spawn
+
+    spawn(_prewarm(), "prewarm")
