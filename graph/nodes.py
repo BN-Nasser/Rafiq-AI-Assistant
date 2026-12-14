@@ -685,5 +685,7 @@ async def memory_store_node(state: GraphState):
         except Exception:
             pass  # XP is cosmetic; never break the reply path
 
-    asyncio.create_task(_bg_run(dict(state)))
+    from utils.background import spawn
+
+    spawn(_bg_run(dict(state)), "memory_store")
     return {"current_action": "Memory archiving in background."}
