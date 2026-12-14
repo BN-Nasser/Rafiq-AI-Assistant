@@ -1,13 +1,91 @@
 
+
+import logging
+import os
+import subprocess
+
 from fastapi import APIRouter, BackgroundTasks
 from services.integration.platform_manager import IntegrationService
+
+logger = logging.getLogger("Rafiq.IntegrationsAPI")
 
 router = APIRouter(prefix="/api/integrations", tags=["integrations"])
 integ_svc = IntegrationService()
 
+_SERVICES = ("google", "notion", "telegram", "whatsapp", "github")
+
+
+def merge_integration_status(flat: dict, rich: dict, companion: dict) -> dict:
+    """One status document that satisfies both pages that read it.
+
+    connections.js wants {service: {connected: bool}}; settings-manager.js wants
+    {service: {enabled: bool, status: 'connected'|'disconnected'}}. The flat map
+    from IntegrationService is kept under "services" for anything else.
+    """
+    flat = flat or {}
+    rich = rich or {}
+
+    def connected_for(name: str) -> bool:
+        entry = rich.get(name)
+        if isinstance(entry, dict) and "connected" in entry:
+            return bool(entry.get("connected"))
+        if name == "google":
+            return flat.get("gmail") == "connected" or flat.get("calendar") == "connected"
+        return flat.get(name) == "connected"
+
+    out = {}
+    for name in _SERVICES:
+        connected = connected_for(name)
+        entry = {
+            "connected": connected,
+            "enabled": True,
+            "status": "connected" if connected else "disconnected",
+        }
+        rich_entry = rich.get(name)
+        if isinstance(rich_entry, dict):
+            for key, value in rich_entry.items():
+                if key not in entry:
+                    entry[key] = value
+        out[name] = entry
+
+    out["companion"] = {
+        "connected": bool((companion or {}).get("connected")),
+        "enabled": True,
+        "status": "connected" if (companion or {}).get("connected") else "disconnected",
+        "autostart": bool((companion or {}).get("autostart")),
+    }
+    out["services"] = flat
+    return out
+
+
+def _companion_state() -> dict:
+    """Whether the desktop companion is running and whether it starts on login."""
+    running = False
+    try:
+        res = subprocess.run(["pgrep", "-f", "desktop_ui"], capture_output=True, text=True, timeout=2)
+        running = res.returncode == 0 and bool(res.stdout.strip())
+    except Exception:
+        running = False
+    autostart = os.path.exists(os.path.expanduser("~/.config/autostart/rafiq-desktop.desktop"))
+    return {"connected": running, "autostart": autostart}
+
+
 @router.get("/status")
 async def api_integrations_status():
-    return await integ_svc.get_all_status()
+    try:
+        flat = await integ_svc.get_all_status()
+    except Exception as e:
+        logger.warning("Integration service status failed: %s", e)
+        flat = {}
+
+    rich = {}
+    try:
+        from config.routes.integrations import get_integrations_status as rich_status
+        rich = await rich_status()
+    except Exception as e:
+        logger.warning("Detailed integration status failed: %s", e)
+
+    return merge_integration_status(flat, rich, _companion_state())
 
 @router.get("/whatsapp/qr")
 async def api_integrations_whatsapp_qr():
