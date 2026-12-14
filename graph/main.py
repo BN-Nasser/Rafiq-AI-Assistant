@@ -105,7 +105,8 @@ async def start_telegram_polling(config):
 
                 for update in data.get("result", []):
                     offset = update["update_id"] + 1
-                    asyncio.create_task(handle_telegram_update(update, token, allowed))
+                    from utils.background import spawn
+                    spawn(handle_telegram_update(update, token, allowed), "telegram_update")
 
             except httpx.ReadTimeout:
                 continue  # Normal for long-polling
