@@ -84,17 +84,27 @@ def _warn_no_secret_once(platform: str) -> None:
     )
 
 
-def verify_caller(request: Request, platform: str) -> None:
-    """Raise HTTPException unless the request came from an allowed caller."""
+def verify_browser_origin(request: Request, label: str) -> None:
+    """Refuse a request that a web page made from another origin.
+
+    This is anti-CSRF, not authentication: it says which page sent a request,
+    never which process. A loopback peer can still be a proxy for someone else,
+    so this check must not be the only one on a deployment that is exposed.
+    """
     fetch_site = (request.headers.get("sec-fetch-site") or "").strip().lower()
     if fetch_site in ("cross-site", "same-site"):
-        logger.warning("[Webhook/%s] Refused cross-site call (%s)", platform, fetch_site)
-        raise HTTPException(status_code=403, detail="cross-site webhook calls are not allowed")
+        logger.warning("[Webhook/%s] Refused cross-site call (%s)", label, fetch_site)
+        raise HTTPException(status_code=403, detail="cross-site calls are not allowed")
 
     origin = request.headers.get("origin")
     if origin is not None and not origin_is_local(origin):
-        logger.warning("[Webhook/%s] Refused call from a non-local origin", platform)
-        raise HTTPException(status_code=403, detail="webhook calls from another origin are not allowed")
+        logger.warning("[Webhook/%s] Refused call from a non-local origin", label)
+        raise HTTPException(status_code=403, detail="calls from another origin are not allowed")
+
+
+def verify_caller(request: Request, platform: str) -> None:
+    """Raise HTTPException unless the request came from an allowed caller."""
+    verify_browser_origin(request, platform)
 
     expected = secret_for(platform)
     if not expected:
