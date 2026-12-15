@@ -84,10 +84,16 @@ class LocalBackend(BaseBackend):
                 if node_bin:
                     cmd = [node_bin, temp_path]
                 else:
-                    # Skip executing JS in environments without node to avoid failures; return code in stdout
+                    # Nothing ran, so this is a failure, not a success: exit code 0
+                    # would tell the caller the JavaScript executed cleanly.
                     with open(temp_path, 'r', encoding='utf-8') as rf:
                         content = rf.read()
-                    return ExecutionResult(0, f"SKIPPED_EXECUTION: node not available. Code:\n{content}", "")
+                    return ExecutionResult(
+                        1,
+                        "",
+                        "SKIPPED_EXECUTION: node is not available on this machine, so the "
+                        "JavaScript was not run. Code:\n" + content,
+                    )
             else:
                 cmd = ["bash", temp_path]
             proc = await asyncio.create_subprocess_exec(
@@ -144,7 +150,12 @@ class DockerBackend(BaseBackend):
                 cmd = ["python3", "-c", code]
             elif language in ("javascript", "js", "node"):
                 # Prefer node in container, but most images may not include it; return skipped marker.
-                return ExecutionResult(0, f"SKIPPED_EXECUTION_IN_CONTAINER: runtime 'node' not available. Code:\n{code}", "")
+                return ExecutionResult(
+                    1,
+                    "",
+                    "SKIPPED_EXECUTION_IN_CONTAINER: the image has no 'node' runtime, so the "
+                    "JavaScript was not run. Code:\n" + code,
+                )
             else:
                 cmd = ["bash", "-c", code]
             
