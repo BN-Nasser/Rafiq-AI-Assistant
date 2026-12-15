@@ -96,65 +96,55 @@ async def get_integrations_status():
 
     return status
 
+SETUP_FIELDS = {
+    "notion": {"apiKey": "NOTION_API_KEY", "databaseId": "NOTION_DATABASE_ID"},
+    "telegram": {"botToken": "TELEGRAM_BOT_TOKEN"},
+    "github": {"token": "GITHUB_TOKEN"},
+}
+REQUIRED_SETUP_FIELDS = {"notion": ("apiKey",), "telegram": ("botToken",), "github": ("token",)}
+
+
 @router.post("/api/integrations/setup")
 async def setup_integration(request: Request):
-    """Save integration credentials to services.env"""
+    """Save integration credentials to services.env (the file the app loads)."""
     data = await request.json()
-    service = data.get("service")
-    creds = data.get("credentials", {})
-    
+    service = str(data.get("service") or "").strip()
+    creds = data.get("credentials") or {}
+
     if not service:
         return JSONResponse(status_code=400, content={"error": "Service name is required"})
-    
-    env_file = Path(__file__).resolve().parent / "envs" / "services.env"
-    
-    # Read existing env
-    lines = []
-    if env_file.exists():
-        with open(env_file, "r", encoding="utf-8") as f:
-            lines = f.readlines()
-            
-    updates = {}
-    if service == "notion":
-        updates = {
-            "NOTION_API_KEY": creds.get("apiKey"),
-            "NOTION_DATABASE_ID": creds.get("databaseId")
-        }
-    elif service == "telegram":
-        updates = {
-            "TELEGRAM_BOT_TOKEN": creds.get("botToken")
-        }
-    elif service == "github":
-        updates = {
-            "GITHUB_TOKEN": creds.get("token")
-        }
-        
-    # Apply updates
-    new_lines = []
-    processed_keys = set()
-    
-    for line in lines:
-        matched = False
-        for key, value in updates.items():
-            if line.startswith(f"{key}=") or line.startswith(f"export {key}="):
-                new_lines.append(f"{key}={value}\n")
-                processed_keys.add(key)
-                matched = True
-                break
-        if not matched:
-            new_lines.append(line)
-            
-    for key, value in updates.items():
-        if key not in processed_keys:
-            new_lines.append(f"{key}={value}\n")
-            
-    # Write back
-    with open(env_file, "w", encoding="utf-8") as f:
-        f.writelines(new_lines)
-        
-    # Update current process environment
-    for key, value in updates.items():
-        if value:
-            os.environ[key] = value
-            
-    return {"status": "success", "message": f"Integration {service} configured successfully"}
+
+    fields = SETUP_FIELDS.get(service)
+    if not fields:
+        supported = ", ".join(sorted(SETUP_FIELDS))
+        return JSONResponse(status_code=400, content={
+            "error": f"Unknown service '{service}'. Supported: {supported}.",
+        })
+
+    missing = [f for f in REQUIRED_SETUP_FIELDS[service] if not str(creds.get(f) or "").strip()]
+    if missing:
+        return JSONResponse(status_code=400, content={
+            "error": f"Missing required field(s) for {service}: {', '.join(missing)}",
+        })
+
+    updates = {
+        env_key: str(creds[field]).strip()
+        for field, env_key in fields.items()
+        if str(creds.get(field) or "").strip()
+    }
+
+    from utils.env_store import write_values
+
+    try:
+        written = write_values(updates)
+    except (ValueError, OSError) as e:
+        return JSONResponse(status_code=500, content={
+            "status": "error",
+            "error": f"Could not save credentials: {e}",
+        })
+
+    return {
+        "status": "success",
+        "message": f"Integration {service} configured successfully",
+        "saved": written,
+    }
