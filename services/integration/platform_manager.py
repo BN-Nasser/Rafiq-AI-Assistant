@@ -1,8 +1,30 @@
+import asyncio
 import os
+import subprocess
+
 import httpx
 import logging
 
 logger = logging.getLogger(__name__)
+
+COMPANION_MATCH = "desktop_ui"
+
+
+def _companion_running(timeout: float = 2.0) -> bool:
+    """Whether a desktop companion process is running.
+
+    Blocking and bounded: callers await it through asyncio.to_thread, so a slow
+    or missing pgrep cannot stall the event loop, and a probe that never answers
+    gives up instead of holding the request open.
+    """
+    try:
+        res = subprocess.run(
+            ["pgrep", "-f", COMPANION_MATCH], capture_output=True, text=True, timeout=timeout
+        )
+    except Exception as e:
+        logger.warning("Companion probe failed: %s", e)
+        return False
+    return res.returncode == 0 and bool(res.stdout.strip())
 
 class IntegrationService:
     async def get_all_status(self):
@@ -84,14 +106,7 @@ class IntegrationService:
             status["feishu"] = "connected"
 
         # 13. Desktop Companion Status
-        companion_running = False
-        import subprocess
-        try:
-            res = subprocess.run(["pgrep", "-f", "desktop_ui"], capture_output=True, text=True)
-            if res.returncode == 0 and res.stdout.strip():
-                companion_running = True
-        except Exception:
-            pass
+        companion_running = await asyncio.to_thread(_companion_running)
 
         autostart_file = os.path.expanduser("~/.config/autostart/rafiq-desktop.desktop")
         autostart_enabled = os.path.exists(autostart_file)
