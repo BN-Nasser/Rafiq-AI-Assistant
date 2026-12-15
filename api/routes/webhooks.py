@@ -18,32 +18,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _internal_base_url(request):
-    """Base URL of the server that received this webhook.
-
-    This used to be hard-coded to http://127.0.0.1:8000, so every message that
-    arrived while the app ran on another port was silently dropped.
-    """
-    override = os.getenv("RAFI_INTERNAL_BASE_URL", "").strip()
-    if override:
-        return override.rstrip("/")
-    return str(request.base_url).rstrip("/")
-
-
-async def _forward_to_chat_api(base_url, entry):
-    """Re-post one WhatsApp entry to this server's chat endpoint."""
-    import httpx
-
-    url = f"{base_url}/api/chat/whatsapp"
-    try:
-        async with httpx.AsyncClient(timeout=120) as client:
-            res = await client.post(url, json=entry)
-        if res.status_code >= 400:
-            logger.error("[Webhook/WhatsApp] Forward to %s failed: HTTP %s", url, res.status_code)
-    except Exception as exc:
-        logger.error("[Webhook/WhatsApp] Forward to %s failed: %s", url, exc)
-
-
 @router.post("/webhook/telegram")
 async def webhook_telegram(request: Request):
     """Receive Telegram webhook (or test payload) and enqueue handler.
@@ -87,15 +61,17 @@ async def webhook_telegram(request: Request):
 async def webhook_whatsapp(request: Request):
     """Receive WhatsApp webhook payload and enqueue handler.
 
-    The WhatsApp Node.js bridge forwards incoming messages here.
-    Supports text and voice/audio messages.
+    The message is handed to this process's own WhatsApp handler directly.
+    It must never be re-posted over HTTP to a URL built from the incoming
+    request: a caller controls the Host / X-Forwarded-* headers, so a
+    request-derived destination would let them redirect private message
+    content to a server of their choosing.
     """
     payload = await request.json()
 
     # WhatsApp Cloud API sends a verification challenge on GET
     # but our bridge uses POST only.  Extract entry list.
     entries = payload.get("entry", [payload])  # fallback: treat whole payload as single entry
-    base_url = _internal_base_url(request)
     queued = 0
 
     for entry in entries:
@@ -107,8 +83,9 @@ async def webhook_whatsapp(request: Request):
         logger.info(f"[Webhook/WhatsApp] Received {msg_type} from {sender}: {str(body)[:60]}...")
 
         try:
-            # Hand the entry to this server's own chat endpoint for full processing.
-            _spawn(_forward_to_chat_api(base_url, entry), "whatsapp")
+            from config.routes.chat import process_whatsapp_message
+
+            _spawn(process_whatsapp_message(entry), "whatsapp")
             queued += 1
         except Exception as exc:
             logger.error(f"[Webhook/WhatsApp] Enqueue error: {exc}")
@@ -117,5 +94,4 @@ async def webhook_whatsapp(request: Request):
         "status": "received",
         "count": len(entries),
         "queued": queued,
-        "target": base_url,
     })
