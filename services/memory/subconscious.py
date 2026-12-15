@@ -1,3 +1,4 @@
+import logging
 import os
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -6,6 +7,20 @@ from database.connection import SessionLocal
 from database.models import Message, Conversation
 from services.memory.token_juice import token_juice
 from anthropic import Anthropic
+
+logger = logging.getLogger("Rafiq.Subconscious")
+
+
+def _error_summary(exc: Exception) -> str:
+    """A log-safe description of a failure.
+
+    The conversation text must never reach the log, and a provider error can
+    quote the request back at you (a validation error includes the offending
+    value), so only the exception type and an HTTP status are recorded.
+    """
+    status = getattr(exc, "status_code", None)
+    name = type(exc).__name__
+    return f"{name} (status {status})" if status else name
 
 class SubconsciousEngine:
     def __init__(self):
@@ -34,8 +49,9 @@ class SubconsciousEngine:
                 messages=[{"role": "user", "content": prompt}]
             )
             self._save_reflection(response.content[0].text)
-        except Exception:
-            pass
+        except Exception as e:
+            # Log that the cycle failed, never what it was about.
+            logger.warning("Reflection cycle failed: %s", _error_summary(e))
 
     def generate_morning_digest(self, user_id: str) -> str:
         yesterday = datetime.now() - timedelta(hours=24)
@@ -52,7 +68,8 @@ class SubconsciousEngine:
                 messages=[{"role": "user", "content": prompt}]
             )
             return response.content[0].text
-        except Exception:
+        except Exception as e:
+            logger.warning("Morning digest failed: %s", _error_summary(e))
             return "Failed to generate digest."
 
     def _save_reflection(self, reflection: str):
