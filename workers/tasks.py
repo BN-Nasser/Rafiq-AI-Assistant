@@ -23,6 +23,16 @@ def analyze_file_task(self, task_id: str, file_path: str, user_id: str = "defaul
         else:
             serializable_result = result
 
+        # A reported analysis error is a failure, not a finished job: the file
+        # could not be read, so do not hand the UI an empty 100% result.
+        problem = getattr(result, "error", None)
+        if problem:
+            logger.warning("Analysis task %s could not analyse the file: %s", task_id, problem)
+            task_manager.update_task(
+                task_id, f"Failed: {problem}", 0, is_done=True, result=serializable_result
+            )
+            return {"status": "error", "task_id": task_id, "message": str(problem)}
+
         task_manager.update_task(task_id, "Completed", 100, is_done=True, result=serializable_result)
         return {"status": "success", "task_id": task_id}
         
