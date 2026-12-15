@@ -2,6 +2,11 @@ import json
 from pathlib import Path
 from datetime import datetime
 
+from services.state_file import load_state, save_state
+
+EMPTY_STATE = {"xp": 0, "level": 1, "achievements": [], "stats": {}}
+
+
 class GamificationEngine:
     """
     Tracks Rafiq's progress, XP, and Achievements.
@@ -9,18 +14,10 @@ class GamificationEngine:
     def __init__(self, data_path: str = "data/gamification.json"):
         self.data_path = Path(data_path)
         self.data_path.parent.mkdir(parents=True, exist_ok=True)
-        self.state = self._load()
-
-    def _load(self):
-        if self.data_path.exists():
-            try:
-                return json.loads(self.data_path.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError):
-                pass
-        return {"xp": 0, "level": 1, "achievements": [], "stats": {}}
+        self.state, self._writable = load_state(self.data_path, EMPTY_STATE, label="Gamification")
 
     def _save(self):
-        self.data_path.write_text(json.dumps(self.state, indent=2), encoding="utf-8")
+        save_state(self.data_path, self.state, self._writable, label="Gamification")
 
     def add_xp(self, amount: int, reason: str):
         self.state["xp"] += amount
