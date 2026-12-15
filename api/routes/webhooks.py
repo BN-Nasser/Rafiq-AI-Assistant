@@ -12,6 +12,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from utils.background import spawn as _spawn
+from utils.webhook_auth import read_json
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ async def webhook_telegram(request: Request):
     - Voice messages (auto-transcribed via STT)
     - Document / photo attachments
     """
-    payload = await request.json()
+    payload = await read_json(request, "telegram")
     message = (payload.get("message") or {})
     msg_type = (
         "voice" if "voice" in message
@@ -67,7 +68,7 @@ async def webhook_whatsapp(request: Request):
     request-derived destination would let them redirect private message
     content to a server of their choosing.
     """
-    payload = await request.json()
+    payload = await read_json(request, "whatsapp")
 
     # WhatsApp Cloud API sends a verification challenge on GET
     # but our bridge uses POST only.  Extract entry list.
