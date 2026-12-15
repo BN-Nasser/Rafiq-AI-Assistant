@@ -4,6 +4,7 @@ When API_TOKEN is set in the environment, every /api/* call must send it as
 "Authorization: Bearer <token>" or an "X-API-Token" header. When it is not
 set (the default), nothing changes. The health check stays open.
 """
+import hmac
 import os
 
 from fastapi import Request
@@ -23,4 +24,7 @@ def token_ok(request: Request) -> bool:
         return True
     auth = request.headers.get("authorization", "")
     given = auth[7:] if auth.lower().startswith("bearer ") else request.headers.get("x-api-token", "")
-    return bool(given) and given == token
+    if not given:
+        return False
+    # Constant-time compare so a wrong token cannot be guessed byte by byte.
+    return hmac.compare_digest(given.encode("utf-8"), token.encode("utf-8"))
