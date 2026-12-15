@@ -213,9 +213,12 @@ async def chat_endpoint(
                     voice_flag = True
                 
     if local_paths:
+        from utils.path_guard import PathNotAllowed, resolve_allowed
         for p in local_paths:
-            if os.path.exists(p):
-                uploaded_files.append(p)
+            try:
+                uploaded_files.append(str(resolve_allowed(p)))
+            except PathNotAllowed as e:
+                logger.warning("[Chat] Ignored local path outside allowed folders: %s", e)
 
     # Transcribe voice audio files before pipeline (like WhatsApp/Telegram)
     user_text = title
