@@ -72,6 +72,26 @@ def test_a_read_error_does_not_authorise_overwriting(tmp_path):
     assert path.is_dir()
 
 
+def test_a_failed_backup_keeps_the_original_and_blocks_saving(tmp_path):
+    """If the corrupt file cannot be moved aside, it must stay where it is."""
+    import os
+
+    path = tmp_path / "state.json"
+    original = "{not valid json"
+    path.write_text(original, encoding="utf-8")
+    os.chmod(tmp_path, 0o500)  # renaming inside the directory now fails
+    try:
+        state, writable = load_state(path, {"xp": 0}, label="Test")
+
+        assert state == {"xp": 0}
+        assert writable is False
+        assert path.read_text(encoding="utf-8") == original
+        assert save_state(path, {"xp": 99}, writable, label="Test") is False
+        assert path.read_text(encoding="utf-8") == original
+    finally:
+        os.chmod(tmp_path, 0o700)
+
+
 def test_save_is_atomic_and_round_trips(tmp_path):
     path = tmp_path / "state.json"
 
