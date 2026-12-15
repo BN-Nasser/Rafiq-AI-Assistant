@@ -12,8 +12,11 @@ class FileService:
 
     def analyze(self, file_path: str, intent_detail: str = "menu"):
         result = analyze_file(file_path, intent_detail)
+        # Report what happened: an analysis that could not read the file is an
+        # error, not a success with an empty payload.
         return {
-            "status": "success",
+            "status": "error" if result.error else "success",
+            "message": result.error,
             "ui_component": result.ui_component,
             "meta": result.meta.__dict__ if result.meta else None,
             "eda": result.eda.__dict__ if result.eda else None,
