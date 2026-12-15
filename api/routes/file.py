@@ -1,5 +1,7 @@
 import uuid
 from fastapi import APIRouter, Form
+from fastapi.responses import JSONResponse
+from utils.path_guard import PathNotAllowed, resolve_allowed
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 from services.file.analyzer import FileService
@@ -23,6 +25,10 @@ async def api_file_analyze(
     message: str = Form(""),
     intent_detail: str = Form("menu")
 ):
+    try:
+        file_path = str(resolve_allowed(file_path))
+    except PathNotAllowed as e:
+        return JSONResponse(status_code=403, content={"status": "error", "message": str(e)})
     from workers.tasks import analyze_file_task
     task_id = str(uuid.uuid4())
     analyze_file_task.delay(task_id, file_path)
@@ -37,7 +43,11 @@ async def api_file_analyze(
 async def api_file_eda_run(req: EDARequest):
     import pandas as pd
     try:
-        df = pd.read_csv(req.file_path) if req.file_path.endswith(".csv") else pd.read_excel(req.file_path)
+        safe_path = str(resolve_allowed(req.file_path))
+    except PathNotAllowed as e:
+        return JSONResponse(status_code=403, content={"status": "error", "message": str(e)})
+    try:
+        df = pd.read_csv(safe_path) if safe_path.lower().endswith(".csv") else pd.read_excel(safe_path)
         task_id = file_svc.start_eda_task(df, req.target_col, req.feature_cols, req.config or {})
         return {"status": "started", "task_id": task_id}
     except Exception as e:
