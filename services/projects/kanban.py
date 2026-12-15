@@ -2,6 +2,11 @@ import json
 from pathlib import Path
 from typing import List, Dict
 
+from services.state_file import load_state, save_state
+
+EMPTY_BOARD = {"TODO": [], "DOING": [], "DONE": []}
+
+
 class KanbanBoard:
     """
     Visual task management (Kanban) for Rafiq's projects.
@@ -10,18 +15,10 @@ class KanbanBoard:
     def __init__(self, data_path: str = "data/kanban.json"):
         self.data_path = Path(data_path)
         self.data_path.parent.mkdir(parents=True, exist_ok=True)
-        self.board = self._load()
-
-    def _load(self):
-        if self.data_path.exists():
-            try:
-                return json.loads(self.data_path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
-                pass
-        return {"TODO": [], "DOING": [], "DONE": []}
+        self.board, self._writable = load_state(self.data_path, EMPTY_BOARD, label="Kanban")
 
     def _save(self):
-        self.data_path.write_text(json.dumps(self.board, indent=2), encoding="utf-8")
+        save_state(self.data_path, self.board, self._writable, label="Kanban")
 
     def add_task(self, title: str, description: str):
         self.board["TODO"].append({"title": title, "description": description})
