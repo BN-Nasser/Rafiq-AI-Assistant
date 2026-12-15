@@ -72,34 +72,15 @@ async def update_env(request: Request):
     if not key or value is None:
         return JSONResponse(status_code=400, content={"error": "Key and value are required"})
     
-    from pathlib import Path
-    env_path = Path(__file__).resolve().parent / "envs" / "services.env"
-    env_path.parent.mkdir(parents=True, exist_ok=True)
-    
-    lines = []
-    if env_path.exists():
-        with open(env_path, "r", encoding="utf-8") as f:
-            lines = f.readlines()
-            
-    found = False
-    new_lines = []
-    for line in lines:
-        if line.startswith(f"{key}="):
-            new_lines.append(f"{key}={value}\n")
-            found = True
-        else:
-            new_lines.append(line)
-            
-    if not found:
-        new_lines.append(f"{key}={value}\n")
-        
-    with open(env_path, "w", encoding="utf-8") as f:
-        f.writelines(new_lines)
-        
-    # Update current process environment
-    os.environ[key] = value
-    
-    return {"status": "success"}
+    from utils.env_store import write_values
+
+    try:
+        # Same file the app loads at startup, not a stray copy next to this module.
+        written = write_values({key: value})
+    except (ValueError, OSError) as e:
+        return JSONResponse(status_code=400, content={"status": "error", "error": str(e)})
+
+    return {"status": "success", "saved": written}
 
 @router.get("/api/models/active")
 async def get_active_model():
