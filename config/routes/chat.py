@@ -16,140 +16,142 @@ from fastapi import APIRouter
 
 router = APIRouter()
 
+async def process_whatsapp_message(payload):
+    from integrations.channel_adapter import from_whatsapp, send_response, send_typing, materialize_whatsapp_uploads
+    from graph.pipeline import get_pipeline
+    import asyncio
+    
+    std_input = from_whatsapp(payload)
+
+    # Master switch: when replies are paused, nothing is answered (owner included)
+    from utils.contact_groups import replies_paused
+    if replies_paused():
+        logger.info("[WhatsApp] Replies are paused; message not answered.")
+        return
+    
+    # Security: Only reply to the configured owner
+    owner_number = os.environ.get("WHATSAPP_OWNER_NUMBER", "")
+    sender_number = payload.get("senderNumber") or std_input.sender_id
+    group_persona = None
+    # The owner (env) is always allowed. When no owner is set, only
+    # group-approved contacts get replies (deny by default).
+    if not (owner_number and sender_number.startswith(owner_number)):
+        # Contact groups with "reply" ON may also get replies (OFF by default, owner always allowed)
+        from utils.contact_groups import sender_may_reply, persona_for_sender
+        if sender_may_reply(sender_number):
+            group_persona = persona_for_sender(sender_number)
+        else:
+          logger.info(f"[WhatsApp] Ignored message from unauthorized sender: {std_input.sender_id} (number: {sender_number})")
+          return
+    
+    typing_active = True
+    async def keep_typing():
+        while typing_active:
+            await send_typing("whatsapp", std_input.sender_id)
+            await asyncio.sleep(4)
+            
+    typing_task = asyncio.create_task(keep_typing())
+    
+    try:
+        materialize_whatsapp_uploads(std_input)
+        
+        # Handle Voice Messages (STT)
+        if std_input.is_voice and std_input.has_files:
+            from agents.tools.voice.stt import transcribe_audio
+            from integrations.channel_adapter import _normalize_reply_text
+            voice_file = std_input.files[0] if std_input.files else None
+            if voice_file and isinstance(voice_file, str) and os.path.exists(voice_file):
+                try:
+                    logger.info(f"[WhatsApp] Starting STT for: {voice_file}")
+                    text = transcribe_audio(voice_file)
+                    std_input.user_input = text
+                    logger.info(f"[WhatsApp] STT Success: {text[:50]}...")
+                    
+                    # Fix: Treat transcribed voice as pure text, not a file upload
+                    std_input.has_files = False
+                    std_input.files = []
+                except Exception as stt_err:
+                    logger.error(f"[WhatsApp] STT Error: {stt_err}")
+        
+        # Handle empty messages with files or truly empty messages
+        user_msg = (std_input.user_input or "").strip()
+        if not user_msg and std_input.has_files:
+            user_msg = "Describe or analyze the uploaded media/file."
+        
+        if not user_msg:
+            # Ignore truly empty messages to prevent LLM errors
+            return
+
+        from graph.state_factory import create_initial_state
+        pipeline_exec = get_pipeline()
+        initial_state = create_initial_state(
+            user_input=user_msg,
+            sender_id=std_input.sender_id,
+            channel="whatsapp",
+            has_files=std_input.has_files,
+            uploaded_files=std_input.files,
+            is_voice_call=std_input.is_voice
+        )
+        if group_persona:
+            # Reply-ON group member: that group's personality/name, and the owner's profile stays untouched
+            initial_state["group_persona"] = group_persona
+        result = await pipeline_exec.ainvoke(initial_state)
+        
+        # Voice output (TTS) if input was voice
+        if std_input.is_voice:
+            try:
+                from agents.tools.voice.tts import text_to_speech, usable_audio
+                from integrations.channel_adapter import _normalize_reply_text
+                import uuid
+                
+                reply_text = result.get("chat_reply", "")
+                if isinstance(reply_text, (list, dict)):
+                    reply_text = _normalize_reply_text(reply_text)
+                reply_text = (reply_text or "").strip()
+                
+                if reply_text and len(reply_text) > 5:
+                    BASE_DIR = Path(__file__).resolve().parent.parent
+                    reports_dir = BASE_DIR / "data" / "reports"
+                    reports_dir.mkdir(parents=True, exist_ok=True)
+                    voice_reply_path = str(reports_dir / f"wa_reply_{uuid.uuid4().hex}.mp3")
+                    pref_voice = result.get("preferred_voice", "default")
+                    
+                    saved = await text_to_speech(reply_text, voice_reply_path, voice_profile=pref_voice)
+
+                    # Use the path the engine actually wrote: it may differ (.wav vs .mp3)
+                    ready = usable_audio(saved)
+                    if ready:
+                        result["voice_reply_path"] = ready
+                        logger.info(f"[WhatsApp] TTS OK: {os.path.getsize(ready)} bytes")
+                    else:
+                        logger.warning("[WhatsApp] TTS produced no audio file, sending text only")
+                else:
+                    logger.warning(f"[WhatsApp] Reply too short for TTS: '{reply_text[:30]}'")
+            except Exception as tts_err:
+                logger.error(f"[WhatsApp] TTS Error: {tts_err}")
+
+        # Fallback: if reply is empty, send a helpful message instead of silence
+        reply = result.get("chat_reply", "")
+        if isinstance(reply, str):
+            reply = reply.strip()
+        if not reply:
+            result["chat_reply"] = "عذراً، لم أتمكن من معالجة طلبك حالياً. هل يمكنك إعادة صياغته؟"
+        
+        await send_response(result, "whatsapp", std_input.sender_id)
+        
+    except Exception as e:
+        print(f"[WhatsApp] Processing error: {e}")
+    finally:
+        typing_active = False
+        typing_task.cancel()
+
+
 @router.post("/api/chat/whatsapp")
 async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundTasks):
     data = await request.json()
     
-    async def process_whatsapp_message(payload):
-        from integrations.channel_adapter import from_whatsapp, send_response, send_typing, materialize_whatsapp_uploads
-        from graph.pipeline import get_pipeline
-        import asyncio
-        
-        std_input = from_whatsapp(payload)
-
-        # Master switch: when replies are paused, nothing is answered (owner included)
-        from utils.contact_groups import replies_paused
-        if replies_paused():
-            logger.info("[WhatsApp] Replies are paused; message not answered.")
-            return
-        
-        # Security: Only reply to the configured owner
-        owner_number = os.environ.get("WHATSAPP_OWNER_NUMBER", "")
-        sender_number = payload.get("senderNumber") or std_input.sender_id
-        group_persona = None
-        # The owner (env) is always allowed. When no owner is set, only
-        # group-approved contacts get replies (deny by default).
-        if not (owner_number and sender_number.startswith(owner_number)):
-            # Contact groups with "reply" ON may also get replies (OFF by default, owner always allowed)
-            from utils.contact_groups import sender_may_reply, persona_for_sender
-            if sender_may_reply(sender_number):
-                group_persona = persona_for_sender(sender_number)
-            else:
-              logger.info(f"[WhatsApp] Ignored message from unauthorized sender: {std_input.sender_id} (number: {sender_number})")
-              return
-        
-        typing_active = True
-        async def keep_typing():
-            while typing_active:
-                await send_typing("whatsapp", std_input.sender_id)
-                await asyncio.sleep(4)
-                
-        typing_task = asyncio.create_task(keep_typing())
-        
-        try:
-            materialize_whatsapp_uploads(std_input)
-            
-            # Handle Voice Messages (STT)
-            if std_input.is_voice and std_input.has_files:
-                from agents.tools.voice.stt import transcribe_audio
-                from integrations.channel_adapter import _normalize_reply_text
-                voice_file = std_input.files[0] if std_input.files else None
-                if voice_file and isinstance(voice_file, str) and os.path.exists(voice_file):
-                    try:
-                        logger.info(f"[WhatsApp] Starting STT for: {voice_file}")
-                        text = transcribe_audio(voice_file)
-                        std_input.user_input = text
-                        logger.info(f"[WhatsApp] STT Success: {text[:50]}...")
-                        
-                        # Fix: Treat transcribed voice as pure text, not a file upload
-                        std_input.has_files = False
-                        std_input.files = []
-                    except Exception as stt_err:
-                        logger.error(f"[WhatsApp] STT Error: {stt_err}")
-            
-            # Handle empty messages with files or truly empty messages
-            user_msg = (std_input.user_input or "").strip()
-            if not user_msg and std_input.has_files:
-                user_msg = "Describe or analyze the uploaded media/file."
-            
-            if not user_msg:
-                # Ignore truly empty messages to prevent LLM errors
-                return
-
-            from graph.state_factory import create_initial_state
-            pipeline_exec = get_pipeline()
-            initial_state = create_initial_state(
-                user_input=user_msg,
-                sender_id=std_input.sender_id,
-                channel="whatsapp",
-                has_files=std_input.has_files,
-                uploaded_files=std_input.files,
-                is_voice_call=std_input.is_voice
-            )
-            if group_persona:
-                # Reply-ON group member: that group's personality/name, and the owner's profile stays untouched
-                initial_state["group_persona"] = group_persona
-            result = await pipeline_exec.ainvoke(initial_state)
-            
-            # Voice output (TTS) if input was voice
-            if std_input.is_voice:
-                try:
-                    from agents.tools.voice.tts import text_to_speech, usable_audio
-                    from integrations.channel_adapter import _normalize_reply_text
-                    import uuid
-                    
-                    reply_text = result.get("chat_reply", "")
-                    if isinstance(reply_text, (list, dict)):
-                        reply_text = _normalize_reply_text(reply_text)
-                    reply_text = (reply_text or "").strip()
-                    
-                    if reply_text and len(reply_text) > 5:
-                        BASE_DIR = Path(__file__).resolve().parent.parent
-                        reports_dir = BASE_DIR / "data" / "reports"
-                        reports_dir.mkdir(parents=True, exist_ok=True)
-                        voice_reply_path = str(reports_dir / f"wa_reply_{uuid.uuid4().hex}.mp3")
-                        pref_voice = result.get("preferred_voice", "default")
-                        
-                        saved = await text_to_speech(reply_text, voice_reply_path, voice_profile=pref_voice)
-
-                        # Use the path the engine actually wrote: it may differ (.wav vs .mp3)
-                        ready = usable_audio(saved)
-                        if ready:
-                            result["voice_reply_path"] = ready
-                            logger.info(f"[WhatsApp] TTS OK: {os.path.getsize(ready)} bytes")
-                        else:
-                            logger.warning("[WhatsApp] TTS produced no audio file, sending text only")
-                    else:
-                        logger.warning(f"[WhatsApp] Reply too short for TTS: '{reply_text[:30]}'")
-                except Exception as tts_err:
-                    logger.error(f"[WhatsApp] TTS Error: {tts_err}")
-
-            # Fallback: if reply is empty, send a helpful message instead of silence
-            reply = result.get("chat_reply", "")
-            if isinstance(reply, str):
-                reply = reply.strip()
-            if not reply:
-                result["chat_reply"] = "عذراً، لم أتمكن من معالجة طلبك حالياً. هل يمكنك إعادة صياغته؟"
-            
-            await send_response(result, "whatsapp", std_input.sender_id)
-            
-        except Exception as e:
-            print(f"[WhatsApp] Processing error: {e}")
-        finally:
-            typing_active = False
-            typing_task.cancel()
-
     background_tasks.add_task(process_whatsapp_message, data)
+
     return {"status": "processing"}
 
 @router.post("/api/tts")
