@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse, FileResponse
 from sse_starlette.sse import EventSourceResponse
 from graph.pipeline import get_pipeline
 from config.routes.runtime import jobs, run_pipeline_task
+from utils.webhook_auth import verify_browser_origin
 
 logger = logging.getLogger("Rafiq.Server")
 
@@ -148,8 +149,14 @@ async def process_whatsapp_message(payload):
 
 @router.post("/api/chat/whatsapp")
 async def chat_whatsapp_endpoint(request: Request, background_tasks: BackgroundTasks):
+    # The WhatsApp bridge that feeds this endpoint runs on this machine and
+    # sends no Origin header, so it is unaffected. A web page posting here from
+    # another origin is refused before its body is read or dispatched: without
+    # this, a visited page could hand the assistant a message and choose the
+    # sender it appears to come from.
+    verify_browser_origin(request, "chat/whatsapp")
     data = await request.json()
-    
+
     background_tasks.add_task(process_whatsapp_message, data)
 
     return {"status": "processing"}
