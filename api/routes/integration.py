@@ -1,5 +1,6 @@
 
 
+import asyncio
 import logging
 import os
 import subprocess
@@ -85,7 +86,10 @@ async def api_integrations_status():
     except Exception as e:
         logger.warning("Detailed integration status failed: %s", e)
 
-    return merge_integration_status(flat, rich, _companion_state())
+    # pgrep is a blocking subprocess; keep it off the event loop so a status
+    # poll cannot stall every other request while it runs.
+    companion = await asyncio.to_thread(_companion_state)
+    return merge_integration_status(flat, rich, companion)
 
 @router.get("/whatsapp/qr")
 async def api_integrations_whatsapp_qr():
