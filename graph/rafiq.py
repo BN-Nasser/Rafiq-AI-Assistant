@@ -158,10 +158,16 @@ def cmd_status():
 
 
 def cmd_logs(n=50):
-    if LOG_FILE.exists():
-        os.system(f"tail -n {n} {LOG_FILE}")
-    else:
+    if not LOG_FILE.exists():
         print(f"{Y}No logs found.{N}")
+        return
+    try:
+        lines = max(1, int(n))
+    except (TypeError, ValueError):
+        print(f"{R}Line count must be a number.{N}")
+        return
+    # No shell: the count is an int and the path is passed as its own argument.
+    subprocess.run(["tail", "-n", str(lines), str(LOG_FILE)])
 
 
 def cmd_setup():
