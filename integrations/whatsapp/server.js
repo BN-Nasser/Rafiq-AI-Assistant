@@ -538,25 +538,6 @@ app.get('/screenshot', async (req, res) => {
     }
 });
 
-app.post('/eval', async (req, res) => {
-    try {
-        if (!client || !client.pupPage) {
-            return res.status(404).json({ error: 'Puppeteer page not available yet' });
-        }
-        const result = await client.pupPage.evaluate((code) => {
-            try {
-                return eval(code);
-            } catch (evalErr) {
-                return 'Eval Error: ' + evalErr.message;
-            }
-        }, req.body.code);
-        res.json({ result });
-    } catch (err) {
-        res.status(500).json({ error: 'Failed to evaluate: ' + err.message });
-    }
-});
-
-
 // Dedicated QR endpoint — returns base64 image or raw PNG
 app.get('/qr', (req, res) => {
     if (clientStatus === 'ready') {
@@ -1168,7 +1149,10 @@ client.on('disconnected', async (reason) => {
 initializeClient();
 
 const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => {
-    console.log(`WhatsApp Microservice listening on port ${PORT}`);
+// Loopback by default: this bridge controls a signed-in WhatsApp session, so it
+// must not be reachable from the network unless someone opts in explicitly.
+const HOST = process.env.WHATSAPP_SERVICE_HOST || '127.0.0.1';
+app.listen(PORT, HOST, () => {
+    console.log(`WhatsApp Microservice listening on ${HOST}:${PORT}`);
     console.log('Session directory:', sessionDir);
 });
