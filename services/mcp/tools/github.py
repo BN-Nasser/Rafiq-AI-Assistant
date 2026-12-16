@@ -88,10 +88,23 @@ class GitHubMCPTool:
             if ref_resp.status_code != 200:
                 return {"error": "Branch not found"}
 
-        sha = ref_resp.json()["object"]["sha"]
+        try:
+            sha = ref_resp.json()["object"]["sha"]
+        except (ValueError, KeyError, TypeError):
+            return {"error": "Unexpected response from GitHub while resolving the branch"}
+
         tree_url = f"{self.base_url}/repos/{owner}/{repo}/git/trees/{sha}?recursive=1"
         tree_resp = await asyncio.to_thread(requests.get, tree_url, headers=self._headers(), timeout=10)
-        return tree_resp.json().get("tree", [])
+        if tree_resp.status_code != 200:
+            # An empty list here would read as "this repository has no files".
+            return self._error(tree_resp, "Reading the repository tree")
+        try:
+            tree = tree_resp.json().get("tree")
+        except ValueError:
+            return {"error": "Unexpected response from GitHub while reading the tree"}
+        if not isinstance(tree, list):
+            return {"error": "Unexpected response from GitHub while reading the tree"}
+        return tree
 
     async def get_file(self, owner: str, repo: str, path: str):
         """Reads file content."""
