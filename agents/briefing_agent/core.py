@@ -23,6 +23,10 @@ class BriefingCore:
                 # fetch_all is synchronous but we wrap it in case or just call it
                 tasks = await asyncio.to_thread(aggregator.fetch_all, config)
                 state["briefing_tasks_structured"] = tasks
+                # A source that failed must not read as "nothing to do": the
+                # aggregator keeps the reasons, and the briefing reports them.
+                for reason in getattr(aggregator, "last_errors", []) or []:
+                    self._add_error(state, "task_aggregator", reason)
         except asyncio.TimeoutError:
             logger.warning("Task Aggregator timed out (15s)")
             self._add_error(state, "task_aggregator", "Timeout reaching Notion/Calendar.")
