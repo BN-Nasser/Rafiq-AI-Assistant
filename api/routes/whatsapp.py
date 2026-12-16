@@ -90,9 +90,18 @@ async def _source_contacts(req: "ContactSyncRequest") -> list:
     try:
         async with httpx.AsyncClient(timeout=20.0) as client:
             resp = await client.get(f"{WA_BRIDGE_URL}/contacts")
-            return resp.json().get("contacts", [])
     except Exception:
         raise HTTPException(status_code=502, detail="bridge_unreachable")
+    if resp.status_code != 200:
+        # An empty list here would read as "the user has no contacts".
+        raise HTTPException(status_code=502, detail=f"bridge_http_{resp.status_code}")
+    try:
+        contacts = resp.json().get("contacts")
+    except ValueError:
+        raise HTTPException(status_code=502, detail="bridge_bad_json")
+    if not isinstance(contacts, list):
+        raise HTTPException(status_code=502, detail="bridge_bad_contacts")
+    return contacts
 
 
 class GroupSendPreviewRequest(BaseModel):
@@ -425,21 +434,32 @@ async def get_whatsapp_summary():
     
     contacts = []
     wa_groups = []
+    # A count of zero must not be mistaken for "the bridge could not be read":
+    # say which it was.
+    bridge_errors = []
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             c_resp = await client.get(f"{WA_BRIDGE_URL}/contacts")
+        if c_resp.status_code != 200:
+            bridge_errors.append(f"contacts: bridge_http_{c_resp.status_code}")
+        else:
             contacts = c_resp.json().get("contacts", [])
-    except Exception:
-        pass
-    
+    except Exception as e:
+        bridge_errors.append(f"contacts: {type(e).__name__}")
+
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             g_resp = await client.get(f"{WA_BRIDGE_URL}/groups")
+        if g_resp.status_code != 200:
+            bridge_errors.append(f"groups: bridge_http_{g_resp.status_code}")
+        else:
             wa_groups = g_resp.json().get("groups", [])
-    except Exception:
-        pass
-    
+    except Exception as e:
+        bridge_errors.append(f"groups: {type(e).__name__}")
+
     return {
+        "bridge": "unreachable" if bridge_errors else "ok",
+        "bridge_errors": bridge_errors,
         "contacts_count": len(contacts),
         "wa_groups_count": len(wa_groups),
         "whitelist_groups": [
