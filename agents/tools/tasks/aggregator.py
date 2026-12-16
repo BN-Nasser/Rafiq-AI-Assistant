@@ -37,6 +37,10 @@ class TaskAggregator:
     def __init__(self):
         self._cache = None
         self._cache_time = 0
+        # Sources that could not be read during the last fetch. A caller that
+        # only looks at the task list cannot tell "nothing to do" from
+        # "nothing could be read", so the reasons are kept here.
+        self.last_errors = []
 
     def fetch_all(self,
                   config: dict,
@@ -76,6 +80,7 @@ class TaskAggregator:
                 all_tasks.extend(google_events)
                 logger.info(f"Google Calendar: {len(google_events)} events")
             except Exception as e:
+                errors.append(f"Google Calendar failed: {e}")
                 logger.warning(f"Google Calendar direct fetch failed: {e}")
 
             # 2b. Legacy Schedule DB (Fallback)
@@ -109,6 +114,7 @@ class TaskAggregator:
         self._cache_time = time.time()
         self._save_cache(all_tasks)
 
+        self.last_errors = list(errors)
         if errors:
             logger.warning(
                 f"Aggregator errors: {errors}"
