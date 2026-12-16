@@ -1,7 +1,10 @@
+import logging
 import os
 import tiktoken
 from typing import Optional, List, Dict
 from anthropic import Anthropic
+
+logger = logging.getLogger("Rafiq.TokenJuice")
 
 class TokenJuice:
     def __init__(self, max_tokens: int = 4000):
@@ -32,7 +35,15 @@ class TokenJuice:
                 messages=[{"role": "user", "content": prompt}]
             )
             return response.content[0].text
-        except Exception:
+        except Exception as e:
+            # A plain truncation is a real loss of detail, so say so rather than
+            # letting the caller believe the text was summarised. Only the
+            # exception type is logged: the message can quote the text itself.
+            logger.warning(
+                "Compression failed (%s); returning the first %d characters of the original text.",
+                type(e).__name__,
+                self.max_tokens * 4,
+            )
             return text[:self.max_tokens * 4]
 
     def squeeze_code_output(self, output: str, max_lines: int = 60) -> str:
