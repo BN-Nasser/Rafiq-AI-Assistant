@@ -15,8 +15,11 @@ BRIDGE = [{"id": "201111111111@c.us", "name": "Mum"}, {"id": "201222222222@c.us"
 
 
 class _Resp:
-    def __init__(self, data):
+    """Stands in for an httpx response, so it carries a status code too."""
+
+    def __init__(self, data, status_code=200):
         self._d = data
+        self.status_code = status_code
 
     def json(self):
         return self._d
