@@ -18,6 +18,11 @@ class NotionTool:
         "notion_bridge.js"
     )
 
+    def __init__(self):
+        # Why the last read failed, if it did. An empty list and a failed read
+        # look the same to a caller, so the reason is kept here.
+        self.last_error = ""
+
     def fetch_tasks(self, config: dict) -> list:
         """
         Fetches tasks from Notion database.
@@ -71,18 +76,24 @@ class NotionTool:
             )
         except subprocess.TimeoutExpired:
             logger.warning("Notion bridge timed out")
+            self.last_error = "Notion bridge timed out"
             return None
         except Exception as e:
             logger.error(f"Notion bridge failed: {e}")
+            self.last_error = f"Notion bridge failed: {type(e).__name__}"
             return None
 
         if result.returncode != 0:
             detail = (result.stderr or result.stdout or "").strip()[:300]
             logger.error("Notion bridge exited %s: %s", result.returncode, detail)
+            # A failed run's stdout is not an answer: do not parse it.
+            self.last_error = f"Notion bridge exited {result.returncode}: {detail}".strip()
+            return None
         try:
             return json.loads(result.stdout)
         except Exception as e:
             logger.error(f"Notion bridge returned unreadable output: {e}")
+            self.last_error = f"Notion bridge returned unreadable output: {e}"
             return None
 
     def update_status(self, page_id: str, status: str, config: dict = None) -> bool:
