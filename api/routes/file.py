@@ -1,7 +1,7 @@
 import uuid
 from fastapi import APIRouter, Form
 from fastapi.responses import JSONResponse
-from utils.path_guard import PathNotAllowed, resolve_allowed
+from utils.path_guard import PathNotAllowed, open_allowed, resolve_allowed
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 from services.file.analyzer import FileService
@@ -47,7 +47,10 @@ async def api_file_eda_run(req: EDARequest):
     except PathNotAllowed as e:
         return JSONResponse(status_code=403, content={"status": "error", "message": str(e)})
     try:
-        df = pd.read_csv(safe_path) if safe_path.lower().endswith(".csv") else pd.read_excel(safe_path)
+        # Read through the guard's own descriptor: a symlink swapped in between
+        # the check and the open must not be followed.
+        with open_allowed(req.file_path) as handle:
+            df = pd.read_csv(handle) if safe_path.lower().endswith(".csv") else pd.read_excel(handle)
         task_id = file_svc.start_eda_task(df, req.target_col, req.feature_cols, req.config or {})
         return {"status": "started", "task_id": task_id}
     except Exception as e:
