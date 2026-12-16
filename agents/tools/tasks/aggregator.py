@@ -145,7 +145,13 @@ class TaskAggregator:
 
     def _fetch_notion(self, config: dict) -> list:
         from agents.tools.notion import NotionTool
-        return NotionTool().fetch_tasks(config)
+        tool = NotionTool()
+        tasks = tool.fetch_tasks(config)
+        # An empty list is indistinguishable from a failed read, so surface the
+        # reason: fetch_all records it and the briefing reports it.
+        if getattr(tool, "last_error", ""):
+            raise RuntimeError(tool.last_error)
+        return tasks
 
     def _fetch_schedule(self, config: dict) -> list:
         """
