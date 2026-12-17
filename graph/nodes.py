@@ -406,7 +406,17 @@ async def mcp_node(state: GraphState):
         if tool_name and tool_name != "none":
             state["current_action"] = f"Calling MCP Tool: {tool_name}"
             result = await mcp_server.call_tool(tool_name, args)
-            
+
+            # A tool error is reported as an error. Handing it to a formatter
+            # told to "provide a helpful, professional response" invites it to
+            # describe a failure as if it had worked.
+            if isinstance(result, dict) and result.get("error"):
+                return {
+                    **state,
+                    "chat_reply": f"تعذر تنفيذ الأداة {tool_name}: {result['error']}",
+                    "current_action": f"MCP tool {tool_name} failed.",
+                }
+
             # 2. Final response formatting
             final_prompt = (
                 f"User request: '{user_input}'\n\n"
