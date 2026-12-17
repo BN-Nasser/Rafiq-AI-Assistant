@@ -1,5 +1,6 @@
 import os
 import logging
+from typing import Optional
 from datetime import datetime, timezone
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -15,12 +16,17 @@ class CalendarTool:
     def __init__(self, token_path: str = "data/gmail_token.json"):
         self.token_path = token_path
         self._service = None
+        # Why the last read came back empty, or None when it succeeded.
+        # An empty list alone cannot tell a caller "nothing is scheduled"
+        # from "Google was never reached".
+        self.last_error: Optional[str] = None
 
     def _get_service(self):
         if self._service:
             return self._service
         
         if not os.path.exists(self.token_path):
+            self.last_error = f"no saved Google token at {self.token_path}"
             logger.warning(f"Calendar token not found at {self.token_path}")
             return None
             
@@ -29,54 +35,89 @@ class CalendarTool:
             self._service = build("calendar", "v3", credentials=creds)
             return self._service
         except Exception as e:
+            self.last_error = f"could not open the saved Google token: {e}"
             logger.error(f"Failed to build Calendar service: {e}")
             return None
 
     def get_upcoming_events(self, limit: int = 100) -> list:
         """Fetches events from all available calendars for the current month."""
+        return self.get_upcoming_events_result(limit=limit)["events"]
+
+    def get_upcoming_events_result(self, limit: int = 100) -> dict:
+        """Reads the calendar and says whether the read worked.
+
+        Returns {"ok": bool, "events": list, "error": str | None,
+        "configured": bool}. A caller that shows the result to a person should
+        use this: an empty list with ok False means the calendar could not be
+        read, not that it is empty. configured separates the two cases that
+        deserve different words: Google was never connected (a setup hint, not
+        a failure) and Google is connected but the read failed (a real error).
+        On a partial read ok is True, the events that were read are returned,
+        and error names what was missed.
+        """
+        self.last_error = None
         service = self._get_service()
         if not service:
-            return []
-            
+            configured = os.path.exists(self.token_path)
+            return {
+                "ok": False,
+                "events": [],
+                "error": self.last_error,
+                "configured": configured,
+            }
+
         try:
             # 1. Get all calendars
             calendar_list = service.calendarList().list().execute()
             items = calendar_list.get('items', [])
             logger.info(f"CalendarTool: Found {len(items)} total calendars")
-            
+
             all_events = []
+            failed = []
             now = datetime.now(timezone.utc)
             start_of_month = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
-            
+
             # 2. Fetch events from each calendar
             for cal in items:
                 try:
                     cal_id = cal['id']
                     cal_name = cal.get('summary', 'Unknown')
-                    
+
                     logger.info(f"CalendarTool: Fetching from '{cal_name}' ({cal_id})")
-                    
+
                     events_result = service.events().list(
-                        calendarId=cal_id, 
+                        calendarId=cal_id,
                         timeMin=start_of_month,
-                        maxResults=limit, 
+                        maxResults=limit,
                         singleEvents=True,
                         orderBy='startTime'
                     ).execute()
-                    
+
                     events = events_result.get('items', [])
                     logger.info(f"CalendarTool: Got {len(events)} events from '{cal_name}'")
                     all_events.extend([self._normalize(e) for e in events])
                 except Exception as cal_err:
+                    failed.append(f"{cal.get('summary') or cal.get('id')}: {cal_err}")
                     logger.warning(f"Could not fetch from calendar {cal.get('summary')}: {cal_err}")
-            
-            # Sort and return
+
+            # Sort
             all_events.sort(key=lambda x: x.get('start', {}).get('dateTime') or x.get('start', {}).get('date') or '')
             logger.info(f"CalendarTool: Total merged events: {len(all_events)}")
-            return all_events
+
+            if items and len(failed) == len(items):
+                self.last_error = "no calendar could be read: " + "; ".join(failed[:3])
+                return {"ok": False, "events": all_events, "error": self.last_error,
+                        "configured": True}
+            if failed:
+                self.last_error = "some calendars could not be read: " + "; ".join(failed[:3])
+                return {"ok": True, "events": all_events, "error": self.last_error,
+                        "configured": True}
+            return {"ok": True, "events": all_events, "error": None, "configured": True}
         except Exception as e:
+            self.last_error = f"Google Calendar request failed: {e}"
             logger.error(f"Failed to fetch events from all calendars: {e}")
-            return []
+            return {"ok": False, "events": [], "error": self.last_error,
+                    "configured": True}
 
     def _normalize(self, e: dict) -> dict:
         start = e.get('start', {}).get('dateTime') or e.get('start', {}).get('date')
