@@ -1,8 +1,12 @@
 import json
 import asyncio
+import inspect
+import logging
 import os
 import sys
 from typing import List, Dict, Any, Optional
+
+logger = logging.getLogger(__name__)
 
 class MCPServer:
     """
@@ -41,14 +45,26 @@ class MCPServer:
         }
 
     async def call_tool(self, name: str, arguments: Dict[str, Any]):
-        if name in self.tools:
-            tool_info = self.tools[name]
-            if name == "cronjob" and "channel" not in arguments:
-                # Attempt to dynamically inject channel and chat_id from current context if missing
-                pass
+        """Runs a registered tool and always returns its result or an error.
 
-            return await tool_info["handler"](**arguments)
-        return {"error": f"Tool {name} not found"}
+        Handlers are a mix of plain functions and coroutines, so the result is
+        awaited only when it is awaitable. A handler that raises is reported as
+        an error result instead of raising here: the callers put this result
+        into the conversation, and an exception escaping left the chat with no
+        tool result at all, so the reply read as if nothing had been attempted.
+        """
+        if name not in self.tools:
+            return {"error": f"Tool {name} not found"}
+
+        handler = self.tools[name]["handler"]
+        try:
+            result = handler(**arguments)
+            if inspect.isawaitable(result):
+                result = await result
+            return result
+        except Exception as e:
+            logger.warning("MCP tool %s failed: %s", name, e)
+            return {"error": f"Tool {name} failed: {type(e).__name__}: {e}"}
 
     async def list_tools(self) -> List[Dict]:
         return [
