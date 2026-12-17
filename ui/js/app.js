@@ -127,7 +127,7 @@ async function initTopModelDropdown() {
         // Ensure backend is in sync
         api.loadModel(savedModel).catch(() => {});
     } else {
-        const st = await (await fetch('/api/models/status')).json();
+        const st = await (await fetch('/api/system/models/status')).json();
         const provider = st?.api_provider || 'api';
         const model = st?.api_model || '';
         
