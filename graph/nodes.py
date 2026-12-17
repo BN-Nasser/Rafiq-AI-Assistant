@@ -409,11 +409,17 @@ async def mcp_node(state: GraphState):
 
             # A tool error is reported as an error. Handing it to a formatter
             # told to "provide a helpful, professional response" invites it to
-            # describe a failure as if it had worked.
+            # describe a failure as if it had worked. Some tools (cronjob)
+            # report failure as a plain "Error: ..." string rather than a dict.
+            failure = None
             if isinstance(result, dict) and result.get("error"):
+                failure = result["error"]
+            elif isinstance(result, str) and result.strip().lower().startswith("error"):
+                failure = result.strip()
+            if failure:
                 return {
                     **state,
-                    "chat_reply": f"تعذر تنفيذ الأداة {tool_name}: {result['error']}",
+                    "chat_reply": f"تعذر تنفيذ الأداة {tool_name}: {failure}",
                     "current_action": f"MCP tool {tool_name} failed.",
                 }
 
