@@ -122,9 +122,13 @@ class IntegrationService:
         """Fetches events for the professional calendar UI."""
         from agents.tools.google.calendar_tool import CalendarTool
         cal = CalendarTool()
-        events = cal.get_upcoming_events(limit=100)
-        logger.info(f"Fetched {len(events)} events from Google Calendar")
-        return events
+        result = cal.get_upcoming_events_result(limit=100)
+        if result.get("error"):
+            # "Fetched 0 events" was printed whether the calendar was empty or
+            # Google was never reached. Say which one it was.
+            logger.warning(f"Google Calendar read problem: {result['error']}")
+        logger.info(f"Fetched {len(result['events'])} events from Google Calendar")
+        return result["events"]
 
     async def get_whatsapp_status(self):
         try:
