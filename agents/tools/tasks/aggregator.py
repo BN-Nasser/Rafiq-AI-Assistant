@@ -76,9 +76,17 @@ class TaskAggregator:
             try:
                 from agents.tools.google.calendar_tool import CalendarTool
                 google_cal = CalendarTool()
-                google_events = google_cal.get_upcoming_events(limit=10)
-                all_tasks.extend(google_events)
-                logger.info(f"Google Calendar: {len(google_events)} events")
+                google_result = google_cal.get_upcoming_events_result(limit=10)
+                all_tasks.extend(google_result["events"])
+                logger.info(f"Google Calendar: {len(google_result['events'])} events")
+                # The tool returns [] when it cannot reach Google as well as
+                # when nothing is scheduled. Keep the reason so the briefing
+                # can say "could not check" instead of showing a clear day.
+                # Not being connected is a setup hint, not a failed check, so
+                # it stays out of last_errors.
+                if google_result.get("error") and google_result.get("configured"):
+                    errors.append(f"Google Calendar: {google_result['error']}")
+                    logger.warning(f"Google Calendar read problem: {google_result['error']}")
             except Exception as e:
                 errors.append(f"Google Calendar failed: {e}")
                 logger.warning(f"Google Calendar direct fetch failed: {e}")
