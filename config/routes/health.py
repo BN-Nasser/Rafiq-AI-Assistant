@@ -7,6 +7,22 @@ from fastapi import APIRouter
 
 router = APIRouter()
 
+
+def _mcp_state(server) -> str:
+    """What the in-process MCP server can actually do.
+
+    There is no MCP child process: tools are registered in this process. The
+    old check polled a _server_process attribute that never existed, so the
+    health endpoint reported "error" for a server that was working.
+    """
+    try:
+        tools = getattr(server, "tools", None) or {}
+        count = len(tools)
+    except Exception:
+        return "error"
+    return f"ready ({count} tools)" if count else "no_tools"
+
+
 @router.get("/api/health")
 async def health_check():
     """System-wide health check for Rafiq components."""
@@ -55,12 +71,8 @@ async def health_check():
         health["services"]["whatsapp"] = "not_running"
 
     # 4. MCP Check
-    try:
-        if mcp_server._server_process and mcp_server._server_process.poll() is None:
-            health["services"]["mcp"] = "running"
-        else:
-            health["services"]["mcp"] = "idle"
-    except Exception:
-        health["services"]["mcp"] = "error"
+    health["services"]["mcp"] = _mcp_state(mcp_server)
+    if health["services"]["mcp"] in ("error", "no_tools"):
+        health["status"] = "degraded"
 
     return health
