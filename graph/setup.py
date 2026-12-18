@@ -50,24 +50,17 @@ def save_config(config):
         json.dump(config, f, indent=4)
 
 def save_env(key, value):
-    ENV_DIR.mkdir(parents=True, exist_ok=True)
-    lines = []
-    if SERVICES_ENV.exists():
-        with open(SERVICES_ENV, "r", encoding="utf-8") as f:
-            lines = f.readlines()
-    
-    updated = False
-    for i, line in enumerate(lines):
-        if line.startswith(f"{key}="):
-            lines[i] = f"{key}={value}\n"
-            updated = True
-            break
-    if not updated:
-        lines.append(f"{key}={value}\n")
-    
-    with open(SERVICES_ENV, "w", encoding="utf-8") as f:
-        f.writelines(lines)
-    os.environ[key] = value
+    """Write one credential to the env file the app loads.
+
+    Goes through utils.env_store, the one writer that validates the key and
+    the value and replaces the file atomically and privately. This wizard used
+    to write the file in place with default permissions, so the credentials it
+    collected were world-readable and could be truncated by an interrupted
+    write.
+    """
+    from utils.env_store import write_values
+
+    write_values({key: value}, path=SERVICES_ENV)
 
 # ─── Step 1: Requirements ────────────────────────────────────────
 def step_1():
