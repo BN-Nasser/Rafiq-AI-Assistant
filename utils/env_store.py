@@ -7,6 +7,7 @@ unconfigured, and the value only worked until the next restart because the
 handler also set os.environ for the running process.
 """
 import os
+import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -75,8 +76,37 @@ def write_values(updates, path=None):
         out.append(f"{key}={value}")
         written.append(key)
 
-    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    _write_atomically(path, "\n".join(out) + "\n")
 
     for key in written:
         os.environ[key] = clean[key]
     return written
+
+
+def _write_atomically(path, text):
+    """Replace the env file in one step, private to the user.
+
+    The file holds every integration credential. Writing it in place meant an
+    interrupted write could leave it truncated, and its default permissions
+    left those credentials readable by anyone on the machine.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp, path)
+        tmp = ""
+    finally:
+        if tmp and os.path.exists(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
