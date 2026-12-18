@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from typing import List, Optional
 import json
 import os
+import tempfile
 import httpx
 from utils import contact_groups as cg
 from utils import contact_directory as cdir
@@ -46,9 +47,11 @@ def _save_whitelist(data: dict):
     """
     _ensure_data_dir()
     path = os.path.abspath(WHITELIST_FILE)
-    tmp = path + ".tmp"
+    # mkstemp creates the file owner-only on POSIX, so the permissions do not
+    # depend on a later chmod that some filesystems refuse.
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=f".{os.path.basename(path)}.", suffix=".tmp")
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
             f.flush()
             os.fsync(f.fileno())
@@ -58,11 +61,13 @@ def _save_whitelist(data: dict):
         except OSError:
             pass
         os.replace(tmp, path)
+        tmp = ""
     except Exception:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+        if tmp and os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
         raise
 
 
