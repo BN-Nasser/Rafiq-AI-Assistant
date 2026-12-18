@@ -1,5 +1,8 @@
 import json
 import os
+import shutil
+import tempfile
+from datetime import datetime
 from typing import Dict, List
 from utils.parsing import safe_int
 
@@ -29,6 +32,11 @@ DEFAULT_BLOCKED_SOURCES = [
 class SourceManagerTool:
     def __init__(self):
         os.makedirs("data/scout", exist_ok=True)
+        # Why the sources file could not be read, and whether writing over it
+        # is safe. A silent reset to defaults would take the user's interests
+        # and blocked sources with it.
+        self.load_error = ""
+        self._writable = True
         self.data = self._load()
 
     def _load(self) -> Dict:
@@ -44,14 +52,52 @@ class SourceManagerTool:
             try:
                 with open(SOURCES_FILE, "r", encoding="utf-8") as f:
                     file_data = json.load(f)
-                    data.update(file_data)
-            except Exception:
-                pass
+                if not isinstance(file_data, dict):
+                    raise ValueError("the sources file does not hold a settings object")
+                data.update(file_data)
+            except Exception as e:
+                self.load_error = str(e)
+                if not self._preserve_unreadable_file():
+                    self._writable = False
         return data
 
-    def _save(self) -> None:
-        with open(SOURCES_FILE, "w", encoding="utf-8") as f:
-            json.dump(self.data, f, indent=2)
+    def _preserve_unreadable_file(self) -> bool:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup = f"{SOURCES_FILE}.corrupt-{stamp}"
+        try:
+            shutil.copy2(SOURCES_FILE, backup)
+            return True
+        except OSError:
+            return False
+
+    def _save(self) -> bool:
+        """Write the sources file atomically. False means it was not written."""
+        if not self._writable:
+            return False
+        path = os.path.abspath(SOURCES_FILE)
+        tmp = ""
+        try:
+            os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+            fd, tmp = tempfile.mkstemp(
+                dir=os.path.dirname(path) or ".",
+                prefix=f".{os.path.basename(path)}.",
+                suffix=".tmp",
+            )
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(self.data, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)
+            tmp = ""
+            return True
+        except OSError:
+            return False
+        finally:
+            if tmp and os.path.exists(tmp):
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
 
     def set_user_field(self, field: str, sub_fields: List[str] = []) -> None:
         self.data["user_field"] = field
