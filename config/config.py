@@ -1,5 +1,6 @@
 import os
 import json
+import tempfile
 from pathlib import Path
 
 # `python-dotenv` is optional at runtime; provide a tiny fallback parser
@@ -99,8 +100,41 @@ def _read_profile_env(name: str) -> dict:
     }
 
 
+def _write_config_json(config: dict) -> None:
+    """Replace config.json in one step.
+
+    It holds the model mode, provider, task routing and the API key. Writing it
+    in place meant an interrupted write left it truncated, and every later
+    start failed to read the app's own config.
+    """
+    CONFIG_JSON.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(
+        dir=str(CONFIG_JSON.parent),
+        prefix=f".{CONFIG_JSON.name}.",
+        suffix=".tmp",
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(config, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, CONFIG_JSON)
+        tmp = ""
+    finally:
+        if tmp and os.path.exists(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+
+
 def load_model_profile(name: str, force: bool = False) -> None:
-    """Sets the active model profile and updates config.json + ModelRouter."""
+    """Sets the active model profile and updates config.json + ModelRouter.
+
+    A profile that could not be written to config.json is not switched: the
+    next start reads the file, so the model would silently revert while the
+    switch had been reported as done.
+    """
     global ACTIVE_PROFILE
     if name == ACTIVE_PROFILE and not force:
         return
@@ -108,6 +142,8 @@ def load_model_profile(name: str, force: bool = False) -> None:
     available = get_available_models()
     if name not in available:
         raise ValueError(f"Model profile '{name}' not found. Available: {available}")
+
+    previous_profile = ACTIVE_PROFILE
     ACTIVE_PROFILE = name
     
     # Read the profile to determine provider and model
@@ -124,9 +160,13 @@ def load_model_profile(name: str, force: bool = False) -> None:
     
     # Update config.json so ModelRouter picks up the change
     try:
-        with open(CONFIG_JSON, encoding="utf-8") as f:
-            config = json.load(f)
-        
+        if CONFIG_JSON.exists():
+            with open(CONFIG_JSON, encoding="utf-8") as f:
+                config = json.load(f)
+        else:
+            config = {}
+        config.setdefault("model_config", {})
+
         config["model_config"]["mode"] = mode
         config["model_config"]["api_provider"] = provider if provider != "local" else config["model_config"].get("api_provider", "gemini")
         
@@ -143,22 +183,28 @@ def load_model_profile(name: str, force: bool = False) -> None:
             for task in config["model_config"].get("task_routing", {}):
                 config["model_config"]["task_routing"][task] = "api"
         
-        with open(CONFIG_JSON, "w", encoding="utf-8") as f:
-            json.dump(config, f, indent=2)
-        
+        _write_config_json(config)
+    except Exception as e:
+        ACTIVE_PROFILE = previous_profile
+        raise RuntimeError(
+            f"Could not save config.json for profile '{name}': {e}"
+        ) from e
+
+    # The file is on disk; the rest only affects this running process.
+    try:
         # Also inject env vars for the new profile
         _inject_profile_env(name)
-        
+
         # Force-reload the ModelRouter singleton (clear cached LLM instances)
         try:
             from utils.model_router import reload_model_router
             reload_model_router()
         except ImportError:
             pass
-        
-        print(f"[Config] Switched to profile '{name}' (provider={provider}, model={model_name})")
     except Exception as e:
-        print(f"[Config] Warning: Failed to update config.json on profile switch: {e}")
+        print(f"[Config] Warning: profile '{name}' was saved but this process could not reload it: {e}")
+
+    print(f"[Config] Switched to profile '{name}' (provider={provider}, model={model_name})")
 
 
 def _inject_profile_env(name: str) -> None:
