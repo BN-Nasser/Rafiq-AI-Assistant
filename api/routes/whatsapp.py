@@ -36,9 +36,34 @@ def _load_whitelist() -> dict:
 
 
 def _save_whitelist(data: dict):
+    """Write the whitelist atomically.
+
+    The file holds the user's broadcast groups together with their send and
+    reply permissions, and every whitelist endpoint reads it. Writing in place
+    meant an interrupted write left half a JSON file, and from then on every
+    one of those endpoints failed until someone fixed the file by hand. Write
+    a sibling temp file and replace it in one step instead.
+    """
     _ensure_data_dir()
-    with open(WHITELIST_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    path = os.path.abspath(WHITELIST_FILE)
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            # Contact numbers live in this file; keep it private to the user.
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 # ── Models ──────────────────────────────────────────────
