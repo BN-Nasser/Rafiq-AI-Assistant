@@ -37,6 +37,8 @@ def cronjob(
             new_id = manager.add_job(prompt, schedule, name or "", channel, chat_id)
         except ValueError as e:
             return f"Error: {e} Use a 5-field crontab like '0 9 * * *'."
+        except RuntimeError as e:
+            return f"Error: the job was not scheduled: {e}"
         return json.dumps({
             "success": True,
             "message": f"Cron job created successfully.",
@@ -60,11 +62,16 @@ def cronjob(
             return "Error: job_id is required for action 'remove'."
         # A chat may only remove its own jobs.
         owned = any(j.get("id") == job_id and j.get("chat_id") == chat_id for j in manager.list_jobs())
-        success = owned and manager.remove_job(job_id)
-        if success:
-            return json.dumps({"success": True, "message": f"Job {job_id} removed."}, ensure_ascii=False)
-        else:
+        if not owned:
             return json.dumps({"success": False, "error": f"Job {job_id} not found."}, ensure_ascii=False)
+        if not manager.remove_job(job_id):
+            # A job that could not be saved out is still scheduled, and saying
+            # "removed" would leave it running.
+            return json.dumps({
+                "success": False,
+                "error": f"Job {job_id} could not be removed and is still scheduled.",
+            }, ensure_ascii=False)
+        return json.dumps({"success": True, "message": f"Job {job_id} removed."}, ensure_ascii=False)
 
     else:
         return f"Error: Unknown action '{action}'."
