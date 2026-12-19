@@ -1374,17 +1374,6 @@ class EmailAgent:
                 to=draft["recipient"], subject=draft["subject"],
                 body=body, thread_id=draft["thread_id"],
             )
-            db_update_draft_status(draft_id, "sent")
-            db_record_sent(
-                draft["message_id"], draft["thread_id"],
-                draft["recipient"], draft["subject"],
-            )
-            self.memory.store_interaction(
-                message_id=draft["message_id"], thread_id=draft["thread_id"],
-                sender_email=draft["recipient"], subject=draft["subject"],
-                summary="Reply sent.", category="reply_sent", our_reply=body[:200],
-            )
-            return True
         except Exception as e:
             # A send that failed must leave a trace: the draft goes back to pending
             # and the reason is logged instead of vanishing.
@@ -1394,6 +1383,36 @@ class EmailAgent:
             )
             db_update_draft_status(draft_id, "pending")
             return False
+
+        # The message is out. Bookkeeping that fails from here must not read as
+        # a failed send: the draft would go back to the queue as pending and
+        # the user could send the same reply a second time.
+        try:
+            db_update_draft_status(draft_id, "sent")
+        except Exception as e:
+            logging.error(
+                "Draft %s was sent but its status could not be recorded: %s", draft_id, e
+            )
+        try:
+            db_record_sent(
+                draft["message_id"], draft["thread_id"],
+                draft["recipient"], draft["subject"],
+            )
+        except Exception as e:
+            logging.error(
+                "Draft %s was sent but the sent record could not be written: %s", draft_id, e
+            )
+        try:
+            self.memory.store_interaction(
+                message_id=draft["message_id"], thread_id=draft["thread_id"],
+                sender_email=draft["recipient"], subject=draft["subject"],
+                summary="Reply sent.", category="reply_sent", our_reply=body[:200],
+            )
+        except Exception as e:
+            logging.error(
+                "Draft %s was sent but the memory entry could not be stored: %s", draft_id, e
+            )
+        return True
 
     def reject_draft(self, draft_id: str) -> None:
         db_update_draft_status(draft_id, "rejected")
