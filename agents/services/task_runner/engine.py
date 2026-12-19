@@ -1,5 +1,6 @@
 import os
 import re
+import tempfile
 import json
 import yaml
 import time
@@ -463,8 +464,32 @@ channel: {channel}
 
         return results
 
+    # A step line is: indentation, checkbox, title (bold on a main task),
+    # the status tag, and then anything the plan put after that tag - the
+    # attachments comment generate_md writes, or a trailing note. Only the
+    # checkbox and the status tag are ours to rewrite; the rest of the line
+    # belongs to the user's plan and has to survive a status change.
+    _MAIN_STEP_RE = re.compile(
+        r'^(?P<lead>- \[[ xX])(?P<mid>\] \*\*.*?\*\* `\[)(?P<status>.*?)(?P<tail>\]`.*)$'
+    )
+    _SUB_STEP_RE = re.compile(
+        r'^(?P<lead>\s+- \[[ xX])(?P<mid>\] .*? `\[)(?P<status>.*?)(?P<tail>\]`.*)$'
+    )
+
+    @staticmethod
+    def _rewrite_step_line(match, status: str) -> str:
+        """Same line, new checkbox and status tag, everything else kept."""
+        checked = "x" if status == "done" else " "
+        lead = match.group("lead")
+        return lead[:-1] + checked + match.group("mid") + status + match.group("tail")
+
     def update_step_status(self, filepath, index, status):
-        """Updates a specific task/subtask status in the MD file."""
+        """Updates a specific task/subtask status in the MD file.
+
+        Rewrites only the checkbox and the status tag. The attachments
+        comment and any trailing text on that line are kept: executing a plan
+        must not delete the files the plan was built on.
+        """
         if not os.path.exists(filepath):
             return
 
@@ -472,47 +497,53 @@ channel: {channel}
             lines = f.readlines()
 
         new_lines = []
-        
-        # We need to find the line that matches the index
-        # Since indices are not in the file, we must track the current index while reading
-        
+
+        # Indices are not in the file, so they are counted while reading:
+        # a main task is "1", the lines indented under it are "1.1", "1.2", ...
         main_index = 0
         sub_index = 0
-        
-        main_task_pattern = r'^(\- \[[ xX]\] \*\*(.*?)\*\*) `\[(.*?)\]`'
-        subtask_pattern = r'^(\s+\- \[[ xX]\] (.*?)) `\[(.*?)\]`'
 
         for line in lines:
-            main_match = re.match(main_task_pattern, line)
+            body = line.rstrip("\n")
+            ending = line[len(body):]
+
+            main_match = self._MAIN_STEP_RE.match(body)
             if main_match:
                 main_index += 1
-                sub_index = 0 # reset sub index
+                sub_index = 0  # reset sub index
                 if str(main_index) == str(index):
-                    # Replace status and checkbox
-                    checked = "x" if status == "done" else " "
-                    new_line = f"- [{checked}] **{main_match.group(2)}** `[{status}]`"
-                    new_lines.append(new_line + "\n")
+                    new_lines.append(self._rewrite_step_line(main_match, status) + ending)
                     continue
-            
-            sub_match = re.match(subtask_pattern, line)
+
+            sub_match = self._SUB_STEP_RE.match(body)
             if sub_match:
                 sub_index += 1
                 full_index = f"{main_index}.{sub_index}"
                 if str(full_index) == str(index):
-                    checked = "x" if status == "done" else " "
-                    # Preserve indentation
-                    indent = line[:line.find('-')]
-                    new_line = f"{indent}- [{checked}] {sub_match.group(2)} `[{status}]`"
-                    new_lines.append(new_line + "\n")
+                    new_lines.append(self._rewrite_step_line(sub_match, status) + ending)
                     continue
-            
+
             new_lines.append(line)
 
         # Atomic write
-        temp_path = filepath + ".tmp"
-        with open(temp_path, 'w', encoding='utf-8') as f:
-            f.writelines(new_lines)
-        shutil.move(temp_path, filepath)
+        tmp_fd, temp_path = tempfile.mkstemp(
+            dir=os.path.dirname(os.path.abspath(filepath)),
+            prefix=f".{os.path.basename(filepath)}.",
+            suffix=".tmp",
+        )
+        try:
+            with os.fdopen(tmp_fd, 'w', encoding='utf-8') as f:
+                f.writelines(new_lines)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(temp_path, filepath)
+        except OSError:
+            if os.path.exists(temp_path):
+                try:
+                    os.unlink(temp_path)
+                except OSError:
+                    pass
+            raise
 
         # Sync to Notion if connected
         self._sync_to_notion(filepath, index, status)
