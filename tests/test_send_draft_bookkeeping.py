@@ -111,6 +111,33 @@ def test_a_memory_failure_does_not_report_the_send_as_failed(monkeypatch):
     assert len(agent.gmail.calls) == 1
 
 
+def test_a_draft_already_recorded_as_sent_is_not_sent_again(monkeypatch):
+    """The narrow case the stored status can settle.
+
+    A double click, a retry after a slow response, or a second open tab all
+    reach this with the draft already marked sent. Nothing here claims that a
+    status check covers two approvals racing on a pending draft, a status write
+    that failed after a send, or an uncertain provider result.
+    """
+    draft = dict(DRAFT)
+    draft["status"] = "sent"
+    agent, statuses, _ = _agent(monkeypatch, draft=draft)
+
+    assert agent.send_approved_draft("d1") is False
+    assert agent.gmail.calls == []
+    assert statuses == []
+
+
+def test_a_pending_draft_is_still_sent(monkeypatch):
+    draft = dict(DRAFT)
+    draft["status"] = "pending"
+    agent, statuses, _ = _agent(monkeypatch, draft=draft)
+
+    assert agent.send_approved_draft("d1") is True
+    assert len(agent.gmail.calls) == 1
+    assert statuses == ["sent"]
+
+
 def test_a_missing_draft_is_not_a_send(monkeypatch):
     agent, statuses, _ = _agent(monkeypatch, draft=None)
 
