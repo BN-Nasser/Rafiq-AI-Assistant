@@ -1366,6 +1366,15 @@ class EmailAgent:
         draft = db_get_draft(draft_id)
         if not draft:
             return False
+        if draft.get("status") == "sent":
+            # Recorded as sent already: sending it again would deliver the same
+            # reply twice. This is only the case the stored status can settle;
+            # it says nothing about two approvals racing on a pending draft, a
+            # status write that failed after a send, or an uncertain result.
+            logging.warning(
+                "Draft %s is already recorded as sent; not sending it again.", draft_id
+            )
+            return False
         body = edited_body or draft["draft_body"]
         if edited_body and edited_body != draft["draft_body"]:
             db_update_draft_body(draft_id, edited_body)
