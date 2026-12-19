@@ -2,6 +2,7 @@
 import asyncio
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 from services.email.gmail_client import EmailService
@@ -42,5 +43,20 @@ async def api_email_pending_drafts():
 async def api_email_send_draft(draft_id: str, req: SendDraftRequest):
     ok = await asyncio.to_thread(email_svc.send_draft, draft_id, req.edited_body)
     return {"ok": bool(ok)}
+
+
+@router.get("/messages")
+async def api_email_messages(folder: str = "inbox", q: str = "", limit: int = 25):
+    """The mail panel's list: inbox, sent, important or blocked."""
+    return await asyncio.to_thread(email_svc.list_messages, folder, q, limit)
+
+
+@router.get("/messages/{message_id}")
+async def api_email_message(message_id: str):
+    """One message with its body. 404 when Gmail does not return it."""
+    msg = await asyncio.to_thread(email_svc.get_message, message_id)
+    if not msg:
+        return JSONResponse(status_code=404, content={"error": "Message not found"})
+    return msg
 
 # ... (I'll move the rest of the endpoints here in a final pass or similar)
