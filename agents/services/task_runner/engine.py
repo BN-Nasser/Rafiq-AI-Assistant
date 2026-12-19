@@ -291,9 +291,28 @@ channel: {channel}
                     rendered += render_branch_local(child, depth + 1, '')
                 return rendered
 
-            with open(filepath, 'a', encoding='utf-8') as f:
-                f.write(render_branch_local(project))
-                f.write('\n')
+            rendered = render_branch_local(project)
+            if not rendered.endswith("\n"):
+                rendered += "\n"
+
+            with open(filepath, 'r', encoding='utf-8') as f:
+                lines = f.readlines()
+
+            heading = None
+            for i, line in enumerate(lines):
+                if line.strip() in self.LOG_HEADINGS:
+                    heading = i
+                    break
+
+            if heading is None:
+                text = "".join(lines).rstrip("\n") + "\n" + rendered
+            else:
+                before = "".join(lines[:heading])
+                if not before.endswith("\n"):
+                    before += "\n"
+                text = before + rendered + "\n" + "".join(lines[heading:])
+
+            self._write_plan(filepath, text)
             return True
         except Exception:
             return False
@@ -309,9 +328,12 @@ channel: {channel}
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         new_lines = []
         in_frontmatter = False
+        frontmatter_closed = False
         for line in lines:
-            if line.strip() == "---":
+            if line.strip() == "---" and not frontmatter_closed:
                 in_frontmatter = not in_frontmatter
+                if not in_frontmatter:
+                    frontmatter_closed = True
                 new_lines.append(line)
                 continue
             
@@ -325,9 +347,8 @@ channel: {channel}
             else:
                 new_lines.append(line)
 
-        with open(filepath, 'w', encoding='utf-8') as f:
-            f.writelines(new_lines)
-        
+        self._write_plan(filepath, "".join(new_lines))
+
         return True
 
     async def execute(self,
@@ -469,6 +490,59 @@ channel: {channel}
 
         return results
 
+    # The plan file ends with an Execution Log table. Both "append" paths used
+    # to write at the end of the file, which put a new project inside that table
+    # and later log rows below the project list.
+    LOG_HEADINGS = ("## Execution Log", "## سجل التنفيذ")
+
+    @staticmethod
+    def _write_plan(filepath: str, text: str) -> None:
+        """Write a plan file atomically: unique temp file, fsync, os.replace."""
+        directory = os.path.dirname(os.path.abspath(filepath))
+        tmp = ""
+        try:
+            fd, tmp = tempfile.mkstemp(
+                dir=directory,
+                prefix=f".{os.path.basename(filepath)}.",
+                suffix=".tmp",
+            )
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                f.write(text)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, filepath)
+            tmp = ""
+        except OSError:
+            if tmp and os.path.exists(tmp):
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+            raise
+
+    def _log_table_rows(self, lines):
+        """(first row, line after last row) of the log table, or None."""
+        heading = None
+        for i, line in enumerate(lines):
+            if line.strip() in self.LOG_HEADINGS:
+                heading = i
+                break
+        if heading is None:
+            return None
+
+        i = heading + 1
+        while i < len(lines) and not lines[i].strip().startswith("|"):
+            if lines[i].lstrip().startswith("#"):
+                return None
+            i += 1
+        if i >= len(lines):
+            return None
+
+        end = i
+        while end < len(lines) and lines[end].strip().startswith("|"):
+            end += 1
+        return i, end
+
     # A step line is: indentation, checkbox, title (bold on a main task),
     # the status tag, and then anything the plan put after that tag - the
     # attachments comment generate_md writes, or a trailing note. Only the
@@ -530,25 +604,7 @@ channel: {channel}
 
             new_lines.append(line)
 
-        # Atomic write
-        tmp_fd, temp_path = tempfile.mkstemp(
-            dir=os.path.dirname(os.path.abspath(filepath)),
-            prefix=f".{os.path.basename(filepath)}.",
-            suffix=".tmp",
-        )
-        try:
-            with os.fdopen(tmp_fd, 'w', encoding='utf-8') as f:
-                f.writelines(new_lines)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(temp_path, filepath)
-        except OSError:
-            if os.path.exists(temp_path):
-                try:
-                    os.unlink(temp_path)
-                except OSError:
-                    pass
-            raise
+        self._write_plan(filepath, "".join(new_lines))
 
         # Sync to Notion if connected
         self._sync_to_notion(filepath, index, status)
@@ -583,18 +639,20 @@ channel: {channel}
         
         new_lines = []
         in_fm = False
+        fm_closed = False
         for line in lines:
-            if line.strip() == "---":
+            if line.strip() == "---" and not fm_closed:
                 in_fm = not in_fm
+                if not in_fm:
+                    fm_closed = True
                 new_lines.append(line)
                 continue
             if in_fm and line.startswith("status:"):
                 new_lines.append(f"status: {status}\n")
             else:
                 new_lines.append(line)
-        
-        with open(filepath, 'w', encoding='utf-8') as f:
-            f.writelines(new_lines)
+
+        self._write_plan(filepath, "".join(new_lines))
 
     def _append_log(self, filepath, task_title, status, error=""):
         now_str = datetime.now().strftime("%H:%M:%S")
@@ -609,19 +667,35 @@ channel: {channel}
         if error:
             status_icon += f" ({error[:30]}...)"
 
-        log_entry = f"| {now_str} | {task_title} | {status_icon} |\n"
+        log_entry = f"| {now_str} | {task_title} | {status_icon} |"
 
         with open(filepath, 'r', encoding='utf-8') as f:
             content = f.read()
 
-        if "| — | — | — |" in content:
-            content = content.replace("| — | — | — |", log_entry.strip())
+        rows = self._log_table_rows(content.splitlines(keepends=True))
+        if rows is None:
+            # No table to write into: add one rather than a stray row at the end.
+            text = (
+                content.rstrip("\n")
+                + "\n\n## Execution Log\n\n"
+                + "| Time | Task | Status |\n|-------|--------|--------|\n"
+                + log_entry + "\n"
+            )
         else:
-            # Append to the end of the table
-            content = content.strip() + "\n" + log_entry
+            lines = content.splitlines(keepends=True)
+            first, end = rows
+            placeholder = None
+            for i in range(first, end):
+                if lines[i].strip().replace(" ", "") == "|—|—|—|":
+                    placeholder = i
+                    break
+            if placeholder is not None:
+                lines[placeholder] = log_entry + "\n"
+            else:
+                lines.insert(end, log_entry + "\n")
+            text = "".join(lines)
 
-        with open(filepath, 'w', encoding='utf-8') as f:
-            f.write(content)
+        self._write_plan(filepath, text)
 
     async def _execute_code_task(self,
                                   step: dict) -> dict:
