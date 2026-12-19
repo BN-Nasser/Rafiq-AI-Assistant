@@ -1,5 +1,7 @@
 import json
 import os
+import shutil
+import tempfile
 import time
 import logging
 from datetime import datetime, date
@@ -14,48 +16,120 @@ class TaskTracker:
     Tracks task execution stats and history.
     Persists to data/tasks/.tracker.json.
     Used by the dashboard to show productivity stats.
+
+    A tracker file that cannot be read is the user's history, not garbage: it is
+    kept beside the file as ``.tracker.json.corrupt-<timestamp>`` before any new
+    stats are written, and when it cannot even be kept aside the tracker refuses
+    to save rather than replace it. A save that fails is reported to the caller
+    instead of being dropped after a log line.
     """
 
-    def __init__(self):
+    def __init__(self, data_file: str = ""):
+        self._path = data_file or TRACKER_FILE
+        # False once the file could not be read and could not be kept aside:
+        # writing then would replace the only copy with empty stats.
+        self._writable = True
         self._data = self._load()
 
-    def _load(self) -> dict:
-        if not os.path.exists(TRACKER_FILE):
-            return {
-                "sessions": [],
-                "totals": {
-                    "done": 0,
-                    "failed": 0,
-                    "skipped": 0
-                }
+    @staticmethod
+    def _defaults() -> dict:
+        return {
+            "sessions": [],
+            "totals": {
+                "done": 0,
+                "failed": 0,
+                "skipped": 0
             }
-        try:
-            with open(TRACKER_FILE, "r",
-                      encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return {"sessions": [], "totals": {}}
+        }
 
-    def _save(self):
-        os.makedirs(
-            os.path.dirname(TRACKER_FILE),
-            exist_ok=True
-        )
-        import tempfile
-        fd, tmp = tempfile.mkstemp(
-            dir=os.path.dirname(TRACKER_FILE)
-        )
+    def _backup_path(self) -> str:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        candidate = f"{self._path}.corrupt-{stamp}"
+        n = 1
+        while os.path.exists(candidate):
+            candidate = f"{self._path}.corrupt-{stamp}-{n}"
+            n += 1
+        return candidate
+
+    def _load(self) -> dict:
+        path = self._path
+        if not os.path.exists(path):
+            return self._defaults()
+
         try:
-            with os.fdopen(fd, "w",
-                           encoding="utf-8") as f:
-                json.dump(self._data, f,
-                          ensure_ascii=False,
-                          indent=2)
-            os.replace(tmp, TRACKER_FILE)
-        except Exception as e:
-            if os.path.exists(tmp):
-                os.remove(tmp)
-            logger.error(f"Tracker save failed: {e}")
+            with open(path, "r", encoding="utf-8") as f:
+                raw = f.read()
+        except OSError as e:
+            logger.error(
+                f"tracker: cannot read {path} ({e}). Using empty stats in memory "
+                f"and refusing to save, so the existing file is left untouched."
+            )
+            self._writable = False
+            return self._defaults()
+
+        problem = ""
+        try:
+            data = json.loads(raw)
+        except ValueError as e:
+            data = None
+            problem = f"not valid JSON ({e})"
+        else:
+            if not isinstance(data, dict):
+                problem = f"not a JSON object (found {type(data).__name__})"
+
+        if problem:
+            backup = self._backup_path()
+            try:
+                shutil.copy2(path, backup)
+            except OSError as e:
+                logger.error(
+                    f"tracker: {path} is {problem} and could not be kept aside "
+                    f"({e}). Refusing to save over it; starting empty in memory."
+                )
+                self._writable = False
+                return self._defaults()
+            logger.error(
+                f"tracker: {path} is {problem}. Kept the original as {backup} "
+                f"and started from empty stats."
+            )
+            return self._defaults()
+
+        return data
+
+    def _save(self) -> bool:
+        """Write the tracker atomically. False means it was not written."""
+        if not self._writable:
+            logger.error(
+                f"tracker: {self._path} could not be read and was not kept aside; "
+                f"not overwriting it"
+            )
+            return False
+
+        directory = os.path.dirname(os.path.abspath(self._path))
+        tmp = ""
+        try:
+            os.makedirs(directory, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(
+                dir=directory,
+                prefix=f".{os.path.basename(self._path)}.",
+                suffix=".tmp",
+            )
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(self._data, f, ensure_ascii=False, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self._path)
+            tmp = ""
+            return True
+        except OSError as e:
+            logger.error(f"tracker: could not save {self._path} ({e})")
+            return False
+        finally:
+            if tmp and os.path.exists(tmp):
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
 
     def record_step(self,
                     task_id: str,
@@ -92,7 +166,7 @@ class TaskTracker:
         totals = self._data.setdefault("totals", {})
         totals[status] = totals.get(status, 0) + 1
 
-        self._save()
+        return self._save()
 
     def get_today_stats(self) -> dict:
         """Returns stats for today's tasks."""
