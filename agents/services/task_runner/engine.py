@@ -428,7 +428,7 @@ channel: {channel}
             self._append_log(filepath, title, final_status, error if error else "")
 
             # Track stats
-            self.tracker.record_step(
+            tracked = self.tracker.record_step(
                 task_id=f"{filepath}_{index}",
                 task_title=title,
                 task_type=task_type,
@@ -436,6 +436,11 @@ channel: {channel}
                 elapsed=elapsed,
                 error=error if not success else None
             )
+            if not tracked:
+                logger.warning(
+                    f"Step '{title}' ran as '{final_status}', but its stats entry "
+                    f"could not be saved"
+                )
 
             # Notify sources
             await self.notifier.notify_all(
@@ -549,26 +554,24 @@ channel: {channel}
         self._sync_to_notion(filepath, index, status)
 
     def _sync_to_notion(self, filepath, index, status):
-        """Internal helper to sync status to Notion."""
+        """Notion status sync is not built yet.
+
+        This used to log "Syncing task ... to Notion..." and then do nothing,
+        which reads like the status was pushed. Nothing is sent, so it says so
+        instead of reporting a sync that never happened.
+        """
         try:
             from utils.capabilities import is_capable
-            if not is_capable("notion"):
-                return
-
-            notion_key = os.environ.get("NOTION_API_KEY")
-            notion_db = os.environ.get("NOTION_DATABASE_ID")
-            
-            # Implementation of Notion sync logic
-            # This would find the page in Notion (matching by task ID/index) and update its status
-            # For brevity in this turn, I'll log it. 
-            # In a real scenario, we'd use a Notion block/client.
-            logger.info(f"Syncing task {index} status '{status}' to Notion...")
-            
-            import requests
-            # Simple Notion update (pseudo-code/basic implementation)
-            # Find page by ID and update Status property
+            connected = bool(is_capable("notion"))
         except Exception as e:
-            logger.error(f"Notion sync error: {e}")
+            logger.debug(f"Notion capability check failed: {e}")
+            return
+
+        if connected:
+            logger.warning(
+                f"Notion is connected, but status sync is not implemented: "
+                f"task {index} status '{status}' was not sent to Notion"
+            )
 
     def is_code_task(self, task_title: str) -> bool:
         title_lower = task_title.lower()
