@@ -5,8 +5,12 @@ Sync only ADDS contacts that are not saved yet (matched by phone number). It nev
 removes saved contacts and never touches group memberships.
 """
 import json
+import os
 import re
+import shutil
+import tempfile
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -33,19 +37,65 @@ def normalize_contact(raw: dict, source: str = "whatsapp") -> Optional[dict]:
 
 
 def load(path: Optional[Path] = None) -> dict:
+    """Saved contacts, or an empty directory when the file cannot be read.
+
+    An unreadable file is copied aside first: the next save writes what this
+    returns, so without the copy the saved contacts would be gone for good.
+    """
+    p = Path(path or DEFAULT_PATH)
     try:
-        data = json.loads(Path(path or DEFAULT_PATH).read_text(encoding="utf-8"))
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"contacts": []}
     except Exception:
-        data = {}
+        _preserve_unreadable(p)
+        return {"contacts": []}
     if not isinstance(data, dict) or not isinstance(data.get("contacts"), list):
-        data = {"contacts": []}
+        _preserve_unreadable(p)
+        return {"contacts": []}
     return data
 
 
+def _preserve_unreadable(p: Path) -> Optional[Path]:
+    """Keep one copy of an unreadable directory file, not one per load."""
+    try:
+        existing = list(p.parent.glob(f"{p.name}.corrupt-*"))
+        if existing:
+            return existing[0]
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup = p.with_name(f"{p.name}.corrupt-{stamp}")
+        shutil.copy2(p, backup)
+        return backup
+    except OSError:
+        return None
+
+
 def save(data: dict, path: Optional[Path] = None) -> None:
+    """Replace the saved contacts in one step, readable only by the user.
+
+    The file holds phone numbers. Writing it in place meant an interrupted
+    write left invalid JSON, which then read as an empty directory.
+    """
     p = Path(path or DEFAULT_PATH)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    fd, tmp = tempfile.mkstemp(dir=str(p.parent), prefix=f".{p.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp, p)
+        tmp = ""
+    finally:
+        if tmp and os.path.exists(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
 
 
 def diff_contacts(saved: List[dict], source: List[dict], source_name: str = "whatsapp") -> dict:
