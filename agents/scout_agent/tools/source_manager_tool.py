@@ -99,15 +99,17 @@ class SourceManagerTool:
                 except OSError:
                     pass
 
-    def set_user_field(self, field: str, sub_fields: List[str] = []) -> None:
+    def set_user_field(self, field: str, sub_fields: List[str] = []) -> bool:
+        """Save the field and say whether it was written."""
         self.data["user_field"] = field
         self.data["sub_fields"] = sub_fields
-        self._save()
+        return self._save()
 
     def get_user_field(self) -> Dict:
         return {"field": self.data.get("user_field", ""), "sub_fields": self.data.get("sub_fields", [])}
 
-    def set_interests_config(self, interests: List[str], max_topics: int = 20) -> None:
+    def set_interests_config(self, interests: List[str], max_topics: int = 20) -> bool:
+        """Save interests and max_topics. False means they were not written."""
         self.data["interests"] = [i.strip() for i in interests if i.strip()]
         max_topics_int = safe_int(max_topics, 20)
 
@@ -118,7 +120,7 @@ class SourceManagerTool:
             max_topics_int = 100
 
         self.data["max_topics"] = max_topics_int
-        self._save()
+        return self._save()
 
     def get_interests_config(self) -> Dict:
         try:
@@ -135,9 +137,9 @@ class SourceManagerTool:
             "max_topics": max_topics_int
         }
 
-    def set_interests(self, interests: List[str]) -> None:
+    def set_interests(self, interests: List[str]) -> bool:
         self.data["interests"] = [i.strip() for i in interests if i.strip()]
-        self._save()
+        return self._save()
 
     def get_interests(self) -> List[str]:
         return self.data.get("interests", [])
@@ -148,7 +150,8 @@ class SourceManagerTool:
             self.data["user_trusted"].append(domain)
             if domain in self.data["user_blocked"]:
                 self.data["user_blocked"].remove(domain)
-            self._save()
+            if not self._save():
+                return f"Could not save: {domain} was not added to trusted sources"
             return f"Added {domain} to trusted sources"
         return f"{domain} already trusted"
 
@@ -158,7 +161,8 @@ class SourceManagerTool:
             self.data["user_blocked"].append(domain)
             if domain in self.data["user_trusted"]:
                 self.data["user_trusted"].remove(domain)
-            self._save()
+            if not self._save():
+                return f"Could not save: {domain} was not added to blocked sources"
             return f"Added {domain} to blocked sources"
         return f"{domain} already blocked"
 
@@ -166,7 +170,8 @@ class SourceManagerTool:
         domain = self._clean_domain(domain)
         if domain in self.data["user_trusted"]:
             self.data["user_trusted"].remove(domain)
-            self._save()
+            if not self._save():
+                return f"Could not save: {domain} is still in trusted sources"
             return f"Removed {domain} from trusted"
         return f"{domain} not found in trusted"
 
@@ -174,7 +179,8 @@ class SourceManagerTool:
         domain = self._clean_domain(domain)
         if domain in self.data["user_blocked"]:
             self.data["user_blocked"].remove(domain)
-            self._save()
+            if not self._save():
+                return f"Could not save: {domain} is still in blocked sources"
             return f"Removed {domain} from blocked"
         return f"{domain} not found in blocked"
 
