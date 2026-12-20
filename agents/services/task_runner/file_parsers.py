@@ -44,13 +44,21 @@ def extract_text_from_file(path: str, max_chars: int = 20000) -> str:
                         res = ocr(arr)
                         if res:
                             texts.extend([t for (_, (t, score)) in res if t])
-                    except Exception:
-                        logger.exception("DeepDoc OCR failed on a PDF page for %s", path)
+                    except Exception as e:
+                        # The traceback can quote the page being read, and the path
+                        # can carry a person's name: log the kind and the error
+                        # category only.
+                        logger.error(
+                            "DeepDoc OCR failed on a PDF page (error category: %s)",
+                            type(e).__name__,
+                        )
                         continue
                 # cleanup temp outputs if any
                 return ("\n\n".join(texts))[:max_chars]
-            except Exception:
-                logger.exception("DeepDoc PDF OCR failed for %s", path)
+            except Exception as e:
+                logger.error(
+                    "DeepDoc PDF OCR failed (error category: %s)", type(e).__name__
+                )
                 return ""
 
         if ext in ('.docx', '.doc'):
@@ -59,8 +67,10 @@ def extract_text_from_file(path: str, max_chars: int = 20000) -> str:
                 doc = docx.Document(path)
                 paragraphs = [p.text for p in doc.paragraphs if p.text]
                 return ("\n\n".join(paragraphs))[:max_chars]
-            except Exception:
-                logger.exception("DOCX parsing failed for %s", path)
+            except Exception as e:
+                logger.error(
+                    "DOCX parsing failed (error category: %s)", type(e).__name__
+                )
                 return ""
 
         if ext in ('.png', '.jpg', '.jpeg', '.tiff', '.bmp'):
@@ -82,8 +92,10 @@ def extract_text_from_file(path: str, max_chars: int = 20000) -> str:
                     texts = [t for (_, (t, score)) in res if t]
                     return ("\n".join(texts))[:max_chars]
                 return ""
-            except Exception:
-                logger.exception("DeepDoc OCR failed for %s", path)
+            except Exception as e:
+                logger.error(
+                    "DeepDoc OCR failed (error category: %s)", type(e).__name__
+                )
                 return ""
 
         # Fallback: try binary decode
@@ -97,8 +109,10 @@ def extract_text_from_file(path: str, max_chars: int = 20000) -> str:
         except Exception:
             return ""
 
-    except Exception:
-        logger.exception("Unhandled parser error for %s", path)
+    except Exception as e:
+        logger.error(
+            "Unhandled parser error (error category: %s)", type(e).__name__
+        )
         return ""
 
 
