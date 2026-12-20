@@ -8,6 +8,7 @@ working on.
 """
 import asyncio
 import json
+import logging
 
 import pytest
 
@@ -125,3 +126,57 @@ def test_a_bad_token_still_refuses(monkeypatch):
 
     assert response.status_code == 400
     assert semantic.deleted == [], "nothing may be deleted without a valid token"
+
+
+# ── privacy of the failure paths ────────────────────────────────────────────
+# The provider's error text can quote the memory it was working on, so neither
+# the response nor the log may carry it, and the log must not carry a traceback.
+
+class ExplodingManager:
+    def __init__(self):
+        raise RuntimeError(SECRET)
+
+    collections = {}
+
+
+def _records(caplog):
+    return [r for r in caplog.records if r.name == "Rafiq.MemoryMaintenance"]
+
+
+def test_a_delete_failure_logs_no_exception_text_and_no_traceback(monkeypatch, caplog):
+    _patch(monkeypatch, FakeManager({
+        "rafiq_semantic": FakeCollection(fail_after=0),
+        "rafiq_episodic": FakeCollection(),
+        "rafiq_preferences": FakeCollection(),
+    }))
+
+    with caplog.at_level(logging.DEBUG, logger="Rafiq.MemoryMaintenance"):
+        asyncio.run(mmr.run(mmr.Run(action="purge", token="t")))
+
+    records = _records(caplog)
+    assert records, "the failure must still be logged"
+    record = records[-1]
+    assert record.exc_info is None, "no traceback may be attached"
+    assert "rafiq_semantic" in record.getMessage()
+    assert "RuntimeError" in record.getMessage(), "the error category is kept"
+    assert SECRET not in record.getMessage()
+
+
+def test_a_setup_failure_answers_a_fixed_message(monkeypatch, caplog):
+    monkeypatch.setattr(mmr, "_manager", lambda: (_ for _ in ()).throw(RuntimeError(SECRET)))
+
+    with caplog.at_level(logging.DEBUG, logger="Rafiq.MemoryMaintenance"):
+        preview_response = asyncio.run(mmr.preview(mmr.Preview(action="purge")))
+        run_response = asyncio.run(mmr.run(mmr.Run(action="purge", token="t")))
+
+    for response in (preview_response, run_response):
+        assert response.status_code == 503
+        body = json.loads(response.body)
+        assert body["error"] == "memory_unavailable"
+        assert body["detail"] == "The memory store did not answer. Nothing was changed."
+        assert SECRET not in response.body.decode("utf-8")
+
+    for record in _records(caplog):
+        assert record.exc_info is None, "no traceback may be attached"
+        assert SECRET not in record.getMessage()
+        assert "RuntimeError" in record.getMessage()
