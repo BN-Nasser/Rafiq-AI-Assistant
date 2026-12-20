@@ -167,37 +167,65 @@ async def list_task_plans():
 
 @router.post("/api/tasks/update")
 async def update_task_plan(request: Request):
-    """Updates the MD file with modified tasks structure."""
+    """Rewrite a plan's task list, keeping the plan's own history.
+
+    This used to rebuild the whole file: created_at was replaced with the
+    current time, approved_at was reset to null, every step went back to
+    pending and the execution log was emptied. Now the frontmatter is kept as
+    it is, a step that still exists keeps its status, and the log table is
+    carried over.
+    """
     data = await request.json()
     filepath = data.get("filepath")
     tasks = data.get("tasks", [])
-    
+
     if not filepath or not os.path.exists(filepath):
         return JSONResponse(status_code=404, content={"error": "Plan file not found"})
-    
+
     engine = TaskExecutionEngine()
-    
-    # Read existing frontmatter
     existing = engine.parse_md(filepath)
-    
-    # Regenerate the file content with updated tasks
-    from datetime import datetime as dt_mod
-    now_str = dt_mod.now().strftime("%Y-%m-%d %H:%M:%S")
-    
-    content = f"""---
-id: {existing.get('id', '')}
-title: {existing.get('title', '')}
-created_at: {now_str}
-status: {existing.get('status', 'pending')}
-approved_at: null
-channel: {existing.get('channel', 'web')}
----
 
-# {existing.get('title', '')}
+    with open(filepath, "r", encoding="utf-8") as f:
+        raw = f.read()
 
-## المهام
+    # Frontmatter, kept verbatim so created_at, status and approved_at survive.
+    frontmatter = ""
+    if raw.startswith("---"):
+        close = raw.find("\n---", 3)
+        if close != -1:
+            frontmatter = raw[3:close].strip("\n")
+    if not frontmatter:
+        from datetime import datetime as dt_mod
+        frontmatter = "\n".join([
+            f"id: {existing.get('id', '')}",
+            f"title: {existing.get('title', '')}",
+            f"created_at: {dt_mod.now().strftime('%Y-%m-%d %H:%M:%S')}",
+            "status: pending",
+            "approved_at: null",
+            f"channel: {existing.get('channel', 'web')}",
+        ])
 
-"""
+    # The headings the file already uses, so an Arabic plan stays Arabic.
+    tasks_heading = "## المهام" if "## المهام" in raw else "## Tasks"
+    log_heading = "## سجل التنفيذ" if "## سجل التنفيذ" in raw else "## Execution Log"
+
+    # Statuses of the steps that are still there, matched by title.
+    def _norm(value) -> str:
+        import re as _re
+        return _re.sub(r"^\s*\d+(\.\d+)*\.\s*", "", str(value or "")).strip()
+
+    prior = {}
+    for task in existing.get("tasks", []):
+        prior[_norm(task.get("title"))] = task.get("status", "pending")
+        for sub in task.get("subtasks", []):
+            prior[_norm(sub.get("title"))] = sub.get("status", "pending")
+
+    def _step_status(title) -> tuple[str, str]:
+        status = prior.get(_norm(title), "pending")
+        if status not in ("pending", "running", "done", "failed", "skipped"):
+            status = "pending"
+        return status, ("x" if status == "done" else " ")
+
     def attachments_comment(attachments):
         if not attachments:
             return ""
@@ -206,9 +234,11 @@ channel: {existing.get('channel', 'web')}
         except Exception:
             return ""
 
+    body = ""
     for task in tasks:
+        status, check = _step_status(task.get("title", "Untitled"))
         main_title = task.get("title", "Untitled")
-        content += f"- [ ] **{main_title}** `[pending]`{attachments_comment(task.get('attachments', []))}\n"
+        body += f"- [{check}] **{main_title}** `[{status}]`{attachments_comment(task.get('attachments', []))}\n"
         for sub in task.get("subtasks", []):
             if isinstance(sub, dict):
                 sub_title = sub.get("title", "")
@@ -216,19 +246,36 @@ channel: {existing.get('channel', 'web')}
             else:
                 sub_title = sub
                 sub_attachments = []
-            content += f"  - [ ] {sub_title} `[pending]`{attachments_comment(sub_attachments)}\n"
-        content += "\n"
+            sub_status, sub_check = _step_status(sub_title)
+            body += f"  - [{sub_check}] {sub_title} `[{sub_status}]`{attachments_comment(sub_attachments)}\n"
+        body += "\n"
 
-    content += """## سجل التنفيذ
+    # The log table as it stands, header and rows, so a run's history is kept.
+    lines = raw.splitlines()
+    log_section = ""
+    for i, line in enumerate(lines):
+        if line.strip() == log_heading:
+            log_section = "\n".join(lines[i:]).rstrip("\n") + "\n"
+            break
+    if not log_section:
+        log_section = (
+            f"{log_heading}\n\n"
+            "| Time | Task | Status |\n|-------|--------|--------|\n| — | — | — |\n"
+        )
 
-| الوقت | المهمة | الحالة |
-|-------|--------|--------|
-| — | — | — |
-"""
-    with open(filepath, 'w', encoding='utf-8') as f:
-        f.write(content)
-    
+    title = existing.get("title", "")
+    content = (
+        f"---\n{frontmatter}\n---\n\n"
+        f"# {title}\n\n"
+        f"{tasks_heading}\n\n"
+        f"{body}\n"
+        f"{log_section}"
+    )
+
+    engine._write_plan(filepath, content)
+
     return {"status": "success", "tasks": tasks}
+
 
 def plan_result_reply(result: dict, progress_log: list | None = None) -> str:
     """Summary of a plan run that says what really happened.
@@ -290,10 +337,31 @@ async def approve_task_plan(request: Request, background_tasks: BackgroundTasks)
                 "data": json.dumps({"step": title, "status": status, "current_action": msg})
             })
         
-        result = await engine.execute(filepath, on_step_done)
+        try:
+            result = await engine.execute(filepath, on_step_done)
+        except Exception as e:
+            # A run that raises used to leave the job on "running" for ever, so
+            # the UI polled a job that would never finish and showed nothing.
+            logger.exception("Task plan run failed")
+            jobs[jid]["status"] = "failed"
+            jobs[jid]["reply"] = (
+                "⚠️ **Task Plan Stopped**\n\n"
+                f"The run stopped with an error after {len(progress_log)} step(s): {e}\n\n"
+                "The plan file shows what ran before the error."
+            )
+            jobs[jid]["state"] = {
+                "intent": "task_execution",
+                "filepath": filepath,
+                "error": str(e),
+            }
+            jobs[jid]["events"].append({
+                "event": "error",
+                "data": json.dumps({"error": str(e)}),
+            })
+            return
 
         reply = plan_result_reply(result, progress_log)
-        
+
         jobs[jid]["status"] = "completed"
         jobs[jid]["reply"] = reply
         jobs[jid]["state"] = {"intent": "task_execution", "filepath": filepath}
