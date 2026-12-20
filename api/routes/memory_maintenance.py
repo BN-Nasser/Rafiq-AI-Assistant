@@ -72,10 +72,28 @@ async def run(body: Run):
     if why:
         return _err(why, "Preview again.", 400)
     removed = {}
+    errors = {}
     for key, items in hits.items():
         ids = [i["id"] for i in items]
         if not ids:
             continue
-        m.collections[key].delete(ids=ids)
+        try:
+            m.collections[key].delete(ids=ids)
+        except Exception as e:
+            # One layer failing must not stop the others, and it must not be
+            # reported as a clean run: the user needs to know which layers were
+            # actually emptied and which were not.
+            errors[key] = f"{type(e).__name__}: {e}"[:200]
+            continue
         removed[key] = len(ids)
-    return {"action": body.action, "removed": sum(removed.values()), "per_layer": removed}
+
+    result = {
+        "action": body.action,
+        "removed": sum(removed.values()),
+        "per_layer": removed,
+    }
+    if errors:
+        result["status"] = "partial"
+        result["errors"] = errors
+        return JSONResponse(result, status_code=500)
+    return result
