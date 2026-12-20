@@ -167,13 +167,14 @@ async def list_task_plans():
 
 @router.post("/api/tasks/update")
 async def update_task_plan(request: Request):
-    """Rewrite a plan's task list, keeping the plan's own history.
+    """Rewrite a plan's task list as unrun, unapproved work.
 
-    This used to rebuild the whole file: created_at was replaced with the
-    current time, approved_at was reset to null, every step went back to
-    pending and the execution log was emptied. Now the frontmatter is kept as
-    it is, a step that still exists keeps its status, and the log table is
-    carried over.
+    A saved edit is new work: the plan goes back to pending, the approval
+    timestamp is cleared and every step goes back to pending. Nothing about
+    which steps used to be done is carried over - not by title and not by
+    position - because a saved edit may point an old title at different work.
+    What the file keeps is its history: the id, created_at and channel, the
+    execution log rows, and each step's attachments.
     """
     data = await request.json()
     filepath = data.get("filepath")
@@ -188,43 +189,45 @@ async def update_task_plan(request: Request):
     with open(filepath, "r", encoding="utf-8") as f:
         raw = f.read()
 
-    # Frontmatter, kept verbatim so created_at, status and approved_at survive.
-    frontmatter = ""
+    # Creation metadata is kept; execution state and approval are reset.
+    frontmatter_lines = []
     if raw.startswith("---"):
         close = raw.find("\n---", 3)
         if close != -1:
-            frontmatter = raw[3:close].strip("\n")
-    if not frontmatter:
+            frontmatter_lines = raw[3:close].strip("\n").splitlines()
+
+    kept = []
+    saw_status = False
+    saw_approved = False
+    for line in frontmatter_lines:
+        if line.startswith("status:"):
+            kept.append("status: pending")
+            saw_status = True
+        elif line.startswith("approved_at:"):
+            kept.append("approved_at: null")
+            saw_approved = True
+        else:
+            kept.append(line)
+
+    if not kept:
         from datetime import datetime as dt_mod
-        frontmatter = "\n".join([
+        kept = [
             f"id: {existing.get('id', '')}",
             f"title: {existing.get('title', '')}",
             f"created_at: {dt_mod.now().strftime('%Y-%m-%d %H:%M:%S')}",
             "status: pending",
             "approved_at: null",
             f"channel: {existing.get('channel', 'web')}",
-        ])
+        ]
+    else:
+        if not saw_status:
+            kept.append("status: pending")
+        if not saw_approved:
+            kept.append("approved_at: null")
 
     # The headings the file already uses, so an Arabic plan stays Arabic.
     tasks_heading = "## المهام" if "## المهام" in raw else "## Tasks"
     log_heading = "## سجل التنفيذ" if "## سجل التنفيذ" in raw else "## Execution Log"
-
-    # Statuses of the steps that are still there, matched by title.
-    def _norm(value) -> str:
-        import re as _re
-        return _re.sub(r"^\s*\d+(\.\d+)*\.\s*", "", str(value or "")).strip()
-
-    prior = {}
-    for task in existing.get("tasks", []):
-        prior[_norm(task.get("title"))] = task.get("status", "pending")
-        for sub in task.get("subtasks", []):
-            prior[_norm(sub.get("title"))] = sub.get("status", "pending")
-
-    def _step_status(title) -> tuple[str, str]:
-        status = prior.get(_norm(title), "pending")
-        if status not in ("pending", "running", "done", "failed", "skipped"):
-            status = "pending"
-        return status, ("x" if status == "done" else " ")
 
     def attachments_comment(attachments):
         if not attachments:
@@ -236,9 +239,8 @@ async def update_task_plan(request: Request):
 
     body = ""
     for task in tasks:
-        status, check = _step_status(task.get("title", "Untitled"))
         main_title = task.get("title", "Untitled")
-        body += f"- [{check}] **{main_title}** `[{status}]`{attachments_comment(task.get('attachments', []))}\n"
+        body += f"- [ ] **{main_title}** `[pending]`{attachments_comment(task.get('attachments', []))}\n"
         for sub in task.get("subtasks", []):
             if isinstance(sub, dict):
                 sub_title = sub.get("title", "")
@@ -246,11 +248,10 @@ async def update_task_plan(request: Request):
             else:
                 sub_title = sub
                 sub_attachments = []
-            sub_status, sub_check = _step_status(sub_title)
-            body += f"  - [{sub_check}] {sub_title} `[{sub_status}]`{attachments_comment(sub_attachments)}\n"
+            body += f"  - [ ] {sub_title} `[pending]`{attachments_comment(sub_attachments)}\n"
         body += "\n"
 
-    # The log table as it stands, header and rows, so a run's history is kept.
+    # The log table as it stands, header and rows: a run's history is kept.
     lines = raw.splitlines()
     log_section = ""
     for i, line in enumerate(lines):
@@ -265,7 +266,7 @@ async def update_task_plan(request: Request):
 
     title = existing.get("title", "")
     content = (
-        f"---\n{frontmatter}\n---\n\n"
+        f"---\n" + "\n".join(kept) + f"\n---\n\n"
         f"# {title}\n\n"
         f"{tasks_heading}\n\n"
         f"{body}\n"
