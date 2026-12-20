@@ -36,6 +36,9 @@ class UserProfile:
     }
 
     def load(self, user_id: str = "default") -> dict:
+        # True when the profile could not be read at all. Saving then would
+        # replace the stored profile with these defaults, so save() refuses.
+        self._load_failed = False
         from database.connection import SessionLocal
         from database.models import UserProfile as ProfileModel
         
@@ -55,19 +58,34 @@ class UserProfile:
             
             return dict(self.PROFILE_SCHEMA)
         except Exception as e:
+            self._load_failed = True
             import logging
-            logging.getLogger(__name__).debug(f"DB Load: {e}. Using default profile.")
+            logging.getLogger(__name__).warning(
+                f"Profile could not be read ({e}); using defaults in memory and "
+                f"refusing to save over the stored profile."
+            )
             return dict(self.PROFILE_SCHEMA)
         finally:
             db.close()
 
-    def save(self, profile: dict, user_id: str = "default"):
+    def save(self, profile: dict, user_id: str = "default") -> bool:
+        """Store the profile. False means it was not written."""
+        import logging
+        logger = logging.getLogger(__name__)
+
+        if getattr(self, "_load_failed", False):
+            logger.error(
+                "Refusing to save the profile: it could not be read, so this copy "
+                "is defaults and would replace the stored one."
+            )
+            return False
+
         from database.connection import SessionLocal
         from database.models import UserProfile as ProfileModel
         from datetime import datetime
-        
+
         profile["last_updated"] = datetime.now().isoformat()
-        
+
         db = SessionLocal()
         try:
             db_profile = db.query(ProfileModel).filter(ProfileModel.user_id == user_id).first()
@@ -77,18 +95,20 @@ class UserProfile:
                 db_profile = ProfileModel(user_id=user_id, profile_data=profile)
                 db.add(db_profile)
             db.commit()
+            return True
         except Exception as e:
             db.rollback()
-            import logging
-            logging.getLogger(__name__).warning(f"DB Save failed: {e}")
+            logger.warning(f"DB Save failed: {e}")
+            return False
         finally:
             db.close()
 
-    def update_field(self, key: str, value):
+    def update_field(self, key: str, value) -> bool:
         profile = self.load()
         if key in profile:
             profile[key] = value
-            self.save(profile)
+            return self.save(profile)
+        return False
 
     def extract_and_update(self, text: str) -> dict:
         """
