@@ -54,9 +54,17 @@ async def update_profile(
         profile["personality"] = personality
         changed = True
     
-    if changed:
-        profile_mgr.save(profile)
-    
+    if changed and not profile_mgr.save(profile):
+        # The profile is injected into every prompt, so a save that did not
+        # happen has to be reported, not answered with "updated".
+        return JSONResponse(
+            status_code=500,
+            content={
+                "status": "error",
+                "error": "The profile could not be saved. Nothing was changed.",
+            },
+        )
+
     return {
         "status": "updated" if changed else "no_change",
         "nickname": profile.get("nickname", ""),
