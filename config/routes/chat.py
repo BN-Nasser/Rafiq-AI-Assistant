@@ -271,7 +271,23 @@ async def chat_endpoint(
 @router.get("/api/status/{job_id}")
 async def get_status(job_id: str):
     if job_id not in jobs:
-        return JSONResponse(status_code=404, content={"error": "Job not found"})
+        # The stream, not a bare 404: the page listens with EventSource, which
+        # cannot read a JSON error body, so an unknown job (a restart wipes the
+        # job table) used to look like a silent failure with no words for it.
+        async def unknown_job():
+            yield {
+                "event": "done",
+                "data": json.dumps({
+                    "reply": (
+                        "⚠️ **Run not found**\n\n"
+                        "The server no longer knows about this run, most likely because it "
+                        "restarted. The plan file shows what ran before that."
+                    ),
+                    "state": {},
+                }),
+            }
+
+        return EventSourceResponse(unknown_job())
         
     async def event_generator():
         last_yielded_idx = 0
@@ -294,7 +310,10 @@ async def get_status(job_id: str):
                     yield events[last_yielded_idx]
                     last_yielded_idx += 1
                 
-            if status == "completed":
+            if status in ("completed", "failed"):
+                # "failed" is a finished run too (the task runner sets it when a
+                # run raises). It used to fall through both branches, so the
+                # stream never closed and the page kept showing "Executing...".
                 yield {
                     "event": "done",
                     "data": json.dumps({
