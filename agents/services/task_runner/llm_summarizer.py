@@ -23,7 +23,9 @@ def summarize_with_llm(text: str, prompt_prefix: Optional[str] = None, max_token
         if response and isinstance(response, str) and response.strip():
             return response.strip()
     except Exception as e:
-        logger.exception("LLM summarization failed: %s", e)
+        # The exception text and traceback can carry the document being
+        # summarized; only the category is logged.
+        logger.error("LLM summarization failed (error category: %s)", type(e).__name__)
 
     # Fallback: simple heuristic
     short = text.strip()[:800]
