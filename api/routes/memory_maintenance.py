@@ -54,7 +54,17 @@ async def preview(body: Preview):
         layers, totals = _read(m)
         hits = mm.plan(body.action, layers, _ttls())
     except Exception as e:
-        return _err("memory_unavailable", f"{type(e).__name__}: {e}"[:200], 503)
+        # The provider's own text can quote the memory it was reading, so only
+        # its category goes to the log and the user gets a fixed sentence.
+        logger.error(
+            "memory maintenance: %s could not read memory (error category: %s)",
+            body.action, type(e).__name__,
+        )
+        return _err(
+            "memory_unavailable",
+            "The memory store did not answer. Nothing was changed.",
+            503,
+        )
     return mm.make_preview(body.action, hits, totals)
 
 
@@ -67,7 +77,17 @@ async def run(body: Run):
         layers, _ = _read(m)
         hits = mm.plan(body.action, layers, _ttls())
     except Exception as e:
-        return _err("memory_unavailable", f"{type(e).__name__}: {e}"[:200], 503)
+        # The provider's own text can quote the memory it was reading, so only
+        # its category goes to the log and the user gets a fixed sentence.
+        logger.error(
+            "memory maintenance: %s could not read memory (error category: %s)",
+            body.action, type(e).__name__,
+        )
+        return _err(
+            "memory_unavailable",
+            "The memory store did not answer. Nothing was changed.",
+            503,
+        )
     why = mm.check_token(body.action, hits, body.token)
     if why == "memory_changed":
         return _err("memory_changed", "Memory changed. Preview again.", 409)
@@ -81,13 +101,17 @@ async def run(body: Run):
             continue
         try:
             m.collections[key].delete(ids=ids)
-        except Exception:
+        except Exception as e:
             # Stop here: after one layer fails the store is in an unknown state,
             # so the layers after it are not touched. The exception text is not
-            # sent back - it can quote the memory it was working on - but the
-            # answer still says exactly what is known: what was removed, which
-            # layer failed with an uncertain outcome, and what was never tried.
-            logger.exception("memory maintenance: delete failed for layer %s", key)
+            # sent back and not logged with a traceback - both can quote the
+            # memory the call was working on - but the answer still says exactly
+            # what is known: what was removed, which layer failed with an
+            # uncertain outcome, and what was never tried.
+            logger.error(
+                "memory maintenance: delete failed for layer %s (error category: %s)",
+                key, type(e).__name__,
+            )
             return JSONResponse(
                 {
                     "action": body.action,
