@@ -1,10 +1,12 @@
 """POST /api/memory/maintenance/preview and /run: Purge and Compact, with a preview first."""
+import logging
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from utils import memory_maintenance as mm
 
+logger = logging.getLogger("Rafiq.MemoryMaintenance")
 router = APIRouter(prefix="/api/memory/maintenance", tags=["memory"])
 READ_LIMIT = 5000
 
@@ -72,28 +74,35 @@ async def run(body: Run):
     if why:
         return _err(why, "Preview again.", 400)
     removed = {}
-    errors = {}
-    for key, items in hits.items():
-        ids = [i["id"] for i in items]
+    order = list(hits.keys())
+    for pos, key in enumerate(order):
+        ids = [i["id"] for i in hits[key]]
         if not ids:
             continue
         try:
             m.collections[key].delete(ids=ids)
-        except Exception as e:
-            # One layer failing must not stop the others, and it must not be
-            # reported as a clean run: the user needs to know which layers were
-            # actually emptied and which were not.
-            errors[key] = f"{type(e).__name__}: {e}"[:200]
-            continue
+        except Exception:
+            # Stop here: after one layer fails the store is in an unknown state,
+            # so the layers after it are not touched. The exception text is not
+            # sent back - it can quote the memory it was working on - but the
+            # answer still says exactly what is known: what was removed, which
+            # layer failed with an uncertain outcome, and what was never tried.
+            logger.exception("memory maintenance: delete failed for layer %s", key)
+            return JSONResponse(
+                {
+                    "action": body.action,
+                    "status": "partial",
+                    "removed": sum(removed.values()),
+                    "per_layer": removed,
+                    "failed": {"layer": key, "outcome": "uncertain"},
+                    "not_attempted": [k for k in order[pos + 1:] if hits.get(k)],
+                },
+                status_code=500,
+            )
         removed[key] = len(ids)
 
-    result = {
+    return {
         "action": body.action,
         "removed": sum(removed.values()),
         "per_layer": removed,
     }
-    if errors:
-        result["status"] = "partial"
-        result["errors"] = errors
-        return JSONResponse(result, status_code=500)
-    return result
