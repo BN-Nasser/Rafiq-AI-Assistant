@@ -14,6 +14,7 @@ import hmac
 import json
 import os
 import re
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -214,7 +215,21 @@ def set_paused(value: bool, path: Optional[Path] = None) -> bool:
     except Exception:
         data = {}
     data["paused"] = bool(value)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, p)
+
+    # Unique temp name and fsync: two switches flipped at once must not share a
+    # file, and an interrupted write must not leave a truncated settings file.
+    fd, tmp = tempfile.mkstemp(dir=str(p.parent), prefix=f".{p.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, p)
+        tmp = ""
+    finally:
+        if tmp and os.path.exists(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
     return data["paused"]
