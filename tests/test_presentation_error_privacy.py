@@ -71,7 +71,12 @@ def test_a_render_failure_says_nothing_about_the_deck(monkeypatch, caplog):
         ))
 
     assert response.status_code == 500
-    assert json.loads(response.body)["error"] == "The presentation could not be rendered. Nothing was saved."
+    message = json.loads(response.body)["error"]
+    assert message == "The presentation could not be rendered."
+    # A render can fail after a file was written (the temp markdown, or part of
+    # the output), so the reply must not claim that nothing was saved.
+    assert "saved" not in message.lower()
+    assert "nothing" not in message.lower()
     assert SECRET not in response.body.decode("utf-8")
     for record in _records(caplog):
         assert record.exc_info is None
@@ -92,3 +97,11 @@ def test_a_working_preview_and_render_are_unchanged(monkeypatch):
         )
     ))
     assert rendered["path"] == "/tmp/deck.pptx"
+
+
+def test_the_render_message_claims_nothing_about_files():
+    """Pins the wording: a failed render may have left a file behind."""
+    import inspect
+    source = inspect.getsource(pres_route.presentation_render)
+    assert "could not be rendered." in source
+    assert "Nothing was saved" not in source
