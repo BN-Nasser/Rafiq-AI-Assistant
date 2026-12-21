@@ -13,6 +13,7 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
+from utils.atomic_json import write_json_atomic
 CONFIG_PATH = BASE_DIR / "config" / "config.json"
 ENV_DIR = BASE_DIR / "config" / "envs"
 SERVICES_ENV = ENV_DIR / "services.env"
@@ -45,9 +46,14 @@ def load_config():
     return {"model_config": {}}
 
 def save_config(config):
-    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump(config, f, indent=4)
+    """Replace config.json in one step.
+
+    The wizard and the app both read this file, and it holds the model mode,
+    the provider and the API key. Writing it in place meant an interrupted
+    write left it truncated, and every later start failed to read the app's own
+    config.
+    """
+    write_json_atomic(CONFIG_PATH, config, indent=4)
 
 def save_env(key, value):
     """Write one credential to the env file the app loads.
@@ -221,9 +227,14 @@ def step_4(config):
 
 # ─── Step 5: Finalize ────────────────────────────────────────────
 def step_5():
-    SETUP_FILE.parent.mkdir(parents=True, exist_ok=True)
-    with open(SETUP_FILE, "w", encoding="utf-8") as f:
-        json.dump({"status": "complete", "date": time.strftime("%Y-%m-%d %H:%M:%S")}, f)
+    # The web app reads this marker to decide whether onboarding is done, and a
+    # truncated marker reads as "not done". Replace it in one step, and only
+    # print the completion banner once the file is on disk.
+    write_json_atomic(
+        SETUP_FILE,
+        {"status": "complete", "date": time.strftime("%Y-%m-%d %H:%M:%S")},
+        indent=None,
+    )
     
     print(f"""
 {G}{'='*50}
