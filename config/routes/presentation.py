@@ -42,9 +42,12 @@ async def presentation_render(req: PresentationRenderRequest):
         return result
     except Exception as e:
         logger.error("Presentation render failed (error category: %s)", type(e).__name__)
+        # No "nothing was saved" here: a render can fail after MarpTool wrote a
+        # temp markdown, or after marp wrote part of the output, so the reply
+        # says only what is certain.
         return JSONResponse(
             status_code=500,
-            content={"error": "The presentation could not be rendered. Nothing was saved."},
+            content={"error": "The presentation could not be rendered."},
         )
 
 @router.get("/api/presentation/download/{filename}")
