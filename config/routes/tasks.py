@@ -157,13 +157,33 @@ async def commit_project(request: Request):
 
 @router.get("/api/tasks/list")
 async def list_task_plans():
+    """Every plan the user has, even when one of them cannot be read.
+
+    One unreadable file used to raise and take the whole list with it, so a
+    single bad file hid every plan. Such a file is now counted and skipped.
+    """
     engine = TaskExecutionEngine()
-    files = [f for f in os.listdir(engine.tasks_dir) if f.endswith('.md')]
+    try:
+        files = [f for f in os.listdir(engine.tasks_dir) if f.endswith('.md')]
+    except OSError as e:
+        logger.error("task plans could not be listed (error category: %s)", type(e).__name__)
+        return {"plans": [], "unreadable": 0}
+
     plans = []
+    unreadable = 0
     for f in sorted(files, reverse=True):
-        data = engine.parse_md(os.path.join(engine.tasks_dir, f))
+        try:
+            data = engine.parse_md(os.path.join(engine.tasks_dir, f))
+        except Exception as e:
+            logger.error("a task plan could not be read (error category: %s)", type(e).__name__)
+            unreadable += 1
+            continue
+        if not data:
+            unreadable += 1
+            continue
         plans.append(data)
-    return {"plans": plans}
+
+    return {"plans": plans, "unreadable": unreadable}
 
 @router.post("/api/tasks/update")
 async def update_task_plan(request: Request):
