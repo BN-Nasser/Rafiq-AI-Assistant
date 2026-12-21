@@ -8,11 +8,16 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import List, Optional
 import json
+import logging
 import os
+import shutil
 import tempfile
+from datetime import datetime
 import httpx
 from utils import contact_groups as cg
 from utils import contact_directory as cdir
+
+logger = logging.getLogger("Rafiq.WhatsAppAPI")
 
 router = APIRouter(prefix="/api/whatsapp", tags=["whatsapp"])
 
@@ -26,14 +31,62 @@ def _ensure_data_dir():
 
 
 def _load_whitelist() -> dict:
+    """The user's broadcast groups, with their permissions.
+
+    A file that cannot be read as groups is the user's data, not garbage: it is
+    kept beside the file as .corrupt-<timestamp> before anything new is written,
+    and the reply says a copy was set aside. A file that cannot be read at all
+    stops the request instead of starting from an empty list, so a permissions
+    file that was never seen is never overwritten.
+    """
     _ensure_data_dir()
-    if os.path.exists(WHITELIST_FILE):
+    if not os.path.exists(WHITELIST_FILE):
+        return {"groups": []}
+
+    try:
         with open(WHITELIST_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        # old files: add stable ids and permission flags (both OFF), keep every other field
-        data["groups"] = [cg.normalize_group(g) for g in data.get("groups", [])]
-        return data
-    return {"groups": []}
+            raw = f.read()
+    except OSError as e:
+        logger.error(
+            "whatsapp groups could not be read (error category: %s)", type(e).__name__
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="The WhatsApp group settings could not be read, so nothing was changed.",
+        )
+
+    problem = ""
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        data = None
+        problem = "not valid JSON"
+    else:
+        if not isinstance(data, dict):
+            problem = "not a groups object"
+
+    if problem:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup = f"{WHITELIST_FILE}.corrupt-{stamp}"
+        try:
+            shutil.copy2(WHITELIST_FILE, backup)
+        except OSError as e:
+            logger.error(
+                "whatsapp groups file is %s and could not be kept aside (error category: %s)",
+                problem, type(e).__name__,
+            )
+            raise HTTPException(
+                status_code=503,
+                detail="The WhatsApp group settings could not be read, so nothing was changed.",
+            )
+        logger.error(
+            "whatsapp groups file is %s; kept a copy and started from no groups", problem
+        )
+        return {"groups": [], "recovered": True}
+
+    # old files: add stable ids and permission flags (both OFF), keep every other field
+    data["groups"] = [cg.normalize_group(g) for g in data.get("groups", [])]
+    return data
 
 
 def _save_whitelist(data: dict):
