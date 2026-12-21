@@ -1,11 +1,36 @@
 from pathlib import Path
 import json
+import os
+import tempfile
 from datetime import datetime
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 router = APIRouter()
+
+
+def _write_marker(path: Path, data: dict) -> None:
+    """Replace the setup marker in one step.
+
+    Writing it in place meant an interrupted write left a truncated marker, and
+    the status endpoint reads a truncated marker as "onboarding not done", which
+    sends the user back through setup.
+    """
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        tmp = ""
+    finally:
+        if tmp and os.path.exists(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
 
 
 def _setup_file() -> Path:
@@ -45,8 +70,7 @@ async def complete_onboarding():
                 # An unreadable marker is replaced by a valid one below.
                 pass
 
-    with open(setup_file, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
+    _write_marker(setup_file, data)
 
     return {"status": "success"}
 
