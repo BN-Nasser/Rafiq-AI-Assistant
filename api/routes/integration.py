@@ -111,13 +111,29 @@ class ConfigUpdate(BaseModel):
 
 @router.post("/save-config")
 async def api_integrations_save_config(update: ConfigUpdate):
-    """Saves credentials for a specific platform to services.env."""
+    """Saves credentials for a specific platform to services.env.
+
+    All the keys go in one write. Writing them one by one meant a failure on a
+    later key left the earlier ones saved, while the reply said only "error" -
+    the page could not tell a half-saved configuration from a failed one. The
+    exception text is not sent back: it is a credential file.
+    """
+    from utils.env_store import write_values
+
     try:
-        for key, value in update.config.items():
-            update_env_variable(key, value)
-        return {"status": "success", "message": f"Configuration for {update.platform} updated."}
-    except Exception as e:
-        return {"status": "error", "message": str(e)}
+        written = write_values(dict(update.config or {}))
+    except (ValueError, OSError) as e:
+        logger.error(
+            "Integration config for %s was not saved (error category: %s)",
+            update.platform, type(e).__name__,
+        )
+        return {"status": "error", "message": "The configuration was not saved."}
+
+    return {
+        "status": "success",
+        "message": f"Configuration for {update.platform} updated.",
+        "saved": list(written),
+    }
 
 @router.get("/google/login")
 async def api_integrations_google_login():
