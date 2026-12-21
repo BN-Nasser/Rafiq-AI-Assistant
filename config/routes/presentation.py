@@ -25,8 +25,13 @@ async def presentation_preview(req: PresentationPreviewRequest):
         result = await agent.generate_presentation(req.user_request)
         return result
     except Exception as e:
-        logger.error(f"Presentation preview error: {e}")
-        return JSONResponse(status_code=500, content={"error": str(e)})
+        # The generator's exception can quote the request it was rendering, so
+        # only the category is logged and the user gets a fixed sentence.
+        logger.error("Presentation preview failed (error category: %s)", type(e).__name__)
+        return JSONResponse(
+            status_code=500,
+            content={"error": "The presentation could not be built. Nothing was saved."},
+        )
 
 @router.post("/api/presentation/render")
 async def presentation_render(req: PresentationRenderRequest):
@@ -36,8 +41,11 @@ async def presentation_render(req: PresentationRenderRequest):
         result = agent.render_final(req.slides_json, req.template, req.export_format)
         return result
     except Exception as e:
-        logger.error(f"Presentation render error: {e}")
-        return JSONResponse(status_code=500, content={"error": str(e)})
+        logger.error("Presentation render failed (error category: %s)", type(e).__name__)
+        return JSONResponse(
+            status_code=500,
+            content={"error": "The presentation could not be rendered. Nothing was saved."},
+        )
 
 @router.get("/api/presentation/download/{filename}")
 async def presentation_download(filename: str):
