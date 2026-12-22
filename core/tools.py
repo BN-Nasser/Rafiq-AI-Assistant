@@ -50,12 +50,12 @@ class ToolRegistry:
         spec = self.get(name)
         return self.policy.decide(spec.name, declared=spec.risk)
 
-    def run(self, name: str, **kwargs: Any) -> Any:
+    def run(self, name: str, *, approved: bool = False, **kwargs: Any) -> Any:
         """Run a tool only if policy allows; ASK/DENY raise PermissionError
         so callers surface an approval prompt instead of executing."""
         spec = self.get(name)
         decision = self.decision_for(name)
-        if decision is not Decision.ALLOW:
+        if decision is not Decision.ALLOW and not approved:
             raise PermissionError(
                 f"tool {name!r} needs approval (risk={spec.risk.value})")
         if spec.handler is None:

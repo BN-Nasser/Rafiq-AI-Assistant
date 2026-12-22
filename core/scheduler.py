@@ -9,6 +9,7 @@ with the existing cron service.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import os
 from datetime import datetime, time
 
 
@@ -50,6 +51,12 @@ class ProactivePlanner:
             return False
         self._seen.add(stamp)
         return True
+
+
+def proactive_enabled(env=None) -> bool:
+    """Proactive checks are opt-in: RAFIQ_PROACTIVE=1 enables them."""
+    env = os.environ if env is None else env
+    return str(env.get("RAFIQ_PROACTIVE", "")).strip().lower() in ("1", "true", "yes")
 
 
 def default_checks() -> list[ProactiveCheck]:
