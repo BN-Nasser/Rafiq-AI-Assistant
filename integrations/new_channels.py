@@ -126,7 +126,7 @@ async def start_slack_bot(config: Dict[str, Any]):
         # Authorization: only configured user IDs may drive the assistant.
         # Fail closed: with SLACK_ALLOWED_USER_IDS unset, ignore everyone.
         if sender_id not in _allowed_ids("SLACK_ALLOWED_USER_IDS"):
-            logger.warning(f"Slack: Blocked message from unauthorized user ID: {sender_id}")
+            logger.warning("Slack: Blocked a message from an unauthorized user")
             return
 
         from graph.state_factory import create_initial_state
