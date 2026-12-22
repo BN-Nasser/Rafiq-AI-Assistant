@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VENDORED = ("agents/file_agent/tools/libs", "desktop_ui")  # desktop_ui ships its own requirements.txt
-LOCAL = {"agents", "api", "config", "database", "external", "graph",
+LOCAL = {"agents", "api", "config", "database", "external", "graph", "core",
          "integrations", "services", "ui", "utils", "run", "sitecustomize", "tests", "conftest"}
 MODULE_TO_DIST = {
     "yaml": "pyyaml", "dotenv": "python-dotenv", "docx": "python-docx",
