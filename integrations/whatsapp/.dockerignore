@@ -1,0 +1,8 @@
+# WhatsApp session data is a login credential — never bake it in.
+.wwebjs_auth/
+.wwebjs_cache/
+node_modules/
+*.log
+.env
+.env.*
+!.env.example
