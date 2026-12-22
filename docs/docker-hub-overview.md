@@ -80,6 +80,12 @@ volumes:
 
 The default run is self-contained: SQLite + local Chroma in the `rafiq-data` volume. MySQL, Redis, and a standalone Chroma server are opt-in Compose profiles in the repo.
 
+## Your keys stay on your machine
+
+The installer (`bash install.sh` / `install.ps1` from the GitHub repo) optionally asks for your main keys with **hidden input** — one AI provider key, your WhatsApp owner number, a Telegram bot token; Enter skips, `--no-prompt` disables the questions. Or edit the local `.env` yourself.
+
+Keys are written **only** into your local `.env` (`chmod 600`). Compose injects it at runtime; nothing is baked into this image. The repository and these public images contain no keys: `.env` is gitignored and dockerignored, and the release smoke test fails if a secret file is ever found inside the image. Never share or commit your `.env`.
+
 ## Configuration
 
 Copy `.env.example` from the repo to `.env`. Every key is optional, but Rafiq needs at least one model: an API key below, or a local Ollama model. Leave a key empty to keep that feature off. Never commit or share your real `.env`.
