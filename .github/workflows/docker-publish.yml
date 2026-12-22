@@ -108,9 +108,26 @@ jobs:
           cache-from: type=gha,scope=rafiq-whatsapp
           cache-to: type=gha,mode=max,scope=rafiq-whatsapp
 
+  overview:
+    name: Docker Hub overview (before any push)
+    needs: smoke
+    if: >
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create repositories with premium overview and verify
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_NAMESPACE: bnnasser
+        run: python3 scripts/update_dockerhub_overview.py
+
   publish:
     name: Publish ${{ matrix.name }}
-    needs: smoke
+    needs: [smoke, overview]
     if: >-
       startsWith(github.ref, 'refs/tags/v') ||
       (github.event_name == 'workflow_dispatch' && inputs.publish)
