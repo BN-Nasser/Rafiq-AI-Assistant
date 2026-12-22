@@ -1,0 +1,23 @@
+# Full Conda environment for Rafiq (Python 3.11).
+#   conda env create -f environment.yml   # first time
+#   conda env update -f environment.yml --prune
+#   conda activate rafiq
+# The installer (bash install.sh --conda) does this for you.
+name: rafiq
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.11
+  - pip
+  # System tools the Python packages shell out to:
+  #   ffmpeg   -> pydub / voice notes
+  #   tesseract-> pytesseract OCR
+  #   poppler  -> pdfplumber / PDF rendering helpers
+  - ffmpeg
+  - tesseract
+  - poppler
+  # Node.js runs the WhatsApp bridge (integrations/whatsapp/server.js)
+  - nodejs>=20,<23
+  - pip:
+      - -r requirements.lock.txt
