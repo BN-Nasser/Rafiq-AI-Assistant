@@ -1,0 +1,181 @@
+# Build, smoke-test and (on release) publish Rafiq's public Docker images.
+#
+#   bnnasser/rafiq-ai-assistant        :latest / :<version>   (runtime)
+#                                      :full   / :<version>-full (browser)
+#   bnnasser/rafiq-whatsapp-bridge     :latest / :<version>
+#
+# Publishing happens ONLY on a v* tag or a manual dispatch with
+# publish=true. Required repository secrets (Settings > Secrets):
+#   DOCKERHUB_USERNAME  e.g. bnnasser
+#   DOCKERHUB_TOKEN     Docker Hub access token (not the password)
+# Images are public: anyone can pull and inspect them. The smoke job
+# fails the release if a secret file is found inside the app image.
+name: Docker publish
+
+"on":
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to Docker Hub after tests pass"
+        type: boolean
+        default: false
+      version:
+        description: "Version tag (e.g. 2.0.0); empty = latest only"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NAMESPACE: bnnasser
+
+jobs:
+  smoke:
+    name: Build + smoke test (no publish)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Refuse secret files in the build context
+        run: |
+          set -euo pipefail
+          # .dockerignore should exclude these; fail loudly if the
+          # checkout itself carries them so nobody "fixes" it by
+          # weakening .dockerignore later.
+          for f in .env config/config.json; do
+            if [ -f "$f" ]; then echo "::error::$f must never be committed"; exit 1; fi
+          done
+          if ls config/envs/*.env >/dev/null 2>&1; then
+            echo "::error::config/envs/*.env must never be committed"; exit 1
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build app image (runtime)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          load: true
+          tags: rafiq-smoke:local
+          cache-from: type=gha,scope=rafiq-runtime
+          cache-to: type=gha,mode=max,scope=rafiq-runtime
+
+      - name: No secrets inside the image
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint sh rafiq-smoke:local -c '
+            test ! -e /app/.env
+            test ! -e /app/config/config.json
+            test ! -e /app/config/SETUP_COMPLETE.json
+            if ls /app/config/envs/*.env >/dev/null 2>&1; then exit 1; fi
+            test ! -e /app/integrations/whatsapp/.wwebjs_auth
+            echo "image secret check OK"'
+
+      - name: Import smoke test inside the image
+        run: docker run --rm rafiq-smoke:local python scripts/check_install.py --full
+
+      - name: API health smoke test
+        run: |
+          set -euo pipefail
+          docker run -d --name rafiq-smoke -p 18000:8000 rafiq-smoke:local
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18000/api/health >/dev/null; then
+              echo "health OK"; docker rm -f rafiq-smoke; exit 0
+            fi
+            sleep 5
+          done
+          docker logs rafiq-smoke || true
+          docker rm -f rafiq-smoke || true
+          echo "::error::/api/health did not answer within 300s"
+          exit 1
+
+      - name: Build WhatsApp bridge image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./integrations/whatsapp
+          load: true
+          tags: rafiq-whatsapp-smoke:local
+          cache-from: type=gha,scope=rafiq-whatsapp
+          cache-to: type=gha,mode=max,scope=rafiq-whatsapp
+
+  publish:
+    name: Publish ${{ matrix.name }}
+    needs: smoke
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: app-runtime
+            context: .
+            target: runtime
+            image: rafiq-ai-assistant
+            suffix: ""
+            latest_tag: latest
+          - name: app-browser
+            context: .
+            target: browser
+            image: rafiq-ai-assistant
+            suffix: "-full"
+            latest_tag: full
+          - name: whatsapp-bridge
+            context: ./integrations/whatsapp
+            target: ""
+            image: rafiq-whatsapp-bridge
+            suffix: ""
+            latest_tag: latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Compute tags
+        id: tags
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ inputs.version }}"
+          if [ -z "$version" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          tags="${NAMESPACE}/${{ matrix.image }}:${{ matrix.latest_tag }}"
+          if [ -n "$version" ]; then
+            tags="${tags},${NAMESPACE}/${{ matrix.image }}:${version}${{ matrix.suffix }}"
+          fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+          echo "Publishing: $tags"
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          cache-from: type=gha,scope=rafiq-${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=rafiq-${{ matrix.name }}
+          provenance: true
+          sbom: true
+          labels: |
+            org.opencontainers.image.title=Rafiq AI Assistant
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
