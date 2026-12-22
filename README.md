@@ -414,4 +414,8 @@ Licensed under the [Apache License 2.0](LICENSE). You may use, modify, and distr
 
 - [Architecture](docs/ARCHITECTURE.md) — layers, core policy/tool/observability design
 - [Premium roadmap](docs/PREMIUM_ROADMAP.md) — phased plan with exit criteria
+- Since 1.1.0 the premium `core/` layer is wired into runtime: tool
+  calls pass the approval policy (destructive actions need explicit
+  approval), requests carry trace ids, `/api/health` aggregates
+  honestly, proactive checks are opt-in (`RAFIQ_PROACTIVE=1`).
 - [Changelog](CHANGELOG.md) · [Token rotation](docs/TOKEN_ROTATION.md) · [Dependency audit](docs/DEPENDENCY_AUDIT.md)

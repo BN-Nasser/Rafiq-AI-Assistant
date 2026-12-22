@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 — 2026-12-22
+- Phase 1 wiring: MCP tool execution passes core approval policy
+  (destructive actions blocked without approval), structured request
+  logging with X-Trace-Id, honest /api/health aggregation, retry +
+  circuit breaker on WhatsApp bridge check, opt-in proactive checks
+  (RAFIQ_PROACTIVE=1, quiet hours + dedupe).
 - Premium core layer (`core/`): approval policy (always-allow except
   deletion), tool registry with risk/schemas, structured logging with
   trace ids and secret redaction, retry/circuit-breaker, proactive
