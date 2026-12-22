@@ -1,169 +1,134 @@
 # Rafiq AI Assistant — Setup Guide
 
-## Requirements
-- Python 3.11
-- Conda (Anaconda or Miniconda)
-- Ollama (for local models)
-- Git
-- Docker Engine 24+
-- Docker Compose v2+
+Two supported ways to run Rafiq. **Docker is the easy path** and does
+not need a source checkout; **Conda** is for running from a clone.
 
-## Quick Start
+| | Docker | Conda |
+|---|---|---|
+| Needs | Docker Engine/Desktop + Compose v2 | Miniconda/Anaconda + this repo |
+| Python | 3.11 (inside the image) | 3.11 (env named `rafiq`) |
+| Images/env | `bnnasser/rafiq-ai-assistant` (public) | `environment.yml` + lock files |
+| Data | Docker named volumes | `./data`, `./logs`, `./outputs` |
 
-### 1. Clone the repository
+## Option A — Docker (recommended)
+
+Download `install.sh` (or clone the repo), then:
+
 ```bash
-git clone https://github.com/BN-Nasser/Rafiq-AI-Assistant.git
-cd rafiq
+bash install.sh --docker
 ```
 
-### 2. Create and activate Conda environment
+That pulls the public image, creates `.env` if missing, starts the
+API, waits for the health check, and prints the URL:
+<http://localhost:8000>. No Docker Hub login is needed to pull.
+
+Manual equivalent:
+
 ```bash
-conda create -n rafiq python=3.11 -y
-conda activate rafiq
-```
-
-### 3. Install all dependencies
-
-#### A. System Packages (Required for OCR and Image Intelligence)
-
-**On Linux (Ubuntu/Debian):**
-```bash
-sudo apt-get update && sudo apt-get install -y tesseract-ocr libtesseract-dev libgl1-mesa-glx libglib2.0-0 poppler-utils
-```
-
-**On Windows:**
-1.  **Tesseract OCR:** 
-    - Download the installer from [UB Mannheim](https://github.com/UB-Mannheim/tesseract/wiki).
-    - Install it (usually to `C:\Program Files\Tesseract-OCR`).
-    - Add `C:\Program Files\Tesseract-OCR` to your System **PATH**.
-2.  **Poppler (for PDF):**
-    - Download the latest binary from [this link](https://github.com/oschwartz10612/poppler-windows/releases/).
-    - Extract it and add the `bin` folder to your System **PATH**.
-
-#### B. Python Packages
-```bash
-pip install -r requirements.txt
-```
-
-### 4. Start infrastructure services (required)
-Start all backend services before running the app:
-```bash
+cp .env.example .env        # add at least one AI provider key
 docker compose up -d
+docker compose ps           # api should become (healthy)
 ```
 
-Services started:
-| Service | Port | Purpose |
-|---------|------|---------|
-| Elasticsearch | 9200 | Search & RAG |
-| Redis | 6379 | Cache & Queue |
-| MinIO | 9000 | File Storage |
-| MySQL | 3306 | Database |
+Useful variants:
 
-Check all services are running:
 ```bash
-make health
+bash install.sh --docker --with-whatsapp   # + WhatsApp bridge (QR in logs)
+bash install.sh --docker --tag full        # + Playwright Chromium image
+docker compose --profile workers up -d     # + Celery worker + Flower
+docker compose --profile full up -d        # + MySQL + Redis + Chroma
+docker compose down                        # stop; data volumes are kept
 ```
 
-Expected output:
-✅ elasticsearch    OK
-✅ redis            OK
-✅ minio            OK
-✅ mysql            OK
+Notes:
 
-### 5. Configure your model
-Open `config/settings.py` and set:
-```python
-MODEL_PROVIDER = "qwen"   # or "phi3", "grok", "gemini"
-```
+- The default run is self-contained: SQLite + local Chroma in the
+  `rafiq-data` volume. Redis/Chroma/MySQL are opt-in profiles.
+- The `full` profile needs `MYSQL_ROOT_PASSWORD` set in `.env`, and
+  `DATABASE_URL=mysql+pymysql://root:<password>@mysql:3306/rafiq`
+  if you want the API to actually use MySQL instead of SQLite.
+- Flower is at <http://127.0.0.1:5555>, the WhatsApp bridge status at
+  <http://127.0.0.1:3001/status>. Both are localhost-only.
+- The WhatsApp session lives in the `whatsapp-session` volume; scan
+  the QR code once (`docker compose logs -f whatsapp`).
 
-### 6. Set up API keys
-Copy the example env files and fill in your keys:
-- `config/envs/grok.env`   → Add your Groq API key
-- `config/envs/gemini.env` → Add your Gemini API key
-- Add your Tavily API key in `config/settings.py`
+## Option B — Conda (from a checkout)
 
-### 7. Install Ollama (for local models)
-Download from: https://ollama.com
-
-Then pull your model:
 ```bash
-ollama pull qwen2.5:3b-instruct-q5_K_M
-ollama pull phi3:3.8b
+bash install.sh --conda            # full install + start
+bash install.sh --conda --core-only --no-run
 ```
 
-### 8. Run Rafiq
+Windows PowerShell:
 
-**On Linux:**
-```bash
-python graph/main.py
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1 -Conda
+powershell -ExecutionPolicy Bypass -File install.ps1 -Docker
 ```
 
-**On Windows:**
+Manual equivalent:
+
 ```bash
-python -m uvicorn config.server:app --host 0.0.0.0 --port 8000 --reload
-```
-
-The application will be available at: `http://localhost:8000`
-
-### 9. Stop services when done (optional)
-```bash
-docker compose down
-```
-
-## Model Options
-
-| Provider | Model | Type | Cost |
-|----------|-------|------|------|
-| qwen | qwen2.5:3b-instruct-q5_K_M | Local | Free |
-| phi3 | phi3:3.8b | Local | Free |
-| grok | llama-3.3-70b-versatile | Cloud | Paid |
-| gemini | gemini-2.0-flash | Cloud | Paid |
-
-## Project Structure
-RAFIQ/
-├── agents/          → AI agents (memory, file, report, briefing)
-├── config/          → Model configuration and API keys
-├── core/            → RAGFlow engine (document parsing + RAG)
-├── data/            → Local storage (memory, uploads, reports)
-├── orchestrator/    → LangGraph workflow management
-├── ui/              → Streamlit interface
-└── requirements.txt → All dependencies
-
-## Common Issues
-
-### docker compose command not found
-If Docker is installed but `docker compose` is unavailable, install Docker Compose v2 plugin.
-
-For Linux systems where the plugin package is not available, use the Docker CLI plugin binary under:
-```bash
-$HOME/.docker/cli-plugins/docker-compose
-```
-
-### Ollama not responding
-Make sure Ollama is running:
-```bash
-ollama serve
-```
-
-### ChromaDB error
-Delete and recreate the database:
-```bash
-rm -rf data/chroma_db/
-```
-
-### Import errors
-Make sure you activated the conda environment:
-```bash
+conda env create -f environment.yml   # env "rafiq", Python 3.11
 conda activate rafiq
+cp .env.example .env                  # add your API keys
+python scripts/check_install.py --full
+python graph/main.py                  # http://localhost:8000
 ```
-## Data Storage
 
-All data is stored locally in data/ folder:
-data/
-├── chroma_db/      ← Vector memory (ChromaDB)
-├── elasticsearch/  ← Search index
-├── redis/          ← Cache data
-├── minio/          ← Uploaded files
-├── mysql/          ← Database
-├── reports/        ← Generated reports
-└── uploads/        ← User uploads
+`environment.yml` also provides ffmpeg, tesseract, poppler and
+Node.js (WhatsApp bridge) from conda-forge, so no `sudo apt` step is
+needed. Playwright's Chromium binary is separate:
+
+```bash
+python -m playwright install chromium
+```
+
+## Configuration
+
+Copy `.env.example` to `.env` and fill in what you use. Every key is
+optional, but Rafiq needs at least one model: an API key
+(`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`,
+`GROQ_API_KEY`) or a local Ollama model. Never commit or share `.env`.
+
+The first Conda run starts the setup wizard (`graph/setup.py`), which
+writes `config/config.json` and `config/envs/*.env` locally. Those
+files are gitignored and excluded from Docker images.
+
+## Dependencies & lock files
+
+- `requirements.txt` — core direct dependencies, bounded ranges.
+- `requirements-extra.txt` — optional feature packs (OCR, browser
+  automation, channels, meeting notes). Host-only packages carry
+  platform markers.
+- `requirements-dev.txt` — test dependencies (`pytest`).
+- `requirements.lock.txt` — full pinned resolution (core + extra),
+  universal, Python 3.11. This is what the installer installs.
+- `requirements-core.lock.txt` — pinned core-only resolution.
+- `requirements-docker.lock.txt` — pinned Linux resolution with
+  CPU-only Torch; this is what the Docker image installs.
+
+Regenerate after changing a requirements file (needs
+[uv](https://docs.astral.sh/uv/)):
+
+```bash
+uv pip compile --universal --python-version 3.11 requirements.txt -o requirements-core.lock.txt
+uv pip compile --universal --python-version 3.11 requirements.txt requirements-extra.txt -o requirements.lock.txt
+uv pip compile --python-version 3.11 --python-platform x86_64-unknown-linux-gnu --torch-backend cpu --emit-index-url requirements.txt requirements-extra.txt -o requirements-docker.lock.txt
+```
+
+## Troubleshooting
+
+- `bash install.sh --check` reports what is installed/configured.
+- `bash install.sh --dry-run --docker` prints commands without running.
+- API not healthy: `docker compose logs -f api` (Docker) or
+  `logs/rafiq-installer.log` (Conda).
+- Port 8000 busy: stop the other process, or set `RAFIQ_PORT` for the
+  standalone Compose file the installer generates.
+- Import errors in Conda: make sure the env is active
+  (`conda activate rafiq`) and re-run `bash install.sh --conda`
+  (it is safe to repeat; `.env` and data are never overwritten).
+
+After regenerating `requirements-docker.lock.txt`, keep the
+`--extra-index-url https://download.pytorch.org/whl/cpu` line at its top:
+the `torch==...+cpu` pins only exist on the PyTorch CPU index.
