@@ -81,7 +81,7 @@ async def webhook_whatsapp(request: Request):
         body = entry.get("body", "")
         msg_type = "voice" if (has_media and "audio" in str(entry.get("media", {}).get("mimetype", ""))) else ("media" if has_media else "text")
 
-        logger.info(f"[Webhook/WhatsApp] Received {msg_type} from {sender}: {str(body)[:60]}...")
+        logger.info("[Webhook/WhatsApp] Received a %s message", msg_type)
 
         try:
             from config.routes.chat import process_whatsapp_message
