@@ -16,6 +16,7 @@ param(
     [switch]$Check,
     [switch]$DryRun,
     [switch]$Yes,
+    [switch]$NoPrompt,
     [string]$Namespace = $(if ($env:RAFIQ_NAMESPACE) { $env:RAFIQ_NAMESPACE } else { "bnnasser" }),
     [string]$Tag = $(if ($env:RAFIQ_TAG) { $env:RAFIQ_TAG } else { "latest" }),
     [int]$Port = 8000
@@ -36,9 +37,77 @@ function RunCmd([string[]]$Cmd) {
 }
 function Have($name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
 
+
+# --- Easy, private API-key entry -------------------------------------
+# Keys are typed hidden (Read-Host -AsSecureString), written only into
+# the local .env, never echoed or logged, and never baked into the
+# Docker image or committed to Git (.env is gitignored/dockerignored).
+function Get-EnvValue($Key) {
+    if (-not (Test-Path .env)) { return "" }
+    foreach ($line in [IO.File]::ReadAllLines((Resolve-Path .env))) {
+        if ($line.StartsWith("$Key=")) { return $line.Substring($Key.Length + 1) }
+    }
+    return ""
+}
+function Set-EnvValue($Key, $Value) {
+    $lines = @()
+    if (Test-Path .env) { $lines = [IO.File]::ReadAllLines((Resolve-Path .env)) }
+    $done = $false
+    $out = foreach ($line in $lines) {
+        if ($line.StartsWith("$Key=")) { $done = $true; "$Key=$Value" } else { $line }
+    }
+    if (-not $done) { $out += "$Key=$Value" }
+    [IO.File]::WriteAllLines((Join-Path $PWD ".env"), [string[]]$out, (New-Object Text.UTF8Encoding($false)))
+    try { icacls .env /inheritance:r /grant:r "$($env:USERNAME):F" | Out-Null } catch {}
+}
+function Read-Secret($Label) {
+    $secure = Read-Host "$Label (hidden input, Enter to skip)" -AsSecureString
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+}
+function Prompt-Secret($Label, $Key) {
+    if (Get-EnvValue $Key) { Log "$Key already set - keeping it."; return }
+    $value = Read-Secret $Label
+    if ($value) { Set-EnvValue $Key $value; Log "$Key saved to local .env." }
+    else { Log "Skipped $Key - you can add it to .env later." }
+    $value = $null
+}
+function Prompt-ForKeys {
+    if ($DryRun -or $NoPrompt -or $Yes -or [Console]::IsInputRedirected) {
+        Log "Add your API keys to .env when ready (it stays on this machine only)."
+        return
+    }
+    Log "Optional: enter your keys now. Input is hidden, Enter skips any step."
+    Log "Keys go only into your local .env - never into Git or Docker images."
+    $haveAi = $false
+    foreach ($k in "OPENAI_API_KEY","ANTHROPIC_API_KEY","GOOGLE_API_KEY","GROQ_API_KEY") {
+        if (Get-EnvValue $k) { $haveAi = $true }
+    }
+    if ($haveAi) { Log "An AI provider key is already set - keeping it." }
+    else {
+        Write-Host "Which AI provider do you use?"
+        Write-Host "  1) OpenAI   2) Anthropic (Claude)   3) Google (Gemini)   4) Groq   Enter) skip / local Ollama"
+        switch (Read-Host "Choose [1-4]") {
+            "1" { Prompt-Secret "OpenAI API key" "OPENAI_API_KEY" }
+            "2" { Prompt-Secret "Anthropic API key" "ANTHROPIC_API_KEY" }
+            "3" { Prompt-Secret "Google API key" "GOOGLE_API_KEY" }
+            "4" { Prompt-Secret "Groq API key" "GROQ_API_KEY" }
+            default { Log "No AI key entered - add one to .env later, or run Ollama locally." }
+        }
+    }
+    Prompt-Secret "WhatsApp owner number (digits with country code, e.g. 2010...)" "WHATSAPP_OWNER_NUMBER"
+    Prompt-Secret "Telegram bot token" "TELEGRAM_BOT_TOKEN"
+    Log "Done. Everything else is optional - see .env.example for more integrations."
+}
+
 function Ensure-EnvFile {
-    if (Test-Path .env) { Log ".env already exists - leaving it untouched."; return }
-    if ($DryRun) { Write-Host "[dry-run] create .env from template"; return }
+    if ($DryRun) { Write-Host "[dry-run] ensure .env exists; key prompts skipped in dry-run"; return }
+    if (Test-Path .env) {
+        Log ".env already exists - filled values will not be overwritten."
+        Prompt-ForKeys
+        return
+    }
     if (Test-Path .env.example) { Copy-Item .env.example .env }
     else {
         @"
@@ -55,7 +124,8 @@ TELEGRAM_BOT_TOKEN=
 TELEGRAM_ALLOWED_USERS=
 "@ | Set-Content -Encoding utf8 .env
     }
-    Log "Created .env - add your API keys there when ready."
+    Log "Created .env."
+    Prompt-ForKeys
 }
 
 function Wait-Health {
@@ -175,4 +245,4 @@ if (-not $Conda -and -not $Docker) {
 
 if ($Docker) { Install-Docker } else { Install-Conda }
 Log "Done. Web UI: http://localhost:$Port"
-Log "Next: put at least one AI provider key in .env (or run Ollama locally), then restart Rafiq."
+Log "Keys live only in your local .env. Edit it anytime, then restart Rafiq to apply changes."
