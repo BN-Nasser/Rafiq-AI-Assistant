@@ -7,6 +7,11 @@ logger = logging.getLogger("Rafiq.Server")
 
 jobs = {}
 
+# Shown when a run raises. The exception text can quote what the model or a
+# provider was reading, and this field goes to the browser, so the page gets
+# a fixed sentence and the log gets the error type only.
+FAILED_MESSAGE = "The assistant hit a problem while answering. Please try again."
+
 # Build the pipeline
 pipeline = get_pipeline()
 
@@ -84,12 +89,16 @@ async def run_pipeline_task(job_id: str, state: dict):
         jobs[job_id]["reply"] = reply
         
     except Exception as e:
-        import traceback
-        traceback.print_exc()
+        # The exception text can quote what the model or a provider was
+        # reading, and both of these fields reach the browser, so only the
+        # error type goes to the log. A quota message is already written for a
+        # person, so it is passed through; anything else becomes a fixed
+        # sentence.
+        logger.error("chat job failed (error category: %s)", type(e).__name__)
+        quota = str(e) if str(e).startswith("Quota Exceeded") else ""
         jobs[job_id]["status"] = "error"
-        jobs[job_id]["error"] = str(e)
-        # Quota messages are already written for people; everything else stays in the log.
-        if str(e).startswith("Quota Exceeded"):
-            jobs[job_id]["reply"] = str(e)
-        else:
-            jobs[job_id]["reply"] = "Sorry, something went wrong while handling that. Please try again. The details are in the server log."
+        jobs[job_id]["error"] = quota or FAILED_MESSAGE
+        jobs[job_id]["reply"] = quota or (
+            "Sorry, something went wrong while handling that. Please try again. "
+            "The details are in the server log."
+        )
