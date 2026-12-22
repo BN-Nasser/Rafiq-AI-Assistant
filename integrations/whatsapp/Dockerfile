@@ -23,11 +23,10 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# Dependencies first for layer caching. There is no committed
-# package-lock.json yet, so `npm install` is used; commit a lockfile
-# and switch to `npm ci --omit=dev` for reproducible builds.
-COPY package*.json ./
-RUN npm install --omit=dev --no-fund --no-audit \
+# Dependencies first for layer caching. package-lock.json is committed,
+# so `npm ci` gives reproducible builds.
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-fund --no-audit \
     && npm cache clean --force
 
 COPY server.js handler.js sender.js cleanup.js ./
