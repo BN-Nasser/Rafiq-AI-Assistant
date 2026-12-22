@@ -7,6 +7,11 @@ from fastapi import APIRouter
 
 router = APIRouter()
 
+from core.health import aggregate
+from core.retry import CircuitBreaker, retry_call
+
+_whatsapp_breaker = CircuitBreaker(failures=3, cooldown=60.0)
+
 
 def _mcp_state(server) -> str:
     """What the in-process MCP server can actually do.
@@ -60,7 +65,10 @@ async def health_check():
 
     # 3. WhatsApp Bridge Check
     try:
-        wa_res = await asyncio.to_thread(requests.get, "http://localhost:3001/status", timeout=2)
+        wa_res = await asyncio.to_thread(
+            lambda: _whatsapp_breaker.call(lambda: retry_call(
+                lambda: requests.get("http://localhost:3001/status", timeout=2),
+                attempts=2, base_delay=0.2)))
         if wa_res.status_code == 200:
             # Only a status the bridge actually reported is reported on: a body
             # without one is unknown, not "connected".
@@ -75,4 +83,12 @@ async def health_check():
     if health["services"]["mcp"] in ("error", "no_tools"):
         health["status"] = "degraded"
 
+    # Honest aggregation via core: worst component wins, unknown never
+    # upgrades to healthy. Legacy fields (status/timestamp/services) kept.
+    aggregated = aggregate(health["services"])
+    health["components"] = aggregated["components"]
+    if aggregated["status"] in ("degraded", "error"):
+        health["status"] = aggregated["status"]
+    elif health["status"] == "healthy" and aggregated["status"] == "unknown":
+        health["status"] = "unknown"
     return health
