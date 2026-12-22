@@ -59,6 +59,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from api.endpoints import router as api_router
 from agents.memory_agent.agent import get_memory_manager
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
 from utils.api_token import token_ok
 
 app = FastAPI(title="Rafiq API", version="2.0")
@@ -76,6 +77,23 @@ async def daily_memory_cleanup():
     except Exception as e:
         print(f"[Scheduler Error] Memory cleanup failed: {e}")
 
+# Proactive checks (core/scheduler): opt-in via RAFIQ_PROACTIVE=1.
+# Quiet hours + per-day dedupe enforced by the planner; jobs only log an
+# event for now (briefing delivery is Phase 4), never spam channels.
+from core.scheduler import ProactivePlanner, default_checks, proactive_enabled
+if proactive_enabled():
+    _planner = ProactivePlanner(default_checks())
+    for _check in _planner.checks:
+        def _make_job(check):
+            async def _job():
+                from datetime import datetime as _dt
+                if _planner.should_notify(check, _dt.now()):
+                    print(f"[Proactive] {check.name}: {check.description}")
+            return _job
+        scheduler.add_job(_make_job(_check),
+                          CronTrigger.from_crontab(_check.cron),
+                          id=f"proactive-{_check.name}", replace_existing=True)
+
 # Optional API token: when API_TOKEN is set, /api/* needs
 # "Authorization: Bearer <token>" or "X-API-Token". Off by default.
 @app.middleware("http")
@@ -83,6 +101,21 @@ async def api_token_guard(request, call_next):
     if not token_ok(request):
         return JSONResponse({"detail": "invalid or missing API token"}, status_code=401)
     return await call_next(request)
+
+# Structured logging + trace id per request (core/observability).
+# Registered after the token guard so it wraps it: every request gets a
+# trace id, echoed as X-Trace-Id; method/path/status only, never bodies.
+from core.observability import get_logger as _core_logger, log_event, new_trace_id
+_request_logger = _core_logger("rafiq.http")
+
+@app.middleware("http")
+async def trace_guard(request, call_next):
+    trace_id = new_trace_id()
+    response = await call_next(request)
+    response.headers["X-Trace-Id"] = trace_id
+    log_event(_request_logger, "http_request", method=request.method,
+              path=request.url.path, status=response.status_code)
+    return response
 
 # CORS
 # The web UI is served same-origin (mounted at "/") and uses relative /api paths,
