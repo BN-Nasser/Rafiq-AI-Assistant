@@ -189,9 +189,14 @@ async def tts_endpoint(request: Request):
         if result and os.path.exists(result) and os.path.getsize(result) > 0:
             return FileResponse(result, media_type="audio/mpeg")
         return JSONResponse(status_code=500, content={"error": "TTS failed"})
-    except Exception as e:
-        logger.error(f"[TTS API] Error: {e}")
-        return JSONResponse(status_code=500, content={"error": str(e)})
+    except Exception:
+        # The exception text can quote the text being spoken, and the page
+        # shows this field, so only the category goes to the log.
+        logger.error("[TTS API] Error: %s", "speech synthesis failed")
+        return JSONResponse(
+            status_code=500,
+            content={"error": "The voice reply could not be produced."},
+        )
 
 
 async def _store_chat_upload(file, uploads_dir, job_id: str, max_bytes: int) -> str:
