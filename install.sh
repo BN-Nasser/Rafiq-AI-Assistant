@@ -17,6 +17,7 @@ RUN=1
 DRY_RUN=0
 CHECK_ONLY=0
 ASSUME_YES=0
+NO_PROMPT=0
 WITH_WHATSAPP=0
 WITH_BROWSER=1
 PROFILE=""
@@ -56,7 +57,8 @@ Options:
   --port PORT         API port to check/report (default: 8000)
   --check             Report what is installed/configured, change nothing
   --dry-run           Print every command instead of running it
-  --yes               Do not ask for confirmation
+  --yes               Do not ask for confirmation (also skips key prompts)
+  --no-prompt         Do not prompt for API keys (edit .env yourself)
   -h, --help          Show this help
 
 Examples:
@@ -83,6 +85,7 @@ while [ $# -gt 0 ]; do
     --check) CHECK_ONLY=1 ;;
     --dry-run) DRY_RUN=1 ;;
     --yes|-y) ASSUME_YES=1 ;;
+    --no-prompt) NO_PROMPT=1 ;;
     -h|--help) usage; exit 0 ;;
     *) die "Unknown option: $1 (see --help)" ;;
   esac
@@ -112,13 +115,97 @@ find_conda() {
   return 1
 }
 
-ensure_env_file() {
-  if [ -f .env ]; then
-    log ".env already exists — leaving it untouched."
+
+# --- Easy, private API-key entry -------------------------------------
+# Keys are typed hidden (read -s), written only into the local .env
+# (chmod 600), never echoed, never logged, and never baked into the
+# Docker image or committed to Git (.env is gitignored/dockerignored).
+env_value() {
+  # Print current value of $1 in .env (empty if missing). Never logged by caller.
+  [ -f .env ] || return 0
+  sed -n "s/^$1=//p" .env | head -n 1
+}
+
+set_env_value() {
+  # set_env_value KEY VALUE — replace or append KEY=VALUE in .env.
+  # Value passes via the environment, not argv, so it stays out of `ps`.
+  local key="$1" tmp=".env.tmp.$$"
+  ( umask 077
+    RAFIQ_NEW_VALUE="$2" awk -v key="$key" '
+      BEGIN { done = 0 }
+      index($0, key "=") == 1 { print key "=" ENVIRON["RAFIQ_NEW_VALUE"]; done = 1; next }
+      { print }
+      END { if (!done) print key "=" ENVIRON["RAFIQ_NEW_VALUE"] }
+    ' .env > "$tmp"
+  )
+  chmod 600 "$tmp" 2>/dev/null || true
+  mv "$tmp" .env
+  chmod 600 .env 2>/dev/null || true
+}
+
+prompt_secret() {
+  # prompt_secret "Label" KEY — hidden input, Enter skips, filled values kept.
+  local label="$1" key="$2" value=""
+  if [ -n "$(env_value "$key")" ]; then
+    log "$key already set — keeping it."
     return 0
   fi
+  printf '%s (hidden input, Enter to skip): ' "$label"
+  IFS= read -r -s value || value=""
+  printf '\n'
+  if [ -n "$value" ]; then
+    set_env_value "$key" "$value"
+    log "$key saved to local .env."
+  else
+    log "Skipped $key — you can add it to .env later."
+  fi
+  value=""
+}
+
+prompt_for_keys() {
+  if [ "$DRY_RUN" -eq 1 ] || [ "$NO_PROMPT" -eq 1 ] || [ "$ASSUME_YES" -eq 1 ] || [ ! -t 0 ]; then
+    log "Add your API keys to .env when ready (it stays on this machine only)."
+    return 0
+  fi
+  printf '\n'
+  log "Optional: enter your keys now. Input is hidden, Enter skips any step."
+  log "Keys go only into your local .env (chmod 600) — never into Git or Docker images."
+
+  local have_ai=0 k
+  for k in OPENAI_API_KEY ANTHROPIC_API_KEY GOOGLE_API_KEY GROQ_API_KEY; do
+    [ -n "$(env_value "$k")" ] && have_ai=1
+  done
+  if [ "$have_ai" -eq 1 ]; then
+    log "An AI provider key is already set — keeping it."
+  else
+    printf 'Which AI provider do you use?\n'
+    printf '  1) OpenAI   2) Anthropic (Claude)   3) Google (Gemini)   4) Groq   Enter) skip / local Ollama\n'
+    printf 'Choose [1-4]: '
+    local choice=""
+    read -r choice || choice=""
+    case "$choice" in
+      1) prompt_secret "OpenAI API key" OPENAI_API_KEY ;;
+      2) prompt_secret "Anthropic API key" ANTHROPIC_API_KEY ;;
+      3) prompt_secret "Google API key" GOOGLE_API_KEY ;;
+      4) prompt_secret "Groq API key" GROQ_API_KEY ;;
+      *) log "No AI key entered — add one to .env later, or run Ollama locally." ;;
+    esac
+  fi
+
+  prompt_secret "WhatsApp owner number (digits with country code, e.g. 2010...)" WHATSAPP_OWNER_NUMBER
+  prompt_secret "Telegram bot token" TELEGRAM_BOT_TOKEN
+  log "Done. Everything else is optional — see .env.example for more integrations."
+}
+
+ensure_env_file() {
   if [ "$DRY_RUN" -eq 1 ]; then
-    printf '[dry-run] create .env from template (chmod 600)\n'
+    printf '[dry-run] ensure .env exists (chmod 600); key prompts skipped in dry-run\n'
+    return 0
+  fi
+  if [ -f .env ]; then
+    log ".env already exists — filled values will not be overwritten."
+    chmod 600 .env 2>/dev/null || true
+    prompt_for_keys
     return 0
   fi
   if [ -f .env.example ]; then
@@ -139,7 +226,8 @@ TELEGRAM_ALLOWED_USERS=
 EOF
   fi
   chmod 600 .env || true
-  log "Created .env — add your API keys there when ready."
+  log "Created .env (chmod 600)."
+  prompt_for_keys
 }
 
 wait_for_health() {
@@ -452,4 +540,4 @@ case "$MODE" in
 esac
 
 log "Done. Web UI: http://localhost:${PORT}"
-log "Next: put at least one AI provider key in .env (or run Ollama locally), then restart Rafiq."
+log "Keys live only in your local .env. Edit it anytime, then restart Rafiq to apply changes."
