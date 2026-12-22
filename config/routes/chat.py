@@ -188,6 +188,22 @@ async def tts_endpoint(request: Request):
         return JSONResponse(status_code=500, content={"error": str(e)})
 
 
+async def _store_chat_upload(file, uploads_dir, job_id: str, max_bytes: int) -> str:
+    """Save one chat upload under its job id and return the stored path.
+
+    The file name comes from the browser, so it is reduced to its last part
+    first: a name carrying a path would otherwise write outside the uploads
+    folder. The bytes are streamed with a cap instead of being read whole, so a
+    large upload cannot exhaust memory.
+    """
+    from utils.uploads import sanitize_filename, save_upload_stream
+
+    safe_name = sanitize_filename(file.filename or "upload")
+    dest = Path(uploads_dir) / f"{job_id}_{safe_name}"
+    await save_upload_stream(file, dest, max_bytes)
+    return str(dest)
+
+
 @router.post("/api/chat")
 async def chat_endpoint(
     background_tasks: BackgroundTasks,
@@ -207,17 +223,31 @@ async def chat_endpoint(
     if files:
         # Need to ensure uploads dir exists
         from config.config import get_uploads_dir
+        from utils.uploads import UploadTooLarge
         uploads_dir = get_uploads_dir()
+        # Chat takes documents, images and voice notes, so the cap is generous;
+        # it exists so a huge upload is refused instead of read whole into
+        # memory.
+        max_mb = int(os.environ.get("MAX_CHAT_UPLOAD_MB", "100"))
         for f in files:
-            if f.filename and f.size > 0:
-                file_path = uploads_dir / f"{job_id}_{f.filename}"
-                with open(file_path, "wb") as buffer:
-                    buffer.write(await f.read())
-                uploaded_files.append(str(file_path))
+            if not f.filename:
+                continue
+            if f.size is not None and f.size <= 0:
+                continue
+            try:
+                stored_path = await _store_chat_upload(
+                    f, uploads_dir, job_id, max_mb * 1024 * 1024
+                )
+            except UploadTooLarge:
+                return JSONResponse(
+                    status_code=413,
+                    content={"error": f"File too large (max {max_mb} MB)"},
+                )
+            uploaded_files.append(stored_path)
 
-                # Auto-detect voice recordings from Web UI
-                if f.filename.lower().endswith((".webm", ".ogg", ".mp3", ".wav", ".m4a")):
-                    voice_flag = True
+            # Auto-detect voice recordings from Web UI
+            if f.filename.lower().endswith((".webm", ".ogg", ".mp3", ".wav", ".m4a")):
+                voice_flag = True
                 
     if local_paths:
         from utils.path_guard import PathNotAllowed, resolve_allowed
