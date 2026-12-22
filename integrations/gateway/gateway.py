@@ -69,10 +69,10 @@ class RafiqGateway:
                 await self._dispatch(channel_name, sender_id, response)
                 return response
             elif reason == "rate_limited":
-                logger.warning(f"[Gateway] Rate limited: {channel_name}:{sender_id}")
+                logger.warning("[Gateway] Rate limited on %s", channel_name)
                 return None
             else:
-                logger.warning(f"[Gateway] Unauthorized: {channel_name}:{sender_id} ({reason})")
+                logger.warning("[Gateway] Unauthorized on %s (%s)", channel_name, reason)
                 return None
 
         # 2. Session management
@@ -106,8 +106,9 @@ class RafiqGateway:
         await self._dispatch(channel_name, sender_id, response)
 
         logger.info(
-            f"[Gateway] {channel_name}:{sender_id} → "
-            f"replied ({len(response.text)} chars)"
+            "[Gateway] %s → replied (%d characters)",
+            channel_name,
+            len(response.text or ""),
         )
         return response
 
@@ -144,7 +145,10 @@ class RafiqGateway:
                     text = transcribe_audio(media.file_path)
                     if text and not text.startswith("Error"):
                         message.content = text
-                        logger.info(f"[Gateway] Voice transcribed: {text[:60]}...")
+                        logger.info(
+                            "[Gateway] Voice note transcribed (%d characters)",
+                            len(text or ""),
+                        )
                         return
         except Exception as e:
             logger.error(f"[Gateway] Voice transcription failed: {e}")
