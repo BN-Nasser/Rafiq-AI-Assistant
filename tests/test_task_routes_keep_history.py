@@ -147,8 +147,11 @@ def test_a_run_that_raises_ends_the_job_as_failed(plan, monkeypatch):
 
     job = runtime_mod.jobs[jid]
     assert job["status"] == "failed", "a failed run must not stay on running"
-    assert "model offline" in job["reply"]
-    assert job["state"]["error"] == "model offline"
+    # The exception text can quote a step's prompt or a provider's error body,
+    # and the reply and the state reach the page, so neither carries it.
+    assert "model offline" not in job["reply"]
+    assert "Task Plan Stopped" in job["reply"]
+    assert job["state"]["error"] == tasks_route.RUN_FAILED_MESSAGE
 
 
 def test_a_finished_run_ends_the_job_as_completed(plan, monkeypatch):
