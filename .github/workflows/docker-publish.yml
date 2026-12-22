@@ -53,8 +53,9 @@ jobs:
           for f in .env config/config.json; do
             if [ -f "$f" ]; then echo "::error::$f must never be committed"; exit 1; fi
           done
-          if ls config/envs/*.env >/dev/null 2>&1; then
-            echo "::error::config/envs/*.env must never be committed"; exit 1
+          real_envs=$(find config/envs -maxdepth 1 -name '*.env' ! -name '*.example.env' ! -name '*.env.example' 2>/dev/null || true)          if [ -n "$real_envs" ]; then
+          if [ -n "$real_envs" ]; then
+            echo "::error::real env files must never be committed: $real_envs"; exit 1
           fi
 
       - uses: docker/setup-buildx-action@v3
@@ -76,7 +77,7 @@ jobs:
             test ! -e /app/.env
             test ! -e /app/config/config.json
             test ! -e /app/config/SETUP_COMPLETE.json
-            if ls /app/config/envs/*.env >/dev/null 2>&1; then exit 1; fi
+            real_envs=$(find /app/config/envs -maxdepth 1 -name "*.env" ! -name "*.example.env" ! -name "*.env.example" 2>/dev/null || true); if [ -n "$real_envs" ]; then exit 1; fi
             test ! -e /app/integrations/whatsapp/.wwebjs_auth
             echo "image secret check OK"'
 
