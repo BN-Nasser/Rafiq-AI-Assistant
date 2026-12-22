@@ -66,7 +66,10 @@ async def process_whatsapp_message(payload):
                     logger.info(f"[WhatsApp] Starting STT for: {voice_file}")
                     text = transcribe_audio(voice_file)
                     std_input.user_input = text
-                    logger.info(f"[WhatsApp] STT Success: {text[:50]}...")
+                    logger.info(
+                        "[WhatsApp] Voice note transcribed (%d characters)",
+                        len(text or ""),
+                    )
                     
                     # Fix: Treat transcribed voice as pure text, not a file upload
                     std_input.has_files = False
@@ -127,7 +130,10 @@ async def process_whatsapp_message(payload):
                     else:
                         logger.warning("[WhatsApp] TTS produced no audio file, sending text only")
                 else:
-                    logger.warning(f"[WhatsApp] Reply too short for TTS: '{reply_text[:30]}'")
+                    logger.warning(
+                        "[WhatsApp] Reply too short for TTS (%d characters)",
+                        len(reply_text or ""),
+                    )
             except Exception as tts_err:
                 logger.error(f"[WhatsApp] TTS Error: {tts_err}")
 
@@ -216,7 +222,12 @@ async def chat_endpoint(
 ):
     job_id = str(uuid.uuid4())
     voice_flag = is_voice_call.lower() in ("true", "1", "yes") if is_voice_call else False
-    print(f"DEBUG: Received chat request. Title: {title}, Files count: {len(files) if files else 0}, voice={voice_flag}")
+    # No message text here: the log outlives the conversation.
+    logger.info(
+        "[Chat] New request: %d file(s), voice=%s",
+        len(files) if files else 0,
+        voice_flag,
+    )
     
     # Process files if any
     uploaded_files = []
@@ -264,12 +275,15 @@ async def chat_endpoint(
             from agents.tools.voice.stt import transcribe_audio
             for fpath in uploaded_files:
                 if fpath.lower().endswith((".webm", ".ogg", ".mp3", ".wav", ".m4a")):
-                    logger.info(f"[WebUI] STT transcribing: {fpath}")
+                    logger.info("[WebUI] Transcribing the voice note")
                     transcribed = transcribe_audio(fpath)
                     if transcribed and transcribed.strip():
                         user_text = transcribed.strip()
                         uploaded_files = [f for f in uploaded_files if f != fpath]
-                        logger.info(f"[WebUI] STT result: {user_text[:80]}...")
+                        logger.info(
+                            "[WebUI] Voice note transcribed (%d characters)",
+                            len(user_text),
+                        )
                     break
         except Exception as stt_err:
             logger.error(f"[WebUI] STT Error: {stt_err}")
