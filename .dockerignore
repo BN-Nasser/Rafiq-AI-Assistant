@@ -1,10 +1,67 @@
+# Rafiq images are PUBLIC on Docker Hub (bnnasser/*).
+# Anything not excluded here can be extracted from the image by anyone.
+# Keep this list strict; when in doubt, exclude.
+
+# VCS / CI / editor
 .git
 .github
-data
-outputs
-*.log
-__pycache__
-*.pyc
-.pytest_cache
+.vscode
+.idea
+*.swp
+.DS_Store
+
+# Secrets & local config — NEVER bake these into an image
 .env
-node_modules
+.env.*
+!.env.example
+*.env
+!*.env.example
+config/config.json
+config/SETUP_COMPLETE.json
+config/envs/*.env
+!config/envs/*.env.example
+**/*credentials*.json
+**/*token*.json
+*.pem
+*.key
+id_rsa*
+
+# User data, sessions, runtime state
+data/
+!data/.gitkeep
+logs/
+outputs/
+*.log
+rafiq.pid
+integrations/whatsapp/.wwebjs_auth/
+integrations/whatsapp/.wwebjs_cache/
+
+# Python / Node build artifacts
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+.conda/
+node_modules/
+**/node_modules/
+
+# Not needed in the server image
+tests/
+desktop_ui/
+docs/
+*.md
+!README.md
+external/
+scratch/
+tmp/
+*.pdf
+*.docx
+*.xlsx
+*.pptx
+*.bin
+*.onnx
+*.pt
+*.pth
+*.safetensors
