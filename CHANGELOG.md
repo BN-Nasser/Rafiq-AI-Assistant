@@ -1,0 +1,23 @@
+# Changelog
+
+## Unreleased
+- Premium core layer (`core/`): approval policy (always-allow except
+  deletion), tool registry with risk/schemas, structured logging with
+  trace ids and secret redaction, retry/circuit-breaker, proactive
+  planner, honest health aggregation; unit + behavior-eval tests.
+- Telegram runs in Docker as an optional Compose profile.
+- WhatsApp bridge: committed `package-lock.json`, `npm ci` builds.
+- Compose: healthchecks for worker/flower/telegram, log rotation.
+- `:full` image: cache cleanup to reduce size.
+- Docs: architecture, premium roadmap, token rotation, dependency
+  audit, screenshot guide.
+
+## 1.0.0 — 2026-12-22
+- First public release: premium README + SVG icon, Apache-2.0.
+- Conda/Docker installer with masked API-key prompts (keys stay in
+  local `.env` only).
+- Public Docker Hub images with premium overviews, verified before
+  any push: `bnnasser/rafiq-ai-assistant` (`latest`, `1.0.0`, `full`,
+  `1.0.0-full`) and `bnnasser/rafiq-whatsapp-bridge` (`latest`,
+  `1.0.0`).
+- Bounded requirements + pinned locks (core/full/docker, CPU Torch).
