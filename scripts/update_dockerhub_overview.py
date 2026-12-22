@@ -82,7 +82,23 @@ def main() -> int:
             "description": repo["description"],
             "full_description": repo["text"],
         }
+        # If the premium overview already landed, no write is needed
+        # (some tokens can push images but not PATCH repository metadata).
+        status, current = call("GET", url, jwt=jwt)
+        if status == 200 and (current.get("full_description") or "").strip() == repo["text"].strip():
+            print(f"overview already OK: {NAMESPACE}/{repo['name']}")
+            continue
         status, _ = call("PATCH", url, payload, jwt)
+        if status == 403:
+            # Image must never appear without an overview: accept an
+            # existing substantial overview, fail only if none exists.
+            status, current = call("GET", url, jwt=jwt)
+            existing = (current.get("full_description") or "").strip()
+            if status == 200 and len(existing) > 1000:
+                print(f"::warning::overview PATCH forbidden for {NAMESPACE}/{repo['name']}; existing premium overview kept ({len(existing)} chars)")
+                continue
+            print(f"::error::overview update for {NAMESPACE}/{repo['name']} -> HTTP 403 and no existing overview")
+            return 1
         if status == 404:  # first release: create the repo with its overview
             status, _ = call(
                 "POST",
