@@ -259,7 +259,13 @@ async def send_response(result: Dict[str, Any], channel: str, sender_id: str):
     Supports voice response if the input was voice.
     """
     reply_text = _normalize_reply_text(result.get("chat_reply", ""))
-    logger.info(f"[ChannelAdapter] Prepared reply for {channel} to {sender_id}: {reply_text[:100]}...")
+    # The reply and the recipient are not logged: the log is kept longer
+    # than the conversation and the handle is a phone number on WhatsApp.
+    logger.info(
+        "[ChannelAdapter] Reply ready for %s (%d characters)",
+        channel,
+        len(reply_text or ""),
+    )
     if reply_text and not reply_text.startswith("[Rafiq]"):
         reply_text = f"[Rafiq]\n{reply_text}"
         
@@ -297,7 +303,7 @@ async def send_response(result: Dict[str, Any], channel: str, sender_id: str):
                     },
                 )
         except Exception as exc:
-            logger.error(f"WhatsApp bridge unreachable while sending to {sender_id}: {exc}")
+            logger.error("WhatsApp bridge unreachable while sending: %s", exc)
             return
         async with httpx.AsyncClient(timeout=timeout) as client:
             if resp.status_code >= 400:
