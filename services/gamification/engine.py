@@ -11,13 +11,29 @@ class GamificationEngine:
     """
     Tracks Rafiq's progress, XP, and Achievements.
     """
+    # Said in chat when the numbers shown are only in memory. The level and XP
+    # are displayed to the user, so a failed save must not look like progress.
+    NOT_STORED = (
+        "Your progress could not be saved this time, so these numbers may not "
+        "survive a restart."
+    )
+
     def __init__(self, data_path: str = "data/gamification.json"):
         self.data_path = Path(data_path)
         self.data_path.parent.mkdir(parents=True, exist_ok=True)
         self.state, self._writable = load_state(self.data_path, EMPTY_STATE, label="Gamification")
+        self._save_ok = True
 
-    def _save(self):
-        save_state(self.data_path, self.state, self._writable, label="Gamification")
+    def _save(self) -> bool:
+        """Write the state. False means the numbers shown are only in memory."""
+        self._save_ok = save_state(
+            self.data_path, self.state, self._writable, label="Gamification"
+        )
+        return self._save_ok
+
+    def storage_warning(self) -> str:
+        """A plain sentence when progress is not being stored, else ""."""
+        return "" if self._save_ok else self.NOT_STORED
 
     def add_xp(self, amount: int, reason: str):
         self.state["xp"] += amount
@@ -26,19 +42,19 @@ class GamificationEngine:
         if new_level > self.state["level"]:
             self.state["level"] = new_level
             # Trigger level up event
-        self._save()
-        return {"xp": self.state["xp"], "level": self.state["level"]}
+        saved = self._save()
+        return {"xp": self.state["xp"], "level": self.state["level"], "saved": saved}
 
-    def unlock_achievement(self, name: str, description: str):
-        if name not in [a["name"] for a in self.state["achievements"]]:
-            self.state["achievements"].append({
-                "name": name,
-                "description": description,
-                "unlocked_at": datetime.now().isoformat()
-            })
-            self._save()
-            return True
-        return False
+    def unlock_achievement(self, name: str, description: str) -> bool:
+        """True only when the achievement is new and was written to disk."""
+        if name in [a["name"] for a in self.state["achievements"]]:
+            return False
+        self.state["achievements"].append({
+            "name": name,
+            "description": description,
+            "unlocked_at": datetime.now().isoformat()
+        })
+        return self._save()
 
     # Achievements earned by number of answered messages.
     _MESSAGE_MILESTONES = (
@@ -61,8 +77,8 @@ class GamificationEngine:
                     "name": name, "description": desc,
                     "unlocked_at": datetime.now().isoformat(),
                 })
-        self._save()
-        return {"xp": self.state["xp"], "level": self.state["level"]}
+        saved = self._save()
+        return {"xp": self.state["xp"], "level": self.state["level"], "saved": saved}
 
 
 gamification_engine = GamificationEngine()
