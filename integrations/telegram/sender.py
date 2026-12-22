@@ -21,7 +21,7 @@ async def send_message(chat_id, text, file_path=None):
                     await client.post(f"{base_url}/sendDocument", data={"chat_id": chat_id}, files={"document": f})
         return True
     except Exception as e:
-        logger.error(f"Telegram send_message failed for chat {chat_id}: {e}")
+        logger.error("Telegram send_message failed: %s", e)
         return False
 
 async def send_voice(chat_id, audio_path, caption=None):
@@ -35,7 +35,7 @@ async def send_voice(chat_id, audio_path, caption=None):
                 await client.post(f"{base_url}/sendVoice", data={"chat_id": chat_id, "caption": caption}, files={"voice": f})
         return True
     except Exception as e:
-        logger.error(f"Telegram send_voice failed for chat {chat_id}: {e}")
+        logger.error("Telegram send_voice failed: %s", e)
         return False
 
 async def download_file(file_id, dest_path):
