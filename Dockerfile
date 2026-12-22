@@ -96,7 +96,9 @@ FROM runtime AS browser
 
 USER root
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-RUN python -m playwright install --with-deps chromium \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && python -m playwright install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/* \
     && chown -R rafiq:rafiq /ms-playwright
 
