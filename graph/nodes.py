@@ -512,7 +512,13 @@ async def gamification_node(state: GraphState):
     
     achievements = "\n".join([f"- 🏆 **{a['name']}**: {a['description']}" for a in state_data["achievements"]])
     reply = f"⭐ **Rafiq Level {state_data['level']}** (XP: {state_data['xp']})\n\n**Unlocked Achievements:**\n{achievements or 'No achievements yet. Keep working!'}"
-    
+    # The level and XP above come from memory as well as the file, so say so
+    # when the file is not being written rather than showing progress that is
+    # not stored.
+    warning = gamification_engine.storage_warning()
+    if warning:
+        reply += f"\n\n{warning}"
+
     return {**state, "chat_reply": reply, "current_action": "Achievements displayed."}
 
 
