@@ -89,3 +89,17 @@ external/
 
 # Generated app output (presentations, reports) - keep local only
 outputs/
+
+# ── Extra secret-file coverage (installer / Docker) ───────────
+# Real env files in every location; examples stay tracked.
+.env.*
+!.env.example
+!*.env.example
+config/envs/*.env
+!config/envs/*.env.example
+!config/envs/*.example.env
+**/*credentials*.json
+**/*token*.json
+*.pem
+*.key
+id_rsa*
