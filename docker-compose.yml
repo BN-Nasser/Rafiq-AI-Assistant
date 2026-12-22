@@ -1,57 +1,170 @@
-# Rafiq AI Assistant.
-#   docker compose up                 -> api only (sqlite + local chroma, data in ./data)
-#   docker compose --profile full up  -> api + mysql + redis + chroma
-#   docker compose --profile workers up -> adds celery worker + flower
-#                                          (needs a workers package, not in this repo yet)
+# Rafiq AI Assistant — Docker Compose
+#
+#   docker compose up -d                              api only (default)
+#   docker compose --profile whatsapp up -d           + WhatsApp bridge
+#   docker compose --profile workers up -d            + Celery worker/Flower
+#   docker compose --profile full up -d               + MySQL/Redis/Chroma
+#
+# Images are public on Docker Hub; no login is needed to pull:
+#   bnnasser/rafiq-ai-assistant        (api / worker / flower)
+#   bnnasser/rafiq-whatsapp-bridge     (Node whatsapp-web.js bridge)
+# Override the namespace/tag with RAFIQ_NAMESPACE / RAFIQ_TAG in .env.
+# `build:` is kept so contributors can build from a local checkout;
+# downloaders simply pull the published image.
+
+name: rafiq
+
+x-rafiq-image: &rafiq-image
+  image: ${RAFIQ_NAMESPACE:-bnnasser}/rafiq-ai-assistant:${RAFIQ_TAG:-latest}
+  build: .
+
 services:
   api:
-    build: .
-    ports:
-      - "8000:8000"
+    <<: *rafiq-image
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
     environment:
-      - DATABASE_URL=${DATABASE_URL:-sqlite:///data/rafiq.db}
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///./data/rafiq.db}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - CHROMA_HOST=${CHROMA_HOST:-chroma}
+      - CHROMA_PORT=${CHROMA_PORT:-8000}
+      - ANONYMIZED_TELEMETRY=${ANONYMIZED_TELEMETRY:-False}
+      - CHROMA_TELEMETRY_ENABLED=${CHROMA_TELEMETRY_ENABLED:-False}
+    ports:
+      - "8000:8000"
+      # WhatsApp bridge shares this network namespace (see below),
+      # so its port is published here, localhost-only.
+      - "127.0.0.1:3001:3001"
     volumes:
-      - ./data:/app/data
+      - rafiq-data:/app/data
+      - rafiq-logs:/app/logs
+      - rafiq-outputs:/app/outputs
+    healthcheck:
+      test: ["CMD", "python", "scripts/healthcheck.py"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+
+  whatsapp:
+    profiles: ["whatsapp"]
+    image: ${RAFIQ_NAMESPACE:-bnnasser}/rafiq-whatsapp-bridge:${RAFIQ_TAG:-latest}
+    build:
+      context: ./integrations/whatsapp
+    restart: unless-stopped
+    # The bridge and the API currently address each other via
+    # localhost (api :8000, bridge :3001). Sharing the api network
+    # namespace keeps that working without code changes; revisit
+    # when both sides read service URLs from the environment.
+    network_mode: "service:api"
+    depends_on:
+      api:
+        condition: service_started
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - WHATSAPP_SERVICE_PORT=${WHATSAPP_SERVICE_PORT:-3001}
+    volumes:
+      - whatsapp-session:/app/.wwebjs_auth
+      - whatsapp-cache:/app/.wwebjs_cache
+      - rafiq-data:/app/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/status | grep -qi ready || exit 1"]
+      interval: 30s
+      timeout: 10s
+      start_period: 90s
+      retries: 3
 
   worker:
     profiles: ["workers"]
-    build: .
+    <<: *rafiq-image
+    restart: unless-stopped
     command: celery -A workers.celery_app worker --loglevel=info
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///./data/rafiq.db}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+    volumes:
+      - rafiq-data:/app/data
+      - rafiq-logs:/app/logs
+      - rafiq-outputs:/app/outputs
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
 
   flower:
     profiles: ["workers"]
-    build: .
-    command: celery -A workers.celery_app flower
+    <<: *rafiq-image
+    restart: unless-stopped
+    command: celery -A workers.celery_app flower --port=5555 --broker=${REDIS_URL:-redis://redis:6379/0}
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "127.0.0.1:5555:5555"
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
 
   mysql:
     profiles: ["full"]
     image: mysql:8.0
+    restart: unless-stopped
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-rafiq}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rafiq-dev}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env to use the full profile}
     volumes:
-      - ./data/mysql:/var/lib/mysql
+      - mysql-data:/var/lib/mysql
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
   redis:
     profiles: ["workers", "full"]
     image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
     volumes:
-      - ./data/redis:/data
+      - redis-data:/data
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   chroma:
     profiles: ["full"]
     image: chromadb/chroma:latest
-    ports:
-      - "8001:8000"
+    restart: unless-stopped
     volumes:
-      - ./data/chroma:/chroma/chroma
+      - chroma-data:/chroma/chroma
+    ports:
+      - "127.0.0.1:8001:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8000/api/v2/heartbeat || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  rafiq-data:
+  rafiq-logs:
+  rafiq-outputs:
+  whatsapp-session:
+  whatsapp-cache:
+  mysql-data:
+  redis-data:
+  chroma-data:
