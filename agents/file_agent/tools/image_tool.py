@@ -23,12 +23,12 @@ class ImageTool:
                 lines = [item[1][0] for item in results if item and item[1] and item[1][0]]
                 text = "\n".join(lines).strip()
                 if text:
-                    print(f"[DeepDoc OCR] Extracted: {text[:100]}...")
+                    print(f"[DeepDoc OCR] Extracted {len(text)} characters")
                     return text
         except Exception as e:
             print(f"[DeepDoc Error] {e}")
             
         # Fallback to Tesseract with processed image
         text = pytesseract.image_to_string(processed).strip()
-        print(f"[Tesseract OCR] Extracted: {text[:100]}...")
+        print(f"[Tesseract OCR] Extracted {len(text)} characters")
         return text
