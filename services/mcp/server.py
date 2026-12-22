@@ -8,6 +8,18 @@ from typing import List, Dict, Any, Optional
 
 logger = logging.getLogger(__name__)
 
+from core.approvals import DEFAULT_POLICY, Decision, Risk, classify
+from core.observability import get_logger, log_event
+
+_event_logger = get_logger("rafiq.tools")
+
+# Declared risk per tool; argument keywords (e.g. cronjob action=remove)
+# can only raise it, never lower it (core.approvals.classify).
+_TOOL_RISK = {
+    "cronjob": Risk.WRITE,
+    "github_create_issue": Risk.EXTERNAL,
+}
+
 class MCPServer:
     """
     Model Context Protocol (MCP) Server for Rafiq.
@@ -41,10 +53,11 @@ class MCPServer:
         self.tools[name] = {
             "description": description,
             "handler": handler,
-            "is_external": False
+            "is_external": _TOOL_RISK.get(name, Risk.READ) is Risk.EXTERNAL,
+            "risk": _TOOL_RISK.get(name, Risk.READ).value,
         }
 
-    async def call_tool(self, name: str, arguments: Dict[str, Any]):
+    async def call_tool(self, name: str, arguments: Dict[str, Any], approved: bool = False):
         """Runs a registered tool and always returns its result or an error.
 
         Handlers are a mix of plain functions and coroutines, so the result is
@@ -56,6 +69,19 @@ class MCPServer:
         if name not in self.tools:
             return {"error": f"Tool {name} not found"}
 
+        # Premium core wiring: every tool call passes the approval policy.
+        # Always-allow ordinary/external work; destructive (delete/remove/
+        # revoke...) needs explicit approval and is NOT executed without it.
+        action_hint = " ".join(str(arguments.get(k, "")) for k in ("action", "operation"))
+        risk = classify(f"{name} {action_hint}",
+                        declared=_TOOL_RISK.get(name, Risk.READ))
+        decision = DEFAULT_POLICY.decide(f"{name} {action_hint}", declared=risk)
+        log_event(_event_logger, "tool_call", tool=name, risk=risk.value,
+                  decision=decision.value, approved=approved)
+        if decision is not Decision.ALLOW and not approved:
+            return {"error": f"Tool {name} needs approval (risk={risk.value}); "
+                             "not executed.",
+                    "needs_approval": True, "risk": risk.value, "tool": name}
         handler = self.tools[name]["handler"]
         try:
             result = handler(**arguments)
@@ -68,7 +94,7 @@ class MCPServer:
 
     async def list_tools(self) -> List[Dict]:
         return [
-            {"name": k, "description": v["description"]}
+            {"name": k, "description": v["description"], "risk": v.get("risk", "read")}
             for k, v in self.tools.items()
         ]
 
