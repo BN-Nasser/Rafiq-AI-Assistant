@@ -99,7 +99,9 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libatomic1 \
     && python -m playwright install --with-deps chromium \
-    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* /root/.cache /tmp/* \
+    && find /ms-playwright -name '*.zip' -delete \
     && chown -R rafiq:rafiq /ms-playwright
 
 USER rafiq
