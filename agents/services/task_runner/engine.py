@@ -436,8 +436,13 @@ channel: {channel}
                 skipped = False
                 error = str(e)
                 final_status = "failed"
+                # The step title is the user's own text and the provider
+                # error can quote what it was reading, so neither goes to
+                # the log: the step number and the error type identify it.
                 logger.error(
-                    f"Step failed '{title}': {e}"
+                    "Step %s failed (error category: %s)",
+                    index,
+                    type(e).__name__,
                 )
 
             elapsed = time.time() - start_time
@@ -459,8 +464,9 @@ channel: {channel}
             )
             if not tracked:
                 logger.warning(
-                    f"Step '{title}' ran as '{final_status}', but its stats entry "
-                    f"could not be saved"
+                    "Step %s ran as '%s', but its stats entry could not be saved",
+                    index,
+                    final_status,
                 )
 
             # Notify sources
