@@ -9,6 +9,11 @@ from config.task_rewriter import apply_targeted_rewrite
 from agents.services.task_runner.engine import TaskExecutionEngine
 from config.routes.runtime import jobs
 
+# Shown when a plan run raises. The exception text can quote a step's prompt or
+# a provider's error body, so the page gets this sentence and the log gets the
+# error type.
+RUN_FAILED_MESSAGE = "The task run stopped with an error. The details are in the server log."
+
 logger = logging.getLogger("Rafiq.Server")
 
 from fastapi import APIRouter
@@ -363,21 +368,27 @@ async def approve_task_plan(request: Request, background_tasks: BackgroundTasks)
         except Exception as e:
             # A run that raises used to leave the job on "running" for ever, so
             # the UI polled a job that would never finish and showed nothing.
-            logger.exception("Task plan run failed")
+            # The exception text can quote the step's own prompt or a
+            # provider's error body, and the reply, the state and the event all
+            # reach the page, so only the error type goes to the log.
+            logger.error(
+                "task plan run failed (error category: %s)", type(e).__name__
+            )
             jobs[jid]["status"] = "failed"
             jobs[jid]["reply"] = (
                 "⚠️ **Task Plan Stopped**\n\n"
-                f"The run stopped with an error after {len(progress_log)} step(s): {e}\n\n"
-                "The plan file shows what ran before the error."
+                f"The run stopped with an error after {len(progress_log)} step(s).\n\n"
+                "The plan file shows what ran before the error. "
+                "The details are in the server log."
             )
             jobs[jid]["state"] = {
                 "intent": "task_execution",
                 "filepath": filepath,
-                "error": str(e),
+                "error": RUN_FAILED_MESSAGE,
             }
             jobs[jid]["events"].append({
                 "event": "error",
-                "data": json.dumps({"error": str(e)}),
+                "data": json.dumps({"error": RUN_FAILED_MESSAGE}),
             })
             return
 
