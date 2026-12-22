@@ -172,7 +172,9 @@ jobs:
             image: rafiq-ai-assistant
             suffix: "-full"
             latest_tag: full
-            platforms: linux/amd64,linux/arm64
+            # Browser image amd64 only: Playwright arm64 download crashes
+            # under QEMU (SIGILL) on amd64 runners. Runtime/bridge stay multi-arch.
+            platforms: linux/amd64
           - name: whatsapp-bridge
             context: ./integrations/whatsapp
             target: ""
