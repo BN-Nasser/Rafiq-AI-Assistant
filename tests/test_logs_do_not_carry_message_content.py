@@ -16,6 +16,14 @@ MODULES = (
     "graph/main.py",
     "integrations/gateway/gateway.py",
     "integrations/channel_adapter.py",
+    "integrations/gateway/security.py",
+    "integrations/new_channels.py",
+    "integrations/telegram/sender.py",
+    "api/routes/webhooks.py",
+    "agents/task_agent/agent.py",
+    "agents/services/task_runner/engine.py",
+    "agents/file_agent/tools/image_tool.py",
+    "agents/file_agent/tools/audio_tool.py",
 )
 
 # Variables that hold what someone said, what the assistant answered, or who
@@ -49,6 +57,16 @@ class _Names(ast.NodeVisitor):
 
     def visit_Call(self, node):
         if isinstance(node.func, ast.Name) and node.func.id == "len":
+            return
+        self.generic_visit(node)
+
+    def visit_Attribute(self, node):
+        # A plain attribute of a request model is not message content:
+        # body.action is which action was asked for, not what was written.
+        if isinstance(node.value, ast.Name):
+            for child in ast.walk(node):
+                if isinstance(child, ast.Name) and child is not node.value:
+                    self.found.add(child.id)
             return
         self.generic_visit(node)
 
