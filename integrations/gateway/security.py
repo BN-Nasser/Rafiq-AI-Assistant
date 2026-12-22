@@ -94,7 +94,7 @@ class DMPairing:
                 self._approved[channel].add(sender_id)
                 del self._pending[key]
                 self._save()
-                logger.info(f"[DMPairing] Approved sender {sender_id} on {channel}")
+                logger.info("[DMPairing] Approved a sender on %s", channel)
                 return sender_id
         return None
 
