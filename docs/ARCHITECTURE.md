@@ -21,7 +21,10 @@ observable when something breaks.
 
 ## Core layer (`core/`)
 
-Pure logic, no I/O, fully unit-tested (`tests/test_core_*.py`):
+Pure logic, no I/O, fully unit-tested (`tests/test_core_*.py`), wired
+into runtime since 1.1.0: MCP tool calls pass the approval policy,
+API requests carry trace ids, `/api/health` aggregates via core,
+proactive checks are opt-in (`RAFIQ_PROACTIVE=1`):
 
 - `core/approvals.py` — risk classification + approval policy.
   Standing rule: **always-allow ordinary work and external sends;

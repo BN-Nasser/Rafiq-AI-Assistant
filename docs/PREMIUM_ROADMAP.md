@@ -18,14 +18,20 @@ without spam, recovers from failures, and is honest about state.
   publish; GitHub Releases on `v*` tags with CHANGELOG notes.
   (Workflow files are applied via the GitHub web UI — see PR notes.)
 
-## Phase 1 — Wire core into runtime
-- Route every tool call through `ToolRegistry.run` + approval policy;
-  approval prompts in web/Telegram/WhatsApp with allow-once /
-  always-allow / deny.
-- Structured JSON logging everywhere; trace id per request propagated
-  to agents, workers, bridges.
-- Exit: no tool executes without a declared risk; a destructive
-  action in any channel prompts first (eval-tested).
+## Phase 1 — Wire core into runtime (done in 1.1.0)
+- MCP tool execution (`services/mcp/server.py`, the graph's tool path)
+  passes the core approval policy: declared risk per tool, argument
+  keywords only raise risk, destructive actions return
+  `needs_approval` and never execute without explicit approval
+  (tested in `tests/test_core_wiring_offline.py`).
+- Structured JSON request logging with trace id (`X-Trace-Id`) in the
+  API server; honest `/api/health` aggregation via `core/health.py`;
+  retry + circuit breaker on the WhatsApp bridge health check;
+  opt-in proactive checks (`RAFIQ_PROACTIVE=1`) on APScheduler with
+  quiet hours + dedupe.
+- Remaining: approval prompts UI in web/Telegram/WhatsApp
+  (allow-once / always-allow / deny) and trace propagation into
+  workers/bridges — carried into Phase 5/6.
 
 ## Phase 2 — Memory quality
 - Memory write policy: store preferences/decisions/commitments, not
