@@ -53,7 +53,7 @@ jobs:
           for f in .env config/config.json; do
             if [ -f "$f" ]; then echo "::error::$f must never be committed"; exit 1; fi
           done
-          real_envs=$(find config/envs -maxdepth 1 -name '*.env' ! -name '*.example.env' ! -name '*.env.example' 2>/dev/null || true)          if [ -n "$real_envs" ]; then
+          real_envs=$(find config/envs -maxdepth 1 -name '*.env' ! -name '*.example.env' ! -name '*.env.example' 2>/dev/null || true)
           if [ -n "$real_envs" ]; then
             echo "::error::real env files must never be committed: $real_envs"; exit 1
           fi
