@@ -155,7 +155,9 @@ async def handle_telegram_update(update, token, allowed_users):
                 if await download_file(std_input.files[0]["file_id"], temp_voice):
                     text = transcribe_audio(temp_voice)
                     std_input.user_input = text
-                    logger.info(f"Voice transcribed: {text[:50]}...")
+                    logger.info(
+                        "Voice note transcribed (%d characters)", len(text or "")
+                    )
 
             from graph.state_factory import create_initial_state
             pipeline = get_pipeline()
