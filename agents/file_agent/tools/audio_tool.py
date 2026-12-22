@@ -27,7 +27,10 @@ class AudioTool:
         try:
             segments, info = model.transcribe(file_path, beam_size=5)
             text = " ".join([seg.text.strip() for seg in segments if seg.text]).strip()
-            logger.info(f"AudioTool: Transcribed {file_path} -> lang={info.language} prob={info.language_probability:.2f} len={len(text)}")
+            logger.info(
+                f"AudioTool: Transcribed audio -> lang={info.language} "
+                f"prob={info.language_probability:.2f} len={len(text)}"
+            )
             return text
         except Exception as e:
             logger.error(f"AudioTool: Transcription failed: {e}")
