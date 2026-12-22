@@ -1,4 +1,12 @@
 {
+  "name": "rafiq-whatsapp-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WhatsApp bridge for Rafiq AI Assistant (whatsapp-web.js)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
   "dependencies": {
     "axios": "^1.16.0",
     "dotenv": "^17.4.2",
