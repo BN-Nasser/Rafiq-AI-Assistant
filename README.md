@@ -198,6 +198,20 @@ flowchart LR
 
 ---
 
+## 🔑 Your keys stay on your machine
+
+Entering API keys is easy, and they never leave your computer:
+
+1. Run the installer (`bash install.sh` or `install.ps1`). After choosing Docker or Conda, it optionally asks for your main keys — one AI provider key (OpenAI / Anthropic / Google / Groq), your WhatsApp owner number, and a Telegram bot token. **Input is hidden** while you type, **Enter skips** any step, and values you already filled in are never overwritten. Use `--no-prompt` (or `-NoPrompt` on Windows) to skip the questions entirely.
+2. Prefer doing it yourself? Just edit the local `.env` file the installer creates (see `.env.example` for every option), then restart Rafiq.
+
+Where the keys live — and where they never go:
+
+- Keys are written **only** into your local `.env`, created with `chmod 600` (readable only by you).
+- Docker Compose injects `.env` into the container **at runtime**; keys are never baked into the image.
+- The GitHub repository and the public Docker Hub images contain **no keys**: `.env` and real `config/envs/*.env` files are covered by both `.gitignore` and `.dockerignore`, and the release smoke test **fails the publish** if a secret file is ever found inside the image.
+- Never share your `.env` file, and never commit it — if you fork Rafiq, Git will ignore it automatically.
+
 ## ⚙️ Configuration
 
 Copy `.env.example` to `.env` and fill in what you use. **Every key is optional**, but Rafiq needs at least one model: an API key below, or a local Ollama model. Leave a key empty to keep that feature off. **Never commit or share your real `.env`.**
