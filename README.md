@@ -82,6 +82,7 @@ Useful variants:
 ```bash
 bash install.sh --docker --with-whatsapp   # + WhatsApp bridge (scan QR from logs)
 bash install.sh --docker --tag full        # + Playwright Chromium image
+docker compose --profile telegram up -d    # + Telegram polling
 docker compose --profile workers up -d     # + Celery worker + Flower
 docker compose --profile full up -d        # + MySQL + Redis + Chroma
 docker compose down                        # stop; data volumes are kept
@@ -142,6 +143,7 @@ Images are **public** on Docker Hub and published by the release workflow in thi
 |---|---|
 | `docker compose up -d` | `api` only (SQLite + local Chroma) |
 | `docker compose --profile whatsapp up -d` | `api` + WhatsApp bridge |
+| `docker compose --profile telegram up -d` | `api` + Telegram polling (needs `TELEGRAM_BOT_TOKEN` + `TELEGRAM_ALLOWED_USERS`) |
 | `docker compose --profile workers up -d` | `api` + Redis + Celery worker + Flower (`http://127.0.0.1:5555`) |
 | `docker compose --profile full up -d` | `api` + MySQL + Redis + Chroma server |
 
@@ -194,7 +196,7 @@ flowchart LR
     AGENTS --> TOOLS
 ```
 
-**Honest note on channels in Docker:** the `api` service runs the API server. The WhatsApp bridge is its own service/profile. Telegram polling currently runs from the full local entrypoint (`python graph/main.py`, Conda path) — it does **not** run inside the default Docker `api` service. <!-- TODO(maintainer): decide whether Telegram becomes a compose service from the same image, then update this note. -->
+**Channels in Docker:** WhatsApp and Telegram are optional Compose profiles from the published images (`--profile whatsapp`, `--profile telegram`). Telegram is fail-closed: without `TELEGRAM_ALLOWED_USERS` all messages are ignored.
 
 ---
 
@@ -407,3 +409,9 @@ Licensed under the [Apache License 2.0](LICENSE). You may use, modify, and distr
 **رفيق — اللي بيكبر معاك.**
 
 </div>
+
+## Architecture & roadmap
+
+- [Architecture](docs/ARCHITECTURE.md) — layers, core policy/tool/observability design
+- [Premium roadmap](docs/PREMIUM_ROADMAP.md) — phased plan with exit criteria
+- [Changelog](CHANGELOG.md) · [Token rotation](docs/TOKEN_ROTATION.md) · [Dependency audit](docs/DEPENDENCY_AUDIT.md)
