@@ -21,7 +21,7 @@ class TaskAgent:
         intent = state.get("intent", "")
         channel = state.get("channel", "web")
         
-        logger.info(f"[TaskAgent] RUN: channel={channel} intent={intent} input={user_input[:30]}...")
+        logger.info("[TaskAgent] RUN: channel=%s intent=%s", channel, intent)
 
         if intent == "task_approve":
             return await self._handle_task_approval(state)
