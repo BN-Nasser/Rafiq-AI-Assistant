@@ -5,7 +5,7 @@ import roots), mapped distribution → import module, plus string/dynamic
 reference checks for anything without a direct import.
 
 ## Result
-Every core dependency in `requirements.txt` is used directly, except
+Every core dependency in `requirements/base.txt` is used directly, except
 four with no direct import — all four are still required:
 
 | Package | Why it stays |
