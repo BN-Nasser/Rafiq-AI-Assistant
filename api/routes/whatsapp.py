@@ -24,6 +24,20 @@ router = APIRouter(prefix="/api/whatsapp", tags=["whatsapp"])
 WHITELIST_FILE = os.path.join(os.path.dirname(__file__), "..", "..", "data", "whatsapp_whitelist.json")
 WA_BRIDGE_URL = "http://localhost:3001"
 
+# Shown when the bridge does not answer. The exception text can carry the
+# bridge's own reply or a number from the request, and these payloads are shown
+# in the WhatsApp manager page.
+BRIDGE_DOWN = "The WhatsApp bridge did not answer. Check that it is running."
+
+
+def _bridge_failure(shape: dict, label: str, exc: Exception) -> dict:
+    """Payload for a failed bridge call: a fixed sentence, the type in the log."""
+    logger.error(
+        "%s: bridge call failed (error category: %s)", label, type(exc).__name__
+    )
+    return {**shape, "error": BRIDGE_DOWN}
+
+
 
 def _ensure_data_dir():
     data_dir = os.path.dirname(WHITELIST_FILE)
@@ -207,7 +221,7 @@ async def get_wa_contacts():
             resp = await client.get(f"{WA_BRIDGE_URL}/contacts")
             return resp.json()
     except Exception as e:
-        return {"contacts": [], "error": str(e)}
+        return _bridge_failure({"contacts": []}, "contacts", e)
 
 
 @router.get("/wa-groups")
@@ -218,7 +232,7 @@ async def get_wa_groups():
             resp = await client.get(f"{WA_BRIDGE_URL}/groups")
             return resp.json()
     except Exception as e:
-        return {"groups": [], "error": str(e)}
+        return _bridge_failure({"groups": []}, "groups", e)
 
 
 @router.get("/check-number/{phone}")
@@ -229,7 +243,7 @@ async def check_number(phone: str):
             resp = await client.get(f"{WA_BRIDGE_URL}/check-number/{phone}")
             return resp.json()
     except Exception as e:
-        return {"exists": False, "error": str(e)}
+        return _bridge_failure({"exists": False}, "check-number", e)
 
 
 @router.post("/sync-contacts")
@@ -240,7 +254,7 @@ async def sync_contacts():
             resp = await client.post(f"{WA_BRIDGE_URL}/sync-contacts")
             return resp.json()
     except Exception as e:
-        return {"error": str(e)}
+        return _bridge_failure({}, "sync-contacts", e)
 
 
 @router.get("/contacts-cache")
@@ -251,7 +265,7 @@ async def get_contacts_cache():
             resp = await client.get(f"{WA_BRIDGE_URL}/contacts-cache")
             return resp.json()
     except Exception as e:
-        return {"contacts": [], "groups": [], "error": str(e)}
+        return _bridge_failure({"contacts": [], "groups": []}, "contacts-cache", e)
 
 
 @router.get("/profile-picture/{contact_id:path}")
@@ -262,7 +276,7 @@ async def get_profile_picture(contact_id: str):
             resp = await client.get(f"{WA_BRIDGE_URL}/profile-picture/{contact_id}")
             return resp.json()
     except Exception as e:
-        return {"url": None, "error": str(e)}
+        return _bridge_failure({"url": None}, "profile-picture", e)
 
 
 async def _bridge_post(path: str, payload: dict, timeout: float = 30.0):
@@ -319,7 +333,7 @@ async def get_message_status(message_id: str):
             resp = await client.get(f"{WA_BRIDGE_URL}/message-status/{message_id}")
             return resp.json()
     except Exception as e:
-        return {"found": False, "error": str(e)}
+        return _bridge_failure({"found": False}, "message-status", e)
 
 
 
