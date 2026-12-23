@@ -592,25 +592,24 @@ app.post('/send', async (req, res) => {
     const { to, body, media_path } = req.body;
     try {
         if (media_path) {
-            console.log(`[WA] Attempting to send media: ${media_path} to ${to}`);
+            console.log('[WA] Sending media');
             if (!fs.existsSync(media_path)) {
-                console.error(`[WA] File not found: ${media_path}`);
+                console.error('[WA] Media file not found on disk');
                 return res.status(404).json({ error: 'File not found on disk' });
             }
             await sendMediaToChat(client, to, media_path, body);
-            console.log(`[WA] Media sent successfully to ${to}`);
+            console.log('[WA] Media sent');
         } else {
             await client.sendMessage(to, body);
-            console.log(`[WA] Text sent successfully to ${to}`);
+            console.log('[WA] Text sent');
         }
         res.json({ status: 'success' });
     } catch (err) {
         const detail = err?.message || util.inspect(err, { depth: 3, breakLength: 120 });
         console.error('[WA] Send error:', detail, err?.stack || '');
-        res.status(500).json({
-            error: detail,
-            stack: err?.stack || String(err),
-        });
+        // The bridge's own error text can carry the recipient, and the stack
+        // carries server paths: both stay in this log, not in the response.
+        res.status(500).json({ error: 'The message could not be sent.' });
     }
 });
 
@@ -818,7 +817,7 @@ app.post('/send-voice', async (req, res) => {
         const msg = await client.sendMessage(to, media, {
             sendAudioAsVoice: true, // This is the PTT flag
         });
-        console.log(`[WA] Voice note sent to ${to}`);
+        console.log('[WA] Voice note sent');
         res.json({ status: 'success', messageId: msg?.id?._serialized });
     } catch (err) {
         console.error('[WA] Voice note send error:', err.message);
@@ -833,7 +832,7 @@ app.post('/send-location', async (req, res) => {
         const { Location } = require('whatsapp-web.js');
         const loc = new Location(latitude, longitude, description || '');
         const msg = await client.sendMessage(to, loc);
-        console.log(`[WA] Location sent to ${to}: ${latitude},${longitude}`);
+        console.log('[WA] Location sent');
         res.json({ status: 'success', messageId: msg?.id?._serialized });
     } catch (err) {
         console.error('[WA] Location send error:', err.message);
@@ -851,7 +850,7 @@ app.post('/send-contact', async (req, res) => {
         const msg = await client.sendMessage(to, vcard, {
             parseVCards: true,
         });
-        console.log(`[WA] vCard sent to ${to}: ${contactName}`);
+        console.log('[WA] vCard sent');
         res.json({ status: 'success', messageId: msg?.id?._serialized });
     } catch (err) {
         console.error('[WA] vCard send error:', err.message);
@@ -872,7 +871,7 @@ app.post('/send-sticker', async (req, res) => {
             stickerAuthor: 'Rafiq',
             stickerName: 'Rafiq Sticker',
         });
-        console.log(`[WA] Sticker sent to ${to}`);
+        console.log('[WA] Sticker sent');
         res.json({ status: 'success', messageId: msg?.id?._serialized });
     } catch (err) {
         console.error('[WA] Sticker send error:', err.message);
