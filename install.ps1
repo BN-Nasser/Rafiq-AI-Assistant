@@ -144,8 +144,8 @@ function Wait-Health {
 
 function Install-Conda {
     if (-not (Have conda)) { throw "Conda not found. Install Miniconda/Anaconda, or use -Docker." }
-    if (-not (Test-Path requirements.txt)) {
-        throw "requirements.txt not found. Run the Conda installer from a Rafiq checkout (Docker mode works without one)."
+    if (-not (Test-Path requirements/base.txt)) {
+        throw "requirements/base.txt not found. Run the Conda installer from a Rafiq checkout (Docker mode works without one)."
     }
     Ensure-EnvFile
     foreach ($d in "data", "logs", "outputs") {
@@ -155,15 +155,15 @@ function Install-Conda {
     if (-not $DryRun) {
         $exists = (conda env list) -match "^$EnvName\s"
     }
-    if (-not $CoreOnly -and (Test-Path environment.yml)) {
-        if ($exists) { RunCmd @("conda", "env", "update", "-n", $EnvName, "-f", "environment.yml", "--prune") }
-        else { RunCmd @("conda", "env", "create", "-f", "environment.yml") }
+    if (-not $CoreOnly -and (Test-Path requirements/environment.yml)) {
+        if ($exists) { RunCmd @("conda", "env", "update", "-n", $EnvName, "-f", "requirements/environment.yml", "--prune") }
+        else { RunCmd @("conda", "env", "create", "-f", "requirements/environment.yml") }
     } else {
         if (-not $exists) { RunCmd @("conda", "create", "-n", $EnvName, "python=3.11", "pip", "-y") }
-        $lock = if ($CoreOnly) { "requirements-core.lock.txt" } else { "requirements.lock.txt" }
+        $lock = if ($CoreOnly) { "requirements/core.lock.txt" } else { "requirements/full.lock.txt" }
         if (Test-Path $lock) { RunCmd @("conda", "run", "-n", $EnvName, "python", "-m", "pip", "install", "-r", $lock) }
-        elseif ($CoreOnly) { RunCmd @("conda", "run", "-n", $EnvName, "python", "-m", "pip", "install", "-r", "requirements.txt") }
-        else { RunCmd @("conda", "run", "-n", $EnvName, "python", "-m", "pip", "install", "-r", "requirements.txt", "-r", "requirements-extra.txt") }
+        elseif ($CoreOnly) { RunCmd @("conda", "run", "-n", $EnvName, "python", "-m", "pip", "install", "-r", "requirements/base.txt") }
+        else { RunCmd @("conda", "run", "-n", $EnvName, "python", "-m", "pip", "install", "-r", "requirements/base.txt", "-r", "requirements/extra.txt") }
     }
     RunCmd @("conda", "run", "-n", $EnvName, "python", "-m", "pip", "check")
     if (Test-Path scripts/check_install.py) {

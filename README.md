@@ -55,7 +55,7 @@ Pick one path. **Docker is the easy path** and does not need a source checkout; 
 |---|---|---|
 | Needs | Docker Engine/Desktop + Compose v2 | Miniconda/Anaconda + this repo |
 | Python | 3.11 (inside the image) | 3.11 (env named `rafiq`) |
-| Source | Public images on Docker Hub | `environment.yml` + pinned lock files |
+| Source | Public images on Docker Hub | `requirements/environment.yml` + pinned lock files |
 | Data | Docker named volumes | `./data`, `./logs`, `./outputs` |
 
 ### Option A — Docker (recommended)
@@ -108,14 +108,14 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Docker
 Manual equivalent:
 
 ```bash
-conda env create -f environment.yml   # env "rafiq", Python 3.11
+conda env create -f requirements/environment.yml   # env "rafiq", Python 3.11
 conda activate rafiq
 cp .env.example .env                  # add your API keys
 python scripts/check_install.py --full
 python graph/main.py                  # http://localhost:8000
 ```
 
-`environment.yml` also provides ffmpeg, tesseract, poppler, and Node.js (for the WhatsApp bridge) from conda-forge, so no `sudo apt` step is needed. Playwright's Chromium binary is separate:
+`requirements/environment.yml` also provides ffmpeg, tesseract, poppler, and Node.js (for the WhatsApp bridge) from conda-forge, so no `sudo apt` step is needed. Playwright's Chromium binary is separate:
 
 ```bash
 python -m playwright install chromium
@@ -275,12 +275,11 @@ Rafiq-AI-Assistant/
 ├── tests/                   # pytest suite
 ├── ui/                      # Web dashboard
 ├── utils/                   # Shared utilities
-├── scripts/                 # check_install.py, healthcheck.py
+├── scripts/                 # run / run.bat / task launchers, check_install.py
 ├── install.sh / install.ps1 # One-command installer (Conda or Docker)
 ├── docker-compose.yml       # api + whatsapp / workers / full profiles
-├── environment.yml          # Conda env "rafiq" (Python 3.11)
-├── requirements*.txt        # Bounded deps + pinned lock files
-└── SETUP.md                 # Detailed setup guide
+├── requirements/            # Bounded deps, pinned locks, Conda environment.yml
+└── pyproject.toml           # pytest configuration
 ```
 
 ---
@@ -289,7 +288,7 @@ Rafiq-AI-Assistant/
 
 ```bash
 conda activate rafiq
-pip install -r requirements-dev.txt   # pytest
+pip install -r requirements/dev.txt   # pytest
 pytest
 python scripts/check_install.py --full   # import smoke test
 ```
@@ -298,14 +297,14 @@ Dependencies are managed with bounded ranges plus **pinned lock files** for repr
 
 | File | What it is |
 |---|---|
-| `requirements.txt` | Core direct dependencies (bounded) |
-| `requirements-extra.txt` | Optional feature packs; host-only packages carry platform markers |
-| `requirements-dev.txt` | Test dependencies |
-| `requirements.lock.txt` | Full pinned resolution — what the installer installs |
-| `requirements-core.lock.txt` | Pinned core-only resolution |
-| `requirements-docker.lock.txt` | Pinned Linux resolution, CPU-only Torch — what the image installs |
+| `requirements/base.txt` | Core direct dependencies (bounded) |
+| `requirements/extra.txt` | Optional feature packs; host-only packages carry platform markers |
+| `requirements/dev.txt` | Test dependencies |
+| `requirements/full.lock.txt` | Full pinned resolution — what the installer installs |
+| `requirements/core.lock.txt` | Pinned core-only resolution |
+| `requirements/docker.lock.txt` | Pinned Linux resolution, CPU-only Torch — what the image installs |
 
-Regeneration commands (with [uv](https://docs.astral.sh/uv/)) are documented in `SETUP.md`.
+Regeneration commands (with [uv](https://docs.astral.sh/uv/)) are documented in `docs/SETUP.md`.
 
 Releases: pushing a `v*` tag (or dispatching the workflow with publish enabled) builds both images, runs smoke tests — including a check that **no secret files exist inside the image** — and only then publishes to Docker Hub.
 
@@ -380,7 +379,7 @@ Docker: `docker compose pull && docker compose up -d`. Conda: re-run `bash insta
 
 ## 🤝 Contributing
 
-Issues and pull requests are welcome. <!-- TODO(maintainer): add contribution guidelines / code of conduct links if desired; see CODE_STYLE.md in the repo. --> Please never include real API keys, `.env` files, or WhatsApp session data in issues, commits, or screenshots.
+Issues and pull requests are welcome. <!-- TODO(maintainer): add contribution guidelines / code of conduct links if desired; see docs/CODE_STYLE.md in the repo. --> Please never include real API keys, `.env` files, or WhatsApp session data in issues, commits, or screenshots.
 
 ---
 

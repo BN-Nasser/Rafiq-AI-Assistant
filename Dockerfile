@@ -35,12 +35,12 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 WORKDIR /build
 # Lock first: this layer is cached until dependencies actually change.
-# requirements-docker.lock.txt is the pinned resolution of
-# requirements.txt + requirements-extra.txt with CPU-only Torch.
-COPY requirements-docker.lock.txt ./
+# requirements/docker.lock.txt is the pinned resolution of
+# requirements/base.txt + requirements/extra.txt with CPU-only Torch.
+COPY requirements/docker.lock.txt ./
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install --upgrade pip \
-    && pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-docker.lock.txt \
+    && pip install --extra-index-url https://download.pytorch.org/whl/cpu -r docker.lock.txt \
     && pip check
 
 # ---------- runtime ----------

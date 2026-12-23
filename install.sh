@@ -290,7 +290,7 @@ install_conda() {
       die "Conda not found. Install Miniconda/Anaconda, or use --docker."
     fi
   fi
-  [ -f requirements.txt ] || die "requirements.txt not found. Run the Conda installer from a Rafiq checkout (Docker mode works without one)."
+  [ -f requirements/base.txt ] || die "requirements/base.txt not found. Run the Conda installer from a Rafiq checkout (Docker mode works without one)."
 
   ensure_env_file
   run_cmd mkdir -p data logs outputs
@@ -300,13 +300,13 @@ install_conda() {
     env_exists=1
   fi
 
-  if [ "$FULL" -eq 1 ] && [ -f environment.yml ]; then
+  if [ "$FULL" -eq 1 ] && [ -f requirements/environment.yml ]; then
     if [ "$env_exists" -eq 1 ]; then
-      log "Updating Conda environment '$ENV_NAME' from environment.yml ..."
-      run_cmd "$conda_bin" env update -n "$ENV_NAME" -f environment.yml --prune
+      log "Updating Conda environment '$ENV_NAME' from requirements/environment.yml ..."
+      run_cmd "$conda_bin" env update -n "$ENV_NAME" -f requirements/environment.yml --prune
     else
-      log "Creating Conda environment '$ENV_NAME' from environment.yml ..."
-      run_cmd "$conda_bin" env create -f environment.yml
+      log "Creating Conda environment '$ENV_NAME' from requirements/environment.yml ..."
+      run_cmd "$conda_bin" env create -f requirements/environment.yml
     fi
   else
     if [ "$env_exists" -eq 0 ]; then
@@ -315,17 +315,17 @@ install_conda() {
     else
       log "Conda environment '$ENV_NAME' already exists — reusing it."
     fi
-    local lock="requirements-core.lock.txt"
-    [ "$FULL" -eq 1 ] && lock="requirements.lock.txt"
+    local lock="requirements/core.lock.txt"
+    [ "$FULL" -eq 1 ] && lock="requirements/full.lock.txt"
     if [ -f "$lock" ]; then
       log "Installing pinned dependencies from $lock ..."
       run_cmd "$conda_bin" run -n "$ENV_NAME" python -m pip install -r "$lock"
     else
       warn "$lock not found; falling back to bounded requirements files."
       if [ "$FULL" -eq 1 ]; then
-        run_cmd "$conda_bin" run -n "$ENV_NAME" python -m pip install -r requirements.txt -r requirements-extra.txt
+        run_cmd "$conda_bin" run -n "$ENV_NAME" python -m pip install -r requirements/base.txt -r requirements/extra.txt
       else
-        run_cmd "$conda_bin" run -n "$ENV_NAME" python -m pip install -r requirements.txt
+        run_cmd "$conda_bin" run -n "$ENV_NAME" python -m pip install -r requirements/base.txt
       fi
     fi
   fi
