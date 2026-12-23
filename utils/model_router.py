@@ -204,7 +204,7 @@ class ModelRouter:
       except ImportError as exc:
         raise ImportError(
           "Gemini provider requires the 'langchain-google-genai' package. "
-          "Install dependencies from requirements.txt before selecting Gemini."
+          "Install dependencies from requirements/base.txt before selecting Gemini."
         ) from exc
 
       llm = ChatGoogleGenerativeAI(
@@ -314,7 +314,7 @@ class ModelRouter:
       except ImportError as exc:
         raise ImportError(
           "Gemini provider requires the 'langchain-google-genai' package. "
-          "Install dependencies from requirements.txt before selecting Gemini."
+          "Install dependencies from requirements/base.txt before selecting Gemini."
         ) from exc
       
       # Validate model is specified
