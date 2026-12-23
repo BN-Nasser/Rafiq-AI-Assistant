@@ -103,6 +103,10 @@ class ScoutCore:
     def search_topic(self, topic: str, max_results: int) -> List[Dict]:
         collected = []
         seen_urls = set()
+        # Which sources did not answer. scout_now clears this before it starts
+        # and reports it instead of calling an empty result a success.
+        if not hasattr(self, "source_failures"):
+            self.source_failures = []
 
         def add_results(raw_results: List[Dict], source_name: str):
             added = 0
@@ -122,7 +126,8 @@ class ScoutCore:
                 res = self.dailydev_tool.search([topic], max_per_query=max_results)
                 add_results(res.get("results", []), "DailyDev")
             except Exception as e:
-                logger.warning(f"DailyDev failed for '{topic}': {e}")
+                self.source_failures.append("DailyDev")
+                logger.warning("DailyDev search failed (error category: %s)", type(e).__name__)
 
         if len(collected) < max_results:
             try:
@@ -130,14 +135,16 @@ class ScoutCore:
                 res = self.devto_tool.get_by_tag(clean_tag, limit=max_results)
                 add_results(res, "DevTo")
             except Exception as e:
-                logger.warning(f"DevTo failed for '{topic}': {e}")
+                self.source_failures.append("DevTo")
+                logger.warning("DevTo search failed (error category: %s)", type(e).__name__)
 
         if len(collected) < max_results:
             try:
                 res = self.hn_tool.search_by_keyword(topic, limit=max_results)
                 add_results(res, "HackerNews")
             except Exception as e:
-                logger.warning(f"HackerNews failed for '{topic}': {e}")
+                self.source_failures.append("HackerNews")
+                logger.warning("HackerNews search failed (error category: %s)", type(e).__name__)
 
         # DuckDuckGo as fallback
         try:
@@ -150,7 +157,8 @@ class ScoutCore:
                 res = ddg.search(topic, max_results=max_results, timelimit="w")
                 add_results(res, "DuckDuckGo-Text")
         except Exception as e:
-            logger.warning(f"DDG failed for '{topic}': {e}")
+            self.source_failures.append("DuckDuckGo")
+            logger.warning("DuckDuckGo search failed (error category: %s)", type(e).__name__)
 
         return collected[:max_results]
 
@@ -238,7 +246,8 @@ class ScoutCore:
         all_articles = []
         # If topic is comma separated, split and search each
         topics = [t.strip() for t in topic.split(",")] if "," in topic else [topic]
-        
+        self.source_failures = []
+
         for t in topics:
             expanded = self.expand_topic(t)
             results = self.search_topic(expanded, max_results=max_results // len(topics) + 1)
@@ -254,9 +263,20 @@ class ScoutCore:
                 
         # Optional: Enrich top results
         unique = self.enrich_articles(unique[:max_results])
-        
+
+        # An empty list is not a quiet day if the sources were down: say which
+        # ones did not answer so the briefing can tell the user.
+        failed = sorted(set(getattr(self, "source_failures", [])))
+        if not unique:
+            status = "no_articles"
+        elif failed:
+            status = "partial"
+        else:
+            status = "success"
+
         return {
             "articles": unique,
             "topics": topics,
-            "status": "success"
+            "status": status,
+            "sources_failed": failed,
         }
