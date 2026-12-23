@@ -24,6 +24,7 @@ MODULES = (
     "agents/services/task_runner/engine.py",
     "agents/file_agent/tools/image_tool.py",
     "agents/file_agent/tools/audio_tool.py",
+    "agents/services/task_runner/notifier.py",
 )
 
 # Variables that hold what someone said, what the assistant answered, or who
