@@ -9,7 +9,8 @@ class TaskNotifier:
     """
     Syncs task status back to all original sources.
     Called after each task completes.
-    Never raises — failures are logged silently.
+    Never raises: a failure is logged with its category, and a source that was
+    not updated is reported as not updated.
     """
 
     async def notify_all(self,
@@ -63,24 +64,28 @@ class TaskNotifier:
 
         try:
             from agents.tools.notion import NotionTool
-            # NotionTool needs an update_task method
-            # Add it if not present
+
             tool = NotionTool()
-            if hasattr(tool, "update_status"):
-                await asyncio.to_thread(
-                    tool.update_status,
-                    task.get("id", ""),
-                    notion_status
+            if not hasattr(tool, "update_status"):
+                # Say so: a silent skip looked like a sync that happened.
+                logger.warning(
+                    "Notion status not synced: this Notion tool has no "
+                    "update_status, so the page keeps its old status"
                 )
-                logger.info(
-                    f"Notion updated: "
-                    f"{task['title'][:40]} → {notion_status}"
-                )
-        except Exception as e:
-            logger.warning(
-                f"Notion update failed "
-                f"for '{task.get('title', '')}': {e}"
+                return
+            updated = await asyncio.to_thread(
+                tool.update_status,
+                task.get("id", ""),
+                notion_status
             )
+            # The task title is the user's own text, so it stays out of the
+            # log; and the line only claims a sync when Notion accepted one.
+            if updated:
+                logger.info("Notion status updated")
+            else:
+                logger.warning("Notion status update was not accepted")
+        except Exception as e:
+            logger.warning("Notion status update failed (error category: %s)", type(e).__name__)
 
     async def _update_md_file(self,
                                task: dict,
@@ -101,14 +106,9 @@ class TaskNotifier:
                 task.get("id", "").split("_")[-1],
                 status
             )
-            logger.info(
-                f"MD updated: "
-                f"{task['title'][:40]} → {status}"
-            )
+            logger.info("plan step status written (%s)", status)
         except Exception as e:
-            logger.warning(
-                f"MD update failed: {e}"
-            )
+            logger.warning("plan step status write failed (error category: %s)", type(e).__name__)
 
     async def _emit_sse(self,
                          task: dict,
