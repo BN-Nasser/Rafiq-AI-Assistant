@@ -109,7 +109,7 @@ class TaskCLI:
             print("\n" + "="*30)
             print("هل تريد البدء في التنفيذ الآن؟")
             print("[1] نعم، ابدأ التنفيذ")
-            print("[2] لا، سأوافق لاحقاً بـ ./task run {id}")
+            print("[2] لا، سأوافق لاحقاً بـ scripts/task run {id}")
             print("[3] تعديل الخطة في المحرر")
             print("="*30)
             
@@ -120,7 +120,7 @@ class TaskCLI:
                 break
             elif choice == "2":
                 task_id = os.path.basename(filepath).split('_')[1] + "_" + os.path.basename(filepath).split('_')[2]
-                print(f"يمكنك البدء لاحقاً بـ: ./task run {task_id}")
+                print(f"يمكنك البدء لاحقاً بـ: scripts/task run {task_id}")
                 break
             elif choice == "3":
                 editor = os.environ.get('EDITOR', 'nano')

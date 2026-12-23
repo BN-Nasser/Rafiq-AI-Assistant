@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 setup.py — Rafiq First-Time Setup Wizard
-Run once. After completion, use './run' to launch.
+Run once. After completion, use 'scripts/run' to launch.
 """
 import os
 import sys
@@ -73,7 +73,7 @@ def step_1():
     print(f"\n{Y}[Step 1/5] Checking requirements...{N}\n")
     
     print("  Installing Python packages... ", end="", flush=True)
-    subprocess.run([sys.executable, "-m", "pip", "install", "-r", str(BASE_DIR / "requirements.txt")], 
+    subprocess.run([sys.executable, "-m", "pip", "install", "-r", str(BASE_DIR / "requirements/base.txt")], 
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(f"{G}✓ Done{N}")
 
