@@ -85,7 +85,10 @@ def test_route_not_available(monkeypatch):
         raise ImportError("no chromadb")
     monkeypatch.setattr(mg, "_manager", boom)
     r = _client().get("/api/memory/graph").json()
-    assert r["live"] is False and "chromadb" in r["error"] and r["nodes"] == []
+    # The import error's own text is not shown: a missing install is
+    # reported as its own actionable sentence instead.
+    assert r["live"] is False and r["error"] == mg.MEMORY_NOT_INSTALLED
+    assert r["nodes"] == []
 
 
 def test_limit_is_clamped(monkeypatch):
