@@ -101,7 +101,7 @@ async def toggle_companion_autostart():
         content = f"""[Desktop Entry]
 Type=Application
 Name=Rafiq Desktop Companion
-Exec=bash -c "cd {PROJECT_ROOT} && ./run start && sleep 5 && npx {PROJECT_ROOT}/desktop_ui/node_modules/.bin/electron {PROJECT_ROOT}/desktop_ui"
+Exec=bash -c "cd {PROJECT_ROOT} && scripts/run start && sleep 5 && npx {PROJECT_ROOT}/desktop_ui/node_modules/.bin/electron {PROJECT_ROOT}/desktop_ui"
 Hidden=false
 NoDisplay=false
 X-GNOME-Autostart-enabled=true
