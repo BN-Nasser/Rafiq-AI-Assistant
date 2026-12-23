@@ -1,3 +1,4 @@
+import logging
 import uuid
 from fastapi import APIRouter, Form
 from fastapi.responses import JSONResponse
@@ -8,6 +9,13 @@ from services.file.analyzer import FileService
 from services.file.task_manager import TaskManager
 
 router = APIRouter(prefix="/api/file", tags=["file"])
+
+logger = logging.getLogger("Rafiq.FileAPI")
+
+# Shown when the data could not be read. A pandas error quotes the value it
+# choked on, which is a cell from the user's own file, so the page gets this
+# sentence and the log gets the error type.
+READ_FAILED = "The file could not be read as a table. The details are in the server log."
 
 # Local instances for the route (or passed via dependency injection)
 task_manager = TaskManager()
@@ -54,7 +62,8 @@ async def api_file_eda_run(req: EDARequest):
         task_id = file_svc.start_eda_task(df, req.target_col, req.feature_cols, req.config or {})
         return {"status": "started", "task_id": task_id}
     except Exception as e:
-        return {"status": "error", "message": str(e)}
+        logger.error("EDA run failed (error category: %s)", type(e).__name__)
+        return {"status": "error", "message": READ_FAILED}
 
 @router.get("/eda/status/{task_id}")
 async def api_file_eda_status(task_id: str):
