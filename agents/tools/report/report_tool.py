@@ -123,7 +123,8 @@ class ReportTool:
             template=template,
         )
 
-    def _generate_charts(self, stats: dict) -> list:
+    def _generate_charts(self, stats: dict) -> tuple:
+        """Charts for the numeric stats, and whether one could not be drawn."""
         numeric_stats = {}
         for k, v in stats.items():
             if isinstance(v, (int, float)):
@@ -133,6 +134,7 @@ class ReportTool:
                 if m:
                     numeric_stats[k] = float(m.group(0).replace(",", ""))
         charts = []
+        chart_failed = False
         if numeric_stats:
             ts = datetime.now().strftime("%Y%m%d_%H%M%S")
             chart_path = os.path.join(self.reports_path, "charts", f"chart_{ts}.png")
@@ -140,10 +142,17 @@ class ReportTool:
             try:
                 self.chart_tool.bar_chart(numeric_stats, "Key Metrics", chart_path)
             except Exception as e:
-                logger.warning("Report chart generation failed: %s", e)
+                logger.warning(
+                    "Report chart generation failed (error category: %s)",
+                    type(e).__name__,
+                )
             if os.path.exists(chart_path):
                 charts.append(chart_path)
-        return charts
+            else:
+                # The numbers were there but no chart was drawn, so say so
+                # instead of handing back a report that looks complete.
+                chart_failed = True
+        return charts, chart_failed
 
     def _execute_pipeline(self, text: str, payload: dict, template_pref: str) -> dict:
         if "content" not in payload:
@@ -163,7 +172,7 @@ class ReportTool:
         if selected == "research":
             payload.setdefault("sections", self._extract_sections(text))
 
-        charts = self._generate_charts(payload.get("stats", {}))
+        charts, chart_failed = self._generate_charts(payload.get("stats", {}))
         
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         data = self._build_report_data(payload, selected, charts)
@@ -171,6 +180,10 @@ class ReportTool:
         word_path = os.path.join(self.reports_path, filename)
         
         self.word_writer.write(data, word_path)
+        if not os.path.exists(word_path):
+            # Never hand back a Word path for a file that is not there, the same
+            # rule the PDF below follows.
+            raise RuntimeError("The report file was not written.")
 
         pdf_path = word_path.replace(".docx", ".pdf")
         pdf_ok = False
@@ -179,17 +192,22 @@ class ReportTool:
                 self.pdf_writer.convert(word_path, pdf_path, report_data=payload)
             )
         except Exception as e:
-            logger.warning("Report PDF conversion failed: %s", e)
+            logger.warning(
+                "Report PDF conversion failed (error category: %s)",
+                type(e).__name__,
+            )
         if not pdf_ok or not os.path.exists(pdf_path):
             # Never hand back a PDF path for a file that is not there.
-            logger.warning("Report PDF missing at %s; returning the Word file only", pdf_path)
+            logger.warning("Report PDF was not produced; returning the Word file only")
             pdf_path = None
-        
+
         return {
             "word": word_path,
             "pdf": pdf_path,
             "template": selected,
-            "data": payload
+            "data": payload,
+            # True when the numbers were there but the chart could not be drawn.
+            "charts_failed": chart_failed,
         }
 
     def generate(self, data: str, template: str = "auto") -> dict:
