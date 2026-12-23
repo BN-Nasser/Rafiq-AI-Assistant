@@ -1,9 +1,21 @@
 """GET /api/memory/graph: the real memory layers as a graph. Read only."""
+import logging
+
 from fastapi import APIRouter
 
 from utils.memory_graph import build_graph
 
 router = APIRouter(prefix="/api/memory", tags=["memory"])
+
+logger = logging.getLogger("Rafiq.MemoryGraph")
+
+# Shown when the memory store cannot be read. The provider's text can quote
+# the memory it was reading, so the page gets one of these sentences: a
+# missing install is something the user can act on, anything else is not.
+MEMORY_UNAVAILABLE = "The memory store did not answer. The details are in the server log."
+MEMORY_NOT_INSTALLED = (
+    "The memory store is not installed. Install the requirements and check the server log."
+)
 
 
 def _manager():
@@ -37,7 +49,9 @@ async def memory_graph(limit: int = 24):
     try:
         layers = _read_layers(_manager(), limit)
     except Exception as e:  # memory not available (not installed / not started)
-        return {"live": False, "error": f"{type(e).__name__}: {e}"[:200], "nodes": [], "edges": [],
+        logger.error("memory graph read failed (error category: %s)", type(e).__name__)
+        reason = MEMORY_NOT_INSTALLED if isinstance(e, ImportError) else MEMORY_UNAVAILABLE
+        return {"live": False, "error": reason, "nodes": [], "edges": [],
                 "counts": {}, "total": 0, "shown": 0, "truncated": False}
     g = build_graph(layers, max_per_layer=limit)
     g["live"] = True
