@@ -73,7 +73,8 @@ class BriefingCore:
                 interests = ["AI", "Technology"]
 
             topic_str = ", ".join(interests) if isinstance(interests, list) else str(interests)
-            
+            failed_sources = set()
+
             # Direct implementation if scout_now is missing or cached
             if not hasattr(core, 'scout_now'):
                 logger.info(f"ScoutCore.scout_now missing (cache issue), using internal fallback for '{topic_str}'")
@@ -108,10 +109,12 @@ class BriefingCore:
                 unique.sort(key=lambda x: x.get('relevance_score', 0), reverse=True)
                 articles = unique[:max_topics]
                 articles = core.enrich_articles(articles)
+                failed_sources.update(getattr(core, "source_failures", []) or [])
             else:
                 # Call core and then ensure tagging is correct
                 result = await asyncio.to_thread(core.scout_now, topic=topic_str, max_results=max_topics * 2)
                 articles = result.get("articles", []) or []
+                failed_sources.update(result.get("sources_failed") or [])
                 
                 # Ensure each article has a valid topic_tag from our interests
                 for a in articles:
@@ -130,6 +133,15 @@ class BriefingCore:
                 articles = articles[:max_topics]
 
             logger.info(f"Briefing: scout returned {len(articles)} articles for {len(interests)} interests (Target: {max_topics})")
+            if failed_sources:
+                # Same section and shape as the other sources that could not be
+                # checked: a quiet news day and a day when every source was down
+                # must not read the same.
+                self._add_error(
+                    state,
+                    "scout",
+                    f"{', '.join(sorted(failed_sources))} did not answer.",
+                )
             state["briefing_news"] = articles
             state["briefing_topics"] = interests
             state["briefing_max_topics"] = max_topics
