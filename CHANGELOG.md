@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+- Repo root decluttered from 25 files to 12: requirements and Conda
+  environment moved to `requirements/`, setup/style/project docs to
+  `docs/`, launchers to `scripts/` (`scripts/run`, `scripts/task`
+  instead of `./run`, `./task`), and `pytest.ini` replaced by
+  `pyproject.toml`. All Dockerfile, installer, README and test
+  references updated; offline tests pass.
+
 ## 1.1.0 — 2026-12-22
 - Phase 1 wiring: MCP tool execution passes core approval policy
   (destructive actions blocked without approval), structured request
