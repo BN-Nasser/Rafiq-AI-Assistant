@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def test_dockerfile_exists_and_runs_the_server():
     df = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert "FROM python:3.11" in df
-    assert "requirements.txt" in df
+    assert "requirements/base.txt" in df
     assert "uvicorn" in df and "config.server:app" in df
     assert "EXPOSE 8000" in df
 

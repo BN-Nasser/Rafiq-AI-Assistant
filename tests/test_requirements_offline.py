@@ -1,8 +1,8 @@
 """Every module the code imports must be installable from a requirements file.
 
 Scans all non-vendored source (top-level and lazy imports), maps each import
-root to its pip package, and asserts it is covered by requirements.txt or
-requirements-extra.txt, or is on the documented known-missing list.
+root to its pip package, and asserts it is covered by requirements/base.txt or
+requirements/extra.txt, or is on the documented known-missing list.
 """
 import ast
 import re
@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VENDORED = ("agents/file_agent/tools/libs", "desktop_ui")  # desktop_ui ships its own requirements.txt
+VENDORED = ("agents/file_agent/tools/libs", "desktop_ui")  # desktop_ui ships its own requirements/base.txt
 LOCAL = {"agents", "api", "config", "database", "external", "graph", "core",
          "integrations", "services", "ui", "utils", "run", "sitecustomize", "tests", "conftest"}
 MODULE_TO_DIST = {
@@ -64,7 +64,7 @@ def imported_modules():
 
 
 def test_all_imports_are_covered():
-    covered = {MODULE_TO_DIST.get(d, d) for d in dists("requirements.txt") | dists("requirements-extra.txt")}
+    covered = {MODULE_TO_DIST.get(d, d) for d in dists("requirements/base.txt") | dists("requirements/extra.txt")}
     stdlib = set(sys.stdlib_module_names)
     missing = sorted(m for m in imported_modules()
                      if m not in stdlib and m not in LOCAL
@@ -75,6 +75,6 @@ def test_all_imports_are_covered():
 
 def test_core_requirements_include_the_startup_path():
     # pandas/redis/sqlalchemy/docker/celery are imported on live app paths
-    core = dists("requirements.txt")
+    core = dists("requirements/base.txt")
     for pkg in ("sqlalchemy", "pandas", "redis", "docker", "celery", "langchain-core"):
-        assert pkg in core, f"{pkg} missing from requirements.txt"
+        assert pkg in core, f"{pkg} missing from requirements/base.txt"
