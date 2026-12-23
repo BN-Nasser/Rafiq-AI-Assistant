@@ -1,0 +1,74 @@
+# Rafiq AI Assistant — core runtime dependencies (Python 3.11)
+#
+# Direct dependencies only, with bounded ranges. For a reproducible install
+# use the committed lock files instead:
+#   pip install -r requirements/full.lock.txt        # core + extra (full)
+#   pip install -r requirements/core.lock.txt   # core only
+#   pip install -r requirements/docker.lock.txt # Linux/Docker, CPU Torch
+# Regenerate locks with uv (see docs/SETUP.md). Do not edit lock files by hand.
+
+# --- Backend & API ---
+fastapi>=0.165.0,<0.180.0
+uvicorn[standard]>=0.55.0,<0.60.0
+python-dotenv>=1.0.1,<2.0.0
+pydantic>=2.9.0,<3.0.0
+sse-starlette>=3.0.0,<5.0.0
+python-multipart>=0.0.12,<0.1.0
+
+# --- LLM & AI frameworks ---
+langchain>=1.0.0,<2.0.0
+langchain-core>=1.0.0,<2.0.0
+langchain-community>=0.4.0,<0.5.0
+langchain-openai>=1.0.0,<2.0.0
+langchain-google-genai>=3.0.0,<5.0.0
+langchain-anthropic>=1.0.0,<2.0.0
+langchain-ollama>=1.0.0,<2.0.0
+langgraph>=1.0.0,<2.0.0
+openai>=1.50.0,<4.0.0
+groq>=0.11.0,<2.0.0
+
+# --- Vector database & embeddings ---
+chromadb>=1.0.0,<2.0.0
+sentence-transformers>=3.1.1,<7.0.0
+numpy>=1.26.0,<3.0.0
+
+# --- Web & search tools ---
+# httpx is capped below 0.30: the current LangChain/Chroma/Groq stack
+# resolves against the 0.29 line.
+httpx>=0.29.0,<0.30.0
+beautifulsoup4>=4.12.3,<5.0.0
+duckduckgo-search>=6.2.13,<9.0.0
+newspaper3k>=0.2.8,<0.3.0
+tavily-python>=0.8.5,<1.0.0
+
+# --- Reporting & document processing ---
+python-docx>=1.1.2,<2.0.0
+reportlab>=4.2.5,<6.0.0
+PyMuPDF>=1.24.10,<3.0.0
+matplotlib>=3.9.2,<4.0.0
+pdfplumber>=0.11.4,<0.12.0
+openpyxl>=3.1.5,<4.0.0
+mammoth>=1.8.0,<2.0.0
+Pillow>=10.0.0,<14.0.0
+pytesseract>=0.3.10,<0.4.0
+
+# --- Voice & TTS ---
+faster-whisper>=1.2.1,<2.0.0
+edge-tts>=7.4.2,<8.0.0
+pydub>=0.25.1,<0.26.0
+
+# --- Utilities ---
+apscheduler>=3.10.4,<4.0.0
+tenacity>=8.1.0,<9.0.0
+tqdm>=4.66.5,<5.0.0
+PyYAML>=6.0.2,<7.0.0
+requests>=2.32.3,<3.0.0
+rich>=13.7.0,<16.0.0
+
+# --- Data, cache & task workers ---
+SQLAlchemy>=2.0.30,<3.0.0
+pandas>=2.2.0,<4.0.0
+scipy>=1.13.0,<2.0.0
+redis>=5.0.0,<9.0.0
+docker>=7.0.0,<8.0.0
+celery>=5.4.0,<6.0.0

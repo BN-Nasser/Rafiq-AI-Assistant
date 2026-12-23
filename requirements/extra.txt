@@ -1,0 +1,58 @@
+# Rafiq AI Assistant — optional feature packs (Python 3.11)
+#
+# The default installer installs core + extra ("full") from
+# requirements/full.lock.txt. Install this file alone only for a manual setup:
+#   pip install -r requirements/base.txt -r requirements/extra.txt
+# Host-only packages carry platform markers so Linux/Docker resolution
+# does not pull desktop-automation libraries into server images.
+
+# Document OCR (DeepDoc scanned PDF/image fallback)
+opencv-python-headless>=4.9.0,<6.0.0
+
+# Google tools (Gmail, Calendar)
+google-auth-oauthlib>=1.2.0,<2.0.0
+google-api-python-client>=2.130.0,<3.0.0
+
+# Browser automation, computer use, meeting notes
+playwright>=1.44.0,<2.0.0
+pyautogui>=0.9.54,<0.10.0; sys_platform == "win32" or sys_platform == "darwin"
+mss>=9.0.1,<11.0.0
+psutil>=5.9.0,<8.0.0
+anthropic>=0.34.0,<3.0.0
+pyannote.audio>=3.3.0,<5.0.0
+
+# Search/scout and NLP helpers
+scrapling>=0.2.0,<1.0.0
+trafilatura>=1.9.0,<3.0.0
+sumy>=0.11.0,<0.16.0
+scikit-learn>=1.4.0,<2.0.0
+nltk>=3.8.1,<4.0.0
+tiktoken>=0.7.0,<1.0.0
+python-dateutil>=2.9.0,<5.0.0
+strenum>=0.4.15,<0.6.0; python_version < "3.12"
+chardet>=5.2.0,<8.0.0
+cn2an>=0.5.22,<0.6.0
+word2number>=1.1,<2.0.0
+roman-numbers>=1.0.2,<2.0.0
+infinity-emb>=0.0.1,<0.1.0
+
+# Channel integrations
+aiohttp>=3.9.0,<4.0.0
+slack-bolt>=1.19.0,<2.0.0
+discord.py>=2.3.0,<3.0.0
+spotipy>=2.23.0,<3.0.0
+packaging>=24.0,<27.0.0
+websockets>=12.0,<18.0.0
+# nvidia-ml-py is the maintained successor of pynvml (same module name)
+nvidia-ml-py>=12.0.0,<14.0.0; sys_platform == "linux" or sys_platform == "win32"
+plotly>=5.22.0,<8.0.0
+
+# Worker monitoring UI (docker compose --profile workers)
+flower>=2.0.0,<3.0.0
+
+# MySQL driver for the compose "full" profile
+# (DATABASE_URL=mysql+pymysql://user:pass@mysql:3306/rafiq)
+PyMySQL>=1.1.0,<2.0.0
+
+# DOCX -> PDF via Microsoft Word (Windows/macOS only; Linux uses other paths)
+docx2pdf>=0.1.8,<0.2.0; sys_platform == "win32" or sys_platform == "darwin"
