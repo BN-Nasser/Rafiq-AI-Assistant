@@ -54,6 +54,9 @@ const WX_ERRORS = {
     bad_token: 'The approval is not valid. Review the message again.',
     empty_message: 'Write a message first.',
     empty_group: 'This group has no members.',
+    bridge_http: 'WhatsApp did not answer properly. Try again in a moment.',
+    bridge_bad_json: 'WhatsApp sent an answer Rafiq could not read. Try again.',
+    bridge_bad_contacts: 'WhatsApp sent a contact list Rafiq could not read. Try again.',
 };
 
 class WhatsAppManager {
@@ -81,7 +84,14 @@ class WhatsAppManager {
             let data = null;
             try { data = await resp.json(); } catch (_) { data = null; }
             const detail = data && typeof data.detail === 'string' ? data.detail : '';
-            return { ok: resp.ok, status: resp.status, data, error: resp.ok ? '' : (WX_ERRORS[detail] || detail || 'Something went wrong. Try again.') };
+            // The server answers with a code, a plain sentence, or a code with the
+            // exception name appended ("bridge_unreachable: ConnectionError"). Show the
+            // sentence for the code, pass a sentence through, and never show the raw
+            // code or an exception name.
+            const code = detail.split(':')[0].trim();
+            const plain = WX_ERRORS[detail] || WX_ERRORS[code]
+                || (/^bridge_http_\d+$/.test(code) ? WX_ERRORS.bridge_http : '');
+            return { ok: resp.ok, status: resp.status, data, error: resp.ok ? '' : (plain || (code === detail ? detail : '') || 'Something went wrong. Try again.') };
         } catch (e) {
             return { ok: false, status: 0, data: null, error: 'Could not reach the server.' };
         }
