@@ -1384,10 +1384,13 @@ class MeetingAgent:
             )
         except Exception as e:
             db_update_meeting(mid, status="failed")
+            # error is shown in the chat reply, so it stays a plain sentence;
+            # the provider's own text goes to the log as the exception class.
+            logger.error("Meeting audio processing failed (%s)", type(e).__name__)
             return MeetingResult(
                 meeting_id=mid, title=title or "Failed",
                 minutes=MeetingMinutes(), export=ExportResult(meeting_id=mid),
-                error=str(e),
+                error="could not process the recording",
             )
         finally:
             proc.cleanup()
@@ -1420,9 +1423,13 @@ class MeetingAgent:
             )
         except Exception as e:
             db_update_meeting(mid, status="failed")
+            logger.error(
+                "Meeting transcript processing failed (%s)", type(e).__name__
+            )
             return MeetingResult(
                 meeting_id=mid, title=title, minutes=MeetingMinutes(),
-                export=ExportResult(meeting_id=mid), error=str(e),
+                export=ExportResult(meeting_id=mid),
+                error="could not process the transcript",
             )
 
     def _export(
@@ -1431,10 +1438,12 @@ class MeetingAgent:
         result = ExportResult(meeting_id=mid)
         if "docx" in fmts:
             try: result.docx_path = self.docx_exp.export(minutes, mid)
-            except Exception as e: logger.warning("DOCX export failed: %s", e)
+            except Exception as e:
+                logger.warning("DOCX export failed (%s)", type(e).__name__)
         if "pdf" in fmts:
             try: result.pdf_path = self.pdf_exp.export(minutes, mid)
-            except Exception as e: logger.warning("PDF export failed: %s", e)
+            except Exception as e:
+                logger.warning("PDF export failed (%s)", type(e).__name__)
         return result
 
     def _persist(
