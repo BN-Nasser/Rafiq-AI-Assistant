@@ -366,53 +366,81 @@ class ControlCenter {
         }
     }
 
-    renderIntelligence() {
-        const grid = document.getElementById('intelligence-grid');
-        const items = [
-            { 
-                name: 'Brain Engine', desc: 'Primary LLM and Reasoning core.', 
-                icon: `<svg viewBox="0 0 24 24" fill="var(--cc-accent)"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"/><path d="M12 6a6 6 0 1 0 6 6 6 6 0 0 0-6-6zm0 10a4 4 0 1 1 4-4 4 4 0 0 1-4 4z"/></svg>`, 
-                status: 'Active',
-                value: 'Gemini 3.1 Flash'
-            },
-            { 
-                name: 'Creativity (Temp)', desc: 'Higher values make Rafiq more creative.', 
-                icon: `<svg viewBox="0 0 24 24" fill="#f472b6"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>`, 
-                status: 'Medium',
-                value: '0.7'
-            },
-            { 
-                name: 'Docker Sandbox', desc: 'Secure environment for code execution.', 
-                icon: `<svg viewBox="0 0 24 24" fill="#38bdf8"><path d="M22 7.6L12 2 2 7.6v8.8L12 22l10-5.6V7.6zM12 4.1l7.8 4.4L12 12.9 4.2 8.5 12 4.1zm-7.8 12.3V9.7L12 14.1v7.1l-7.8-4.4z"/></svg>`, 
-                status: 'Protected',
-                value: 'Running'
-            },
-            { 
-                name: 'Computer Use', desc: 'Screen vision and input control.', 
-                icon: `<svg viewBox="0 0 24 24" fill="#fbbf24"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>`, 
-                status: 'Active',
-                value: 'Vision Enabled'
-            },
-            { 
-                name: 'Browser Control', desc: 'Autonomous web navigation.', 
-                icon: `<svg viewBox="0 0 24 24" fill="#34d399"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>`, 
-                status: 'Active',
-                value: 'Web Agent'
-            }
-        ];
-        grid.innerHTML = items.map(i => `
+    // Three states, same colours as the Connections tab: green only when the
+    // check said available, amber when it said no, grey when it could not tell.
+    _runtimeCard(name, desc, icon, state, value) {
+        const pill = state === 'available'
+            ? '<div class="cc-status-pill connected"><span style="width:6px;height:6px;border-radius:50%;background:currentColor"></span>Available</div>'
+            : state === 'unavailable'
+                ? '<div class="cc-status-pill limited"><span style="width:6px;height:6px;border-radius:50%;background:currentColor"></span>Unavailable</div>'
+                : '<div class="cc-status-pill limited" style="background:rgba(255,255,255,0.05); color:var(--cc-text-muted)"><span style="width:6px;height:6px;border-radius:50%;background:currentColor"></span>Unknown</div>';
+        return `
             <div class="cc-card">
                 <div class="cc-card-header">
                     <div class="cc-card-info">
-                        <div class="cc-card-icon">${i.icon}</div>
-                        <div class="cc-card-title">${i.name}</div>
+                        <div class="cc-card-icon">${icon}</div>
+                        <div class="cc-card-title">${name}</div>
                     </div>
-                    <div class="cc-status-pill connected">${i.value}</div>
+                    ${pill}
                 </div>
-                <div class="cc-card-desc">${i.desc}</div>
-                <button class="cc-btn cc-btn-secondary" style="width:100%">Modify Setting</button>
+                <div class="cc-card-desc">${desc}</div>
+                <div style="font-size:0.85rem; color:var(--cc-text-muted);">${value}</div>
             </div>
-        `).join('');
+        `;
+    }
+
+    async renderIntelligence() {
+        const grid = document.getElementById('intelligence-grid');
+        grid.innerHTML = '<div style="color:var(--cc-text-muted); padding:20px;">Checking...</div>';
+
+        let models = null;
+        let runtime = null;
+        try {
+            const r = await fetch('/api/system/models/status');
+            if (r.ok) models = await r.json();
+        } catch (e) { models = null; }
+        try {
+            const r = await fetch('/api/system/runtime');
+            if (r.ok) runtime = await r.json();
+        } catch (e) { runtime = null; }
+
+        const brainIcon = `<svg viewBox="0 0 24 24" fill="var(--cc-accent)"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"/><path d="M12 6a6 6 0 1 0 6 6 6 6 0 0 0-6-6zm0 10a4 4 0 1 1 4-4 4 4 0 0 1-4 4z"/></svg>`;
+        let brainState = 'unknown';
+        let brainValue = 'Could not be checked just now.';
+        if (models && typeof models === 'object') {
+            const localOnly = String(models.mode || '').indexOf('local') === 0;
+            const model = (localOnly ? models.local_model : models.api_model) || models.api_model || models.local_model || '';
+            const provider = localOnly ? 'local' : (models.api_provider || '');
+            if (model) {
+                brainState = 'available';
+                brainValue = provider ? provider + ' · ' + model : model;
+            } else {
+                brainValue = 'No model is set.';
+            }
+        }
+
+        const dockerIcon = `<svg viewBox="0 0 24 24" fill="#38bdf8"><path d="M22 7.6L12 2 2 7.6v8.8L12 22l10-5.6V7.6zM12 4.1l7.8 4.4L12 12.9 4.2 8.5 12 4.1zm-7.8 12.3V9.7L12 14.1v7.1l-7.8-4.4z"/></svg>`;
+        const screenIcon = `<svg viewBox="0 0 24 24" fill="#fbbf24"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>`;
+        const browserIcon = `<svg viewBox="0 0 24 24" fill="#34d399"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>`;
+
+        const docker = (runtime && runtime.docker) || null;
+        const dockerState = docker && docker.state ? docker.state : 'unknown';
+        const dockerValue = dockerState === 'available'
+            ? 'Backend: ' + (docker.backend || 'docker')
+            : (dockerState === 'unavailable' ? 'Not available on this machine.' : 'Could not be checked.');
+        const screen = (runtime && runtime.screen) || null;
+        const screenState = screen && screen.state ? screen.state : 'unknown';
+        const screenValue = screenState === 'available' ? 'Screen capture can run.'
+            : (screenState === 'unavailable' ? 'Not available on this machine.' : 'Could not be checked.');
+        const browser = (runtime && runtime.browser) || null;
+        const browserState = browser && browser.state ? browser.state : 'unknown';
+        const browserValue = browserState === 'available' ? 'A browser is ready.'
+            : (browserState === 'unavailable' ? 'Not available on this machine.' : 'Could not be checked.');
+
+        grid.innerHTML = this._runtimeCard('Brain Engine', 'The model Rafiq is set to use right now.', brainIcon, brainState, brainValue)
+            + this._runtimeCard('Docker Sandbox', 'Secure environment for code execution.', dockerIcon, dockerState, dockerValue)
+            + this._runtimeCard('Computer Use', 'Screen vision and input control.', screenIcon, screenState, screenValue)
+            + this._runtimeCard('Browser Control', 'Autonomous web navigation.', browserIcon, browserState, browserValue);
     }
 
     async renderPersonality() {
