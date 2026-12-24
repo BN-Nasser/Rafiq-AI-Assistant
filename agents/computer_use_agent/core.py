@@ -226,7 +226,12 @@ Respond with EXACTLY one word: SIMPLE or COMPLEX."""
                 return await self.send_last_attachment(params.get("file_path", ""))
             return f"Error: unknown action '{action}'"
         except Exception as e:
-            return f"Error: {e}"
+            # This text goes into the step results and can reach the reply, so
+            # it names the failure instead of repeating the tool's own words.
+            logger.warning(
+                "[ComputerUse] tool step failed (%s)", type(e).__name__
+            )
+            return f"Error: {type(e).__name__}"
 
     async def send_last_attachment(self, memory_context: str) -> Dict[str, Any]:
         # Support spaces and newlines in paths
