@@ -119,7 +119,12 @@ class IntegrationService:
         return status
 
     async def get_calendar_events(self):
-        """Fetches events for the professional calendar UI."""
+        """Fetches events for the professional calendar UI.
+
+        Returns the tool's own verdict with the events, because an empty list
+        means two different things: a calendar with nothing in it, and a read
+        that never reached Google. The calendar used to draw both the same way.
+        """
         from agents.tools.google.calendar_tool import CalendarTool
         cal = CalendarTool()
         result = cal.get_upcoming_events_result(limit=100)
@@ -128,7 +133,11 @@ class IntegrationService:
             # Google was never reached. Say which one it was.
             logger.warning(f"Google Calendar read problem: {result['error']}")
         logger.info(f"Fetched {len(result['events'])} events from Google Calendar")
-        return result["events"]
+        return {
+            "events": result.get("events") or [],
+            "ok": bool(result.get("ok")),
+            "configured": bool(result.get("configured", True)),
+        }
 
     async def get_whatsapp_status(self):
         try:
