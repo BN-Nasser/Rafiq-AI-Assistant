@@ -11,11 +11,11 @@ import json
 import logging
 import os
 import shutil
-import tempfile
 from datetime import datetime
 import httpx
 from utils import contact_groups as cg
 from utils import contact_directory as cdir
+from utils.atomic_json import write_json_atomic
 
 logger = logging.getLogger("Rafiq.WhatsAppAPI")
 
@@ -104,38 +104,20 @@ def _load_whitelist() -> dict:
 
 
 def _save_whitelist(data: dict):
-    """Write the whitelist atomically.
+    """Write the whitelist in one step, private to the user.
 
     The file holds the user's broadcast groups together with their send and
     reply permissions, and every whitelist endpoint reads it. Writing in place
     meant an interrupted write left half a JSON file, and from then on every
-    one of those endpoints failed until someone fixed the file by hand. Write
-    a sibling temp file and replace it in one step instead.
+    one of those endpoints failed until someone fixed the file by hand.
+
+    The shared writer keeps the new file owner-only, which matters here because
+    the file holds contact numbers. It raises when the write fails, and the
+    callers below let that through: a save that did not happen must not read as
+    success.
     """
     _ensure_data_dir()
-    path = os.path.abspath(WHITELIST_FILE)
-    # mkstemp creates the file owner-only on POSIX, so the permissions do not
-    # depend on a later chmod that some filesystems refuse.
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=f".{os.path.basename(path)}.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-            f.flush()
-            os.fsync(f.fileno())
-        try:
-            # Contact numbers live in this file; keep it private to the user.
-            os.chmod(tmp, 0o600)
-        except OSError:
-            pass
-        os.replace(tmp, path)
-        tmp = ""
-    except Exception:
-        if tmp and os.path.exists(tmp):
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
-        raise
+    write_json_atomic(os.path.abspath(WHITELIST_FILE), data, private=True)
 
 
 # ── Models ──────────────────────────────────────────────
