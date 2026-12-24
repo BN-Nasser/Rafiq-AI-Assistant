@@ -47,7 +47,6 @@ class SettingsManager {
 
     open() {
         this.modal.classList.remove('hidden');
-        this.updateMemoryStats();
         this.injectIntelligenceControls();
     }
 
@@ -168,19 +167,6 @@ class SettingsManager {
         }
     }
 
-    async updateMemoryStats() {
-        try {
-            const res = await fetch('/api/memory/stats');
-            const stats = await res.json();
-            const factsEl = document.getElementById('stat-facts');
-            const interestsEl = document.getElementById('stat-interests');
-            if (factsEl) factsEl.textContent = stats.facts || 0;
-            if (interestsEl) interestsEl.textContent = stats.interests || 0;
-        } catch (e) {
-            console.error("Memory stats error", e);
-        }
-    }
-
 
 
     async pollWhatsAppStatus() {
@@ -251,7 +237,6 @@ class SettingsManager {
             const data = await res.json();
             if (data.status === 'success') {
                 showToast(`Memory cleared! ${data.deleted_count} items forgotten.`, 'success');
-                this.updateMemoryStats();
             }
         } catch (e) {
             showToast("Error clearing memory: " + e.message, 'error');
