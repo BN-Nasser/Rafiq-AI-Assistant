@@ -1,9 +1,13 @@
+import logging
 import os
 import pandas as pd
 from typing import Dict, Any, List, Optional
 from agents.file_agent.tools.detector import detect, FileMeta
 from agents.file_agent.tools.eda_engine import run_eda, EDAResult
 from agents.file_agent.tools.pdf_parser import parse_pdf, extract_tables, PDFContent
+from agents.file_agent.tools.read_errors import READ_FAILED, read_failure_sentence
+
+logger = logging.getLogger(__name__)
 
 class FileAnalysisResult:
     def __init__(self):
@@ -63,7 +67,8 @@ class FileCore:
             else:
                 result.error = "Unsupported file type"
         except Exception as e:
-            result.error = str(e)
+            logger.error("file analysis failed (%s)", type(e).__name__)
+            result.error = read_failure_sentence(e)
             
         return result
 
