@@ -101,7 +101,9 @@ def test_unreadable_token_is_reported(tmp_path, monkeypatch):
     result = tool.get_upcoming_events_result()
     assert result["ok"] is False
     assert "could not open the saved Google token" in result["error"]
-    assert "bad json" in result["error"]
+    # Google's text can quote the token or the account, so it stays out of the
+    # message the user sees.
+    assert "bad json" not in result["error"]
     # the token is there, so this is a failure worth reporting, not a setup hint
     assert result["configured"] is True
 
@@ -110,7 +112,10 @@ def test_failed_request_is_reported(tmp_path, monkeypatch):
     tool = _tool(monkeypatch, tmp_path, build_raises=RuntimeError("no network"))
     result = tool.get_upcoming_events_result()
     assert result["ok"] is False
-    assert "no network" in result["error"]
+    # A failure while opening the token or building the client is reported as
+    # that, and Google's text ("no network") does not travel with it.
+    assert "could not open the saved Google token" in result["error"]
+    assert "no network" not in result["error"]
 
 
 def test_success_returns_events_and_no_error(tmp_path, monkeypatch):
@@ -146,8 +151,10 @@ def test_partial_read_keeps_events_and_names_the_failure(tmp_path, monkeypatch):
     result = tool.get_upcoming_events_result()
     assert result["ok"] is True
     assert [e["title"] for e in result["events"]] == ["Standup"]
+    # The calendar's name is his own data and tells him what to fix; the
+    # provider's error text does not travel with it.
     assert "Holidays" in result["error"]
-    assert "calendar is gone" in result["error"]
+    assert "calendar is gone" not in result["error"]
 
 
 def test_every_calendar_failing_is_not_a_clear_month(tmp_path, monkeypatch):
@@ -159,7 +166,8 @@ def test_every_calendar_failing_is_not_a_clear_month(tmp_path, monkeypatch):
     result = tool.get_upcoming_events_result()
     assert result["ok"] is False
     assert "no calendar could be read" in result["error"]
-    assert "quota exceeded" in result["error"]
+    assert "Work" in result["error"]
+    assert "quota exceeded" not in result["error"]
 
 
 def _aggregator(monkeypatch):
