@@ -4,6 +4,9 @@ class CalendarDashboard {
         console.log('CalendarDashboard: Current system date is:', new Date());
         console.log('CalendarDashboard: Initializing with:', this.currentDate);
         this.events = [];
+        // True when the Google read failed, so the calendar can say so instead
+        // of showing a month that looks empty.
+        this.eventsFailed = false;
         this.init();
     }
 
@@ -68,8 +71,17 @@ class CalendarDashboard {
         container.innerHTML = '';
 
         if (dayEvents.length === 0) {
-            container.innerHTML = '<p style="color:var(--cc-text-muted); padding:20px; text-align:center;">No events for this day.</p>';
+            const note = this.eventsNote || 'Calendar events could not be checked just now.';
+            container.innerHTML = this.eventsFailed
+                ? `<p style="color:var(--cc-text-muted); padding:20px; text-align:center;">${note}</p>`
+                : '<p style="color:var(--cc-text-muted); padding:20px; text-align:center;">No events for this day.</p>';
         } else {
+            // The list is real (it may hold device-only events) but Google was
+            // not read, so say that above it.
+            if (this.eventsFailed) {
+                const note = this.eventsNote || 'Calendar events could not be checked just now.';
+                container.innerHTML = `<p style="color:var(--cc-text-muted); font-style:italic;">${note}</p>`;
+            }
             dayEvents.forEach(e => {
                 const time = e.start.dateTime ? new Date(e.start.dateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'All Day';
                 const div = document.createElement('div');
@@ -152,15 +164,37 @@ class CalendarDashboard {
     }
 
     async fetchEvents() {
+        const local = JSON.parse(localStorage.getItem('rafiq_local_events') || '[]');
+        this.eventsFailed = false;
+        this.eventsNote = '';
         try {
             console.log('CalendarDashboard: Fetching events...');
             const res = await window.api.getCalendarEvents();
-            this.events = (Array.isArray(res) ? res : []).concat(JSON.parse(localStorage.getItem('rafiq_local_events') || '[]'));
-            console.log(`CalendarDashboard: Successfully fetched ${this.events.length} events`);
+            // A failed read is not an empty calendar: the route answers one with
+            // a code, never a list, because an empty list drew a month with
+            // nothing in it and said "No events" as if that were the truth.
+            if (Array.isArray(res)) {
+                this.events = res.concat(local);
+                console.log(`CalendarDashboard: Successfully fetched ${this.events.length} events`);
+                return;
+            }
+            this.eventsFailed = true;
+            this.eventsNote = (res && res.error === 'calendar_not_connected')
+                ? 'Google Calendar is not connected, so its events are not shown.'
+                : 'Calendar events could not be checked just now.';
         } catch (e) {
             console.error('CalendarDashboard: API Fetch Error:', e);
-            this.events = [];
+            this.eventsFailed = true;
+            this.eventsNote = 'Calendar events could not be checked just now.';
+        } finally {
+            // Keep what is real: the events saved on this device.
+            if (this.eventsFailed) this.events = local;
         }
+    }
+
+    _uncheckedNote() {
+        const text = this.eventsNote || 'Calendar events could not be checked just now.';
+        return `<p style="color:var(--cc-text-muted); font-style:italic;">${text}</p>`;
     }
 
     render() {
@@ -279,9 +313,12 @@ class CalendarDashboard {
         });
 
         if (todayEvents.length === 0) {
-            container.innerHTML = '<p style="color:var(--cc-text-muted); font-style:italic;">No events scheduled for today.</p>';
+            container.innerHTML = this.eventsFailed
+                ? this._uncheckedNote()
+                : '<p style="color:var(--cc-text-muted); font-style:italic;">No events scheduled for today.</p>';
             return;
         }
+        if (this.eventsFailed) container.innerHTML = this._uncheckedNote();
 
         todayEvents.forEach(e => {
             const startTime = e.start.dateTime ? new Date(e.start.dateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'All Day';
