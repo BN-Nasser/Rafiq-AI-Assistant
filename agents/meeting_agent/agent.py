@@ -127,6 +127,9 @@ async def _handle_create_meeting(user_input: str, state: GraphState) -> dict:
         # ─── EXECUTION ───────────────────────────────────────────────────
         is_zoom = "zoom" in user_input.lower() or "زوم" in user_input
         duration = 40 # default
+        # Which step failed, named in plain words for the user; the provider's
+        # own error text never goes into that line.
+        step_label = "Zoom" if is_zoom else "Google Meet"
         
         try:
             if is_zoom:
@@ -136,7 +139,10 @@ async def _handle_create_meeting(user_input: str, state: GraphState) -> dict:
                 res = zoom.create_meeting(topic=topic or "Rafiq Meeting", start_time=start.isoformat(), duration=duration)
                 
                 if "error" in res:
-                    raise RuntimeError(f"Zoom API failed: {res['error']}")
+                    # Zoom's own message can quote the account or the request,
+                    # so it is not carried into a line the user reads.
+                    logger.warning("Zoom API returned an error")
+                    raise RuntimeError("Zoom API failed")
                     
                 join_url = res.get("join_url")
                 password = res.get("password", "")
@@ -159,7 +165,10 @@ async def _handle_create_meeting(user_input: str, state: GraphState) -> dict:
                     if cal_res and cal_res.get("link"):
                         reply += f"\n\n📅 تم إضافة الموعد للتقويم بنجاح وسيتم تنبيهك قبل البدء."
                 except Exception as cal_err:
-                    logger.warning(f"Failed to sync Zoom to Calendar: {cal_err}")
+                    logger.warning(
+                        "Failed to sync Zoom to Calendar (%s)",
+                        type(cal_err).__name__,
+                    )
                 
                 _emit(DONE, "Completed.")
                 return {
@@ -200,7 +209,12 @@ async def _handle_create_meeting(user_input: str, state: GraphState) -> dict:
             
         except (ImportError, RuntimeError, Exception) as e:
             # Fallback to Computer Use
-            _emit(RUNNING, f"API failed ({str(e)}). Falling back to browser...")
+            logger.warning(
+                "%s step failed (%s); falling back to the browser",
+                step_label,
+                type(e).__name__,
+            )
+            _emit(RUNNING, f"{step_label} failed. Falling back to browser...")
             from agents.computer_use_agent.agent import run_agent as computer_run
             
             if is_zoom:
@@ -220,9 +234,10 @@ async def _handle_create_meeting(user_input: str, state: GraphState) -> dict:
                 "active_agents": ["Meeting Agent", "Computer Use Agent"]
             }
     except Exception as e:
+        logger.error("Creating the meeting failed (%s)", type(e).__name__)
         return {
             "current_step": "meeting",
-            "chat_reply": f"عذراً، حدث خطأ أثناء إنشاء الاجتماع: {str(e)}",
+            "chat_reply": "عذراً، حدث خطأ أثناء إنشاء الاجتماع. حاول مرة أخرى.",
             "active_agents": ["Meeting Agent"]
         }
 
