@@ -45,8 +45,12 @@ def test_a_failed_channel_save_keeps_the_previous_file(tmp_path, monkeypatch):
     target.write_text(json.dumps({"channels": {"telegram": True}}), encoding="utf-8")
     before = target.read_text(encoding="utf-8")
 
-    monkeypatch.setattr(channels_module.os, "replace",
-                        lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+    # The write now goes through the shared writer, so that is where a disk
+    # failure is injected; the property under test is unchanged.
+    monkeypatch.setattr(
+        channels_module, "write_json_atomic",
+        lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")),
+    )
 
     try:
         asyncio.run(channels_module.update_channels(_Req({"channels": {"telegram": False}})))
