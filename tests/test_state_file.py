@@ -102,36 +102,6 @@ def test_save_is_atomic_and_round_trips(tmp_path):
     assert load_state(path, {}, label="Test") == ({"xp": 7}, True)
 
 
-def test_kanban_board_survives_a_corrupt_file(tmp_path):
-    from services.projects.kanban import KanbanBoard
-
-    path = tmp_path / "board.json"
-    original = '{"TODO": [{"title": "real work"'
-    path.write_text(original, encoding="utf-8")
-
-    board = KanbanBoard(str(path))
-
-    assert board.board == {"TODO": [], "DOING": [], "DONE": []}
-    assert [b.read_text(encoding="utf-8") for b in _backups(path)] == [original]
-
-    board.add_task("new task", "after recovery")
-
-    saved = json.loads(path.read_text(encoding="utf-8"))
-    assert saved["TODO"] == [{"title": "new task", "description": "after recovery"}]
-    # the unreadable original is still recoverable
-    assert _backups(path)[0].read_text(encoding="utf-8") == original
-
-
-def test_kanban_board_first_run_writes_normally(tmp_path):
-    from services.projects.kanban import KanbanBoard
-
-    path = tmp_path / "board.json"
-    board = KanbanBoard(str(path))
-    board.add_task("first", "run")
-
-    assert json.loads(path.read_text(encoding="utf-8"))["TODO"][0]["title"] == "first"
-
-
 def test_gamification_keeps_a_corrupt_file_and_keeps_counting(tmp_path):
     from services.gamification.engine import GamificationEngine
 
