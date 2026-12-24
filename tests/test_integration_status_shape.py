@@ -13,7 +13,7 @@ def test_both_ui_shapes_are_present():
     assert out["companion"]["connected"] is False
     assert out["companion"]["autostart"] is True
 
-    # settings-manager.js shape
+    # the flat status/enabled shape the old settings page read
     assert out["google"]["status"] == "connected"
     assert out["google"]["enabled"] is True
     assert out["telegram"]["status"] == "disconnected"
