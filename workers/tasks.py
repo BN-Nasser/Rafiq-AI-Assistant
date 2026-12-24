@@ -27,7 +27,7 @@ def analyze_file_task(self, task_id: str, file_path: str, user_id: str = "defaul
         # could not be read, so do not hand the UI an empty 100% result.
         problem = getattr(result, "error", None)
         if problem:
-            logger.warning("Analysis task %s could not analyse the file: %s", task_id, problem)
+            logger.warning("Analysis task %s could not analyse the file", task_id)
             task_manager.update_task(
                 task_id, f"Failed: {problem}", 0, is_done=True, result=serializable_result
             )
@@ -37,8 +37,10 @@ def analyze_file_task(self, task_id: str, file_path: str, user_id: str = "defaul
         return {"status": "success", "task_id": task_id}
         
     except Exception as e:
-        logger.error(f"Task {task_id} failed: {e}")
-        task_manager.update_task(task_id, f"Failed: {str(e)}", 0, is_done=True)
+        logger.error("Task %s failed (%s)", task_id, type(e).__name__)
+        task_manager.update_task(
+            task_id, "Failed: the file could not be analyzed.", 0, is_done=True
+        )
         raise self.retry(exc=e, countdown=60, max_retries=3)
 
 @celery_app.task(bind=True, name="process_email")
@@ -51,7 +53,10 @@ def process_email_task(self, task_id: str, email_data: dict, user_id: str = "def
         task_manager.update_task(task_id, "Completed", 100, is_done=True)
         return {"status": "success"}
     except Exception as e:
-        task_manager.update_task(task_id, f"Failed: {str(e)}", 0, is_done=True)
+        logger.error("Email task %s failed (%s)", task_id, type(e).__name__)
+        task_manager.update_task(
+            task_id, "Failed: the email could not be processed.", 0, is_done=True
+        )
         raise self.retry(exc=e, countdown=30, max_retries=2)
 
 @celery_app.task(name="workers.tasks.subconscious_loop")
