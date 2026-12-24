@@ -35,8 +35,13 @@ class CalendarTool:
             self._service = build("calendar", "v3", credentials=creds)
             return self._service
         except Exception as e:
-            self.last_error = f"could not open the saved Google token: {e}"
-            logger.error(f"Failed to build Calendar service: {e}")
+            # Google's error text can quote the token or the account, and
+            # last_error is shown to the user, so the message stays generic and
+            # the log keeps the exception class only.
+            self.last_error = "could not open the saved Google token"
+            logger.error(
+                "Failed to build Calendar service (%s)", type(e).__name__
+            )
             return None
 
     def get_upcoming_events(self, limit: int = 100) -> list:
@@ -83,7 +88,7 @@ class CalendarTool:
                     cal_id = cal['id']
                     cal_name = cal.get('summary', 'Unknown')
 
-                    logger.info(f"CalendarTool: Fetching from '{cal_name}' ({cal_id})")
+                    logger.info("CalendarTool: fetching events from a calendar")
 
                     events_result = service.events().list(
                         calendarId=cal_id,
@@ -94,28 +99,44 @@ class CalendarTool:
                     ).execute()
 
                     events = events_result.get('items', [])
-                    logger.info(f"CalendarTool: Got {len(events)} events from '{cal_name}'")
+                    logger.info(
+                        "CalendarTool: got %d events from a calendar", len(events)
+                    )
                     all_events.extend([self._normalize(e) for e in events])
                 except Exception as cal_err:
-                    failed.append(f"{cal.get('summary') or cal.get('id')}: {cal_err}")
-                    logger.warning(f"Could not fetch from calendar {cal.get('summary')}: {cal_err}")
+                    # Naming the calendar helps him act on it, because it is his
+                    # own calendar. The provider's error text does not belong in
+                    # either place, and the name stays out of the log.
+                    failed.append(cal.get('summary') or "an unnamed calendar")
+                    logger.warning(
+                        "Could not fetch from a calendar (%s)",
+                        type(cal_err).__name__,
+                    )
 
             # Sort
             all_events.sort(key=lambda x: x.get('start', {}).get('dateTime') or x.get('start', {}).get('date') or '')
             logger.info(f"CalendarTool: Total merged events: {len(all_events)}")
 
             if items and len(failed) == len(items):
-                self.last_error = "no calendar could be read: " + "; ".join(failed[:3])
+                self.last_error = (
+                    "no calendar could be read (" + ", ".join(failed[:3]) + ")"
+                )
                 return {"ok": False, "events": all_events, "error": self.last_error,
                         "configured": True}
             if failed:
-                self.last_error = "some calendars could not be read: " + "; ".join(failed[:3])
+                self.last_error = (
+                    "some calendars could not be read ("
+                    + ", ".join(failed[:3])
+                    + ")"
+                )
                 return {"ok": True, "events": all_events, "error": self.last_error,
                         "configured": True}
             return {"ok": True, "events": all_events, "error": None, "configured": True}
         except Exception as e:
-            self.last_error = f"Google Calendar request failed: {e}"
-            logger.error(f"Failed to fetch events from all calendars: {e}")
+            self.last_error = "Google Calendar request failed"
+            logger.error(
+                "Failed to fetch events from all calendars (%s)", type(e).__name__
+            )
             return {"ok": False, "events": [], "error": self.last_error,
                     "configured": True}
 
@@ -188,8 +209,12 @@ class CalendarTool:
                 "summary": created.get("summary"),
             }
         except Exception as e:
-            logger.error(f"Failed to create calendar event: {e}")
-            raise
+            logger.error(
+                "Failed to create calendar event (%s)", type(e).__name__
+            )
+            # Callers show this message to the user, so the provider's text is
+            # replaced; the original stays attached as the cause.
+            raise RuntimeError("Google Calendar could not create the event") from e
 
 
 async def create_calendar_event(title: str, start_time: str, end_time: str,
