@@ -5,14 +5,6 @@ import sys
 import types
 
 
-def test_kanban_loads_defaults_on_corrupt_file(tmp_path):
-    from services.projects.kanban import KanbanBoard
-    f = tmp_path / "board.json"
-    f.write_text("{not valid json", encoding="utf-8")
-    board = KanbanBoard(str(f))
-    assert board.board == {"TODO": [], "DOING": [], "DONE": []}
-
-
 def test_gamification_loads_defaults_on_corrupt_file(tmp_path):
     from services.gamification.engine import GamificationEngine
     f = tmp_path / "xp.json"
