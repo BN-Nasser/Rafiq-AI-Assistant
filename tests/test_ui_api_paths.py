@@ -16,19 +16,14 @@ import re
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 # Known gaps: (path, method) -> why it is still here. Emptying this is the goal.
-KNOWN_MISSING = {
-    ("/api/memory/clear/all", "DELETE"): (
-        "no such route exists, so the settings 'clear all memory' button does nothing. "
-        "A destructive clear-all endpoint is a product decision (what it covers, whether "
-        "it is recoverable, its confirmation flow), so it is recorded here, not fixed."
-    ),
-    ("/api/integrations/google/login", "POST"): (
-        "the route exists as GET only (it redirects to /api/gmail/auth), so the settings "
-        "'login to Google' button gets a 405 and does nothing. Starting the OAuth flow "
-        "from the UI is a behaviour change that needs a decision: navigate the browser to "
-        "the route, or open it in a new window."
-    ),
-}
+#
+# Two entries lived here until ui/js/settings-manager.js was deleted: a
+# "clear all memory" button calling a route that never existed, and a "login to
+# Google" button posting to a route that answers GET. Neither control was in
+# ui/index.html; the file bound handlers to elements that are not rendered, so
+# both calls are gone with it. The live Google button is drawn by
+# ui/js/connections.js and navigates to /api/gmail/auth, which is a GET.
+KNOWN_MISSING = {}
 
 
 def _server_routes():
