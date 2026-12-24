@@ -20,9 +20,11 @@ _SERVICES = ("google", "notion", "telegram", "whatsapp", "github")
 def merge_integration_status(flat: dict, rich: dict, companion: dict) -> dict:
     """One status document that satisfies both pages that read it.
 
-    connections.js wants {service: {connected: bool}}; settings-manager.js wants
-    {service: {enabled: bool, status: 'connected'|'disconnected'}}. The flat map
-    from IntegrationService is kept under "services" for anything else.
+    connections.js wants {service: {connected: bool}}. The older flat shape,
+    {service: {enabled: bool, status: 'connected'|'disconnected'}}, is still
+    produced because it is a stable part of the response; its only UI reader
+    was the deleted settings page. The flat map from IntegrationService is kept
+    under "services" for anything else.
     """
     flat = flat or {}
     rich = rich or {}
