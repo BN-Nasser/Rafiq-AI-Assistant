@@ -511,6 +511,11 @@
     background: #25D366;
 }
 
+.wa-switch input:disabled + .wa-slider {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
 .wa-switch input:checked + .wa-slider::before {
     transform: translateX(20px);
 }
