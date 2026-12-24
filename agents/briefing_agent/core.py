@@ -31,8 +31,14 @@ class BriefingCore:
             logger.warning("Task Aggregator timed out (15s)")
             self._add_error(state, "task_aggregator", "Timeout reaching Notion/Calendar.")
         except Exception as e:
-            logger.error(f"Task Aggregator failed: {e}")
-            self._add_error(state, "task_aggregator", str(e))
+            # The exception text can quote what a source was reading, and this
+            # section is shown to the user, so the log gets the type only.
+            logger.error(
+                "Task Aggregator failed (error category: %s)", type(e).__name__
+            )
+            self._add_error(
+                state, "task_aggregator", "Could not read tasks from Notion/Calendar."
+            )
             if "briefing_tasks_structured" not in state:
                 state["briefing_tasks_structured"] = []
         return state
@@ -53,8 +59,8 @@ class BriefingCore:
             logger.warning("Email fetch timed out (10s)")
             self._add_error(state, "email", "Timeout fetching emails.")
         except Exception as e:
-            logger.error(f"Email fetch failed: {e}")
-            self._add_error(state, "email", str(e))
+            logger.error("Email fetch failed (error category: %s)", type(e).__name__)
+            self._add_error(state, "email", "Could not fetch emails.")
             state["briefing_emails"] = []
         return state
 
@@ -146,8 +152,8 @@ class BriefingCore:
             state["briefing_topics"] = interests
             state["briefing_max_topics"] = max_topics
         except Exception as e:
-            logger.error(f"Scout failed: {e}")
-            self._add_error(state, "scout", str(e))
+            logger.error("Scout failed (error category: %s)", type(e).__name__)
+            self._add_error(state, "scout", "Could not search the news sources.")
             state["briefing_news"] = []
         return state
 
@@ -201,8 +207,10 @@ class BriefingCore:
             state["briefing_report_pdf"] = pdf
             state["report_data"] = data
         except Exception as e:
-            logger.error(f"Report generation failed: {e}")
-            self._add_error(state, "report", str(e))
+            logger.error(
+                "Report generation failed (error category: %s)", type(e).__name__
+            )
+            self._add_error(state, "report", "Could not build the report.")
         return state
 
     def assemble(self, state: Dict[str, Any]) -> Dict[str, Any]:
