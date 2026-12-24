@@ -188,8 +188,10 @@ def test_aggregator_keeps_calendar_failure_reason(monkeypatch):
     monkeypatch.setattr(cal_module, "CalendarTool", _Broken)
     agg = _aggregator(monkeypatch)
     agg.fetch_all({})
-    assert any("Google Calendar" in e for e in agg.last_errors)
-    assert any("connection reset" in e for e in agg.last_errors)
+    # The failure still has to show up, so a broken calendar never reads as a
+    # clear day. It now names the source instead of repeating the tool's error
+    # text, which can quote a calendar name or a request detail.
+    assert agg.last_errors == ["Google Calendar could not be read."]
 
 
 def test_aggregator_does_not_nag_when_google_was_never_connected(monkeypatch):
