@@ -65,7 +65,9 @@ async def run_agent(state: GraphState) -> dict:
         return await agent.run(state)
     except Exception as e:
         from utils.llm import log
-        log("ComputerUse", f"Crash protected: {str(e)}", "ERROR")
+        # The reply is already a plain sentence; the log gets the exception
+        # class only, never the provider's or the tool's own text.
+        log("ComputerUse", f"Crash protected ({type(e).__name__})", "ERROR")
         return {
             "current_step": "computer_use_done",
             "chat_reply": "عذراً، واجهت مشكلة أثناء محاولة التحكم في الكمبيوتر. تأكد من أن النظام يدعم هذه الخاصية وحاول مرة أخرى.",
