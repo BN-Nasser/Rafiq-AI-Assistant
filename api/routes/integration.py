@@ -6,6 +6,7 @@ import os
 import subprocess
 
 from fastapi import APIRouter, BackgroundTasks
+from fastapi.responses import JSONResponse
 from services.integration.platform_manager import IntegrationService
 
 logger = logging.getLogger("Rafiq.IntegrationsAPI")
@@ -141,4 +142,12 @@ async def api_integrations_google_login():
 
 @router.get("/calendar/events")
 async def api_integrations_calendar_events():
-    return await integ_svc.get_calendar_events()
+    result = await integ_svc.get_calendar_events()
+    if not result.get("ok"):
+        # The calendar UI reads a list as real events, so a failed read must not
+        # come back as one: it drew a month with nothing in it. The code says
+        # which failure it was; no error text reaches the browser.
+        return JSONResponse(status_code=502, content={
+            "error": "calendar_read_failed" if result.get("configured", True) else "calendar_not_connected",
+        })
+    return result.get("events") or []
