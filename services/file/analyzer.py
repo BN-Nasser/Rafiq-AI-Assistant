@@ -41,5 +41,7 @@ class FileService:
             res = run_eda(df, target=target, features=features, config=config)
             self.task_manager.update_task(task_id, "Completed", 100, is_done=True, result=res)
         except Exception as e:
-            logger.error(f"EDA Task failed: {e}")
-            self.task_manager.update_task(task_id, f"Failed: {str(e)}", 0, is_done=True)
+            logger.error("EDA task failed (%s)", type(e).__name__)
+            self.task_manager.update_task(
+                task_id, "Failed: the analysis stopped unexpectedly.", 0, is_done=True
+            )
