@@ -106,6 +106,33 @@ const MODEL_META = {
   }
 };
 
+/**
+ * Which model the server says it is running, and a label for it.
+ *
+ * The picker used to trust localStorage: it drew the saved model as current
+ * and then fired the load in the background with the error swallowed, so a
+ * refused switch still showed the new model's name next to answers coming from
+ * the old one.
+ */
+async function readActiveModel() {
+  try {
+    const st = await (await fetch('/api/system/models/status')).json();
+    return { model: st?.api_model || '', provider: st?.api_provider || 'api' };
+  } catch {
+    return null;
+  }
+}
+
+function modelMetaFor(model) {
+  const id = String(model || '').toLowerCase();
+  let meta = MODEL_META.default;
+  const keys = Object.keys(MODEL_META).sort((a, b) => b.length - a.length);
+  for (const k of keys) {
+    if (id === k || id.includes(k)) { meta = MODEL_META[k]; break; }
+  }
+  return meta;
+}
+
 async function initTopModelDropdown() {
   const modelTrigger = byId('model-select-trigger');
   const modelOptions = byId('model-select-options');
@@ -117,15 +144,29 @@ async function initTopModelDropdown() {
   try {
     const savedModel = localStorage.getItem('rafiq_preferred_model');
     if (savedModel) {
-        const id = savedModel.toLowerCase();
-        let meta = MODEL_META.default;
-        for (const k in MODEL_META) {
-            if (id.includes(k)) { meta = MODEL_META[k]; break; }
-        }
+        const meta = modelMetaFor(savedModel);
         label.textContent = meta.name;
         icon.innerHTML = meta.icon;
-        // Ensure backend is in sync
-        api.loadModel(savedModel).catch(() => {});
+        // The chip must not claim a model the server refused to load: ask, and
+        // show what is really running when the answer is no.
+        let switched = false;
+        try {
+            const res = await api.loadModel(savedModel);
+            switched = !!res && (res.status === 'success' || res.ok === true);
+        } catch {
+            switched = false;
+        }
+        if (!switched) {
+            const active = await readActiveModel();
+            if (active) {
+                const real = modelMetaFor(active.model);
+                label.textContent = real.name;
+                icon.innerHTML = real.icon;
+            } else {
+                label.textContent = MODEL_META.default.name;
+                icon.innerHTML = MODEL_META.default.icon;
+            }
+        }
     } else {
         const st = await (await fetch('/api/system/models/status')).json();
         const provider = st?.api_provider || 'api';
@@ -181,25 +222,34 @@ async function initTopModelDropdown() {
       .join('');
 
     modelOptions.querySelectorAll('.model-option-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const m = btn.getAttribute('data-model') || '';
-        const id = m.toLowerCase();
-        
-        // Persist selection
-        localStorage.setItem('rafiq_preferred_model', m);
-        
-        let meta = MODEL_META.default;
-        for (const k in MODEL_META) {
-            if (id.includes(k)) { meta = MODEL_META[k]; break; }
-        }
+        const meta = modelMetaFor(m);
+        const before = { label: label.textContent, icon: icon.innerHTML };
+        const previous = localStorage.getItem('rafiq_preferred_model');
+
+        // Show the choice while the server is asked, then keep it only if the
+        // server says the switch happened.
         label.textContent = meta.name;
         icon.innerHTML = meta.icon;
         modelOptions.classList.add('hidden');
-        
-        // Tell backend to load this model
-        api.loadModel(m).catch(err => {
-            console.error('Failed to load model on backend:', err);
-        });
+
+        let res = null;
+        try {
+          res = await api.loadModel(m);
+        } catch (err) {
+          console.error('Model switch request failed:', err);
+        }
+        const switched = !!res && (res.status === 'success' || res.ok === true);
+        if (switched) {
+          localStorage.setItem('rafiq_preferred_model', m);
+          return;
+        }
+        label.textContent = before.label;
+        icon.innerHTML = before.icon;
+        if (previous) localStorage.setItem('rafiq_preferred_model', previous);
+        if (res && (res.error || res.detail)) console.error('Model switch refused:', res.error || res.detail);
+        showToast(`Rafiq could not switch to ${meta.name}. It is still using ${before.label}.`, 'error');
       });
     });
   } catch (e) {
