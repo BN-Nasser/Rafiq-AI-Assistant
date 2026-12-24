@@ -241,6 +241,35 @@ async function renderEmailList(container, items) {
   `;
 }
 
+/**
+ * The email panel's read problem, or '' when the read worked.
+ *
+ * api.js hands back the parsed body whatever the HTTP status was, so a failed
+ * read arrives as an object with detail/error instead of the list the caller
+ * expects. The panel used to render that object as "No emails found." - a
+ * false statement when the truth was "not connected" or "the read failed".
+ */
+const EMAIL_TECHNICAL = /^(internal server error|not found|bad request|unauthorized|forbidden|service unavailable|bad gateway|gateway time-?out|method not allowed)$/i;
+
+export function emailReadProblem(data) {
+  if (Array.isArray(data)) return '';
+  if (!data || typeof data !== 'object') return '';
+  for (const key of ['detail', 'error', 'message']) {
+    const value = data[key];
+    if (typeof value !== 'string' || !value.trim()) continue;
+    const text = value.trim();
+    // A status phrase or a stack trace is not a sentence for a person.
+    const looksTechnical = EMAIL_TECHNICAL.test(text)
+      || text.length > 200
+      || text.includes('\n')
+      || /File ".*", line \d+/.test(text)
+      || /\bat\s+\S+\(.*:\d+\)/.test(text);
+    if (looksTechnical) return 'The email service did not answer. Try again.';
+    return text;
+  }
+  return '';
+}
+
 async function initEmailAgentUI() {
   const emailBtn = byId('email-btn');
   const panel = byId('email-panel');
@@ -263,6 +292,17 @@ async function initEmailAgentUI() {
     overlay.classList.add('hidden');
   };
 
+  // Plain sentence in our words; the server's own text goes in as text, never HTML.
+  const showNote = (text, bad = false) => {
+    body.innerHTML = '';
+    const note = document.createElement('div');
+    note.style.padding = '18px';
+    note.style.textAlign = 'center';
+    note.style.color = bad ? 'var(--error)' : 'var(--text-muted)';
+    note.textContent = text;
+    body.appendChild(note);
+  };
+
   const load = async (tab) => {
     activeTab = tab;
     body.innerHTML = `<div class="email-panel-skeleton">Loading…</div>`;
@@ -270,19 +310,27 @@ async function initEmailAgentUI() {
       // Keep it simple: map tabs to folders/queries.
       if (tab === 'today') {
         const data = await api.getEmailToday(20);
+        const why = emailReadProblem(data);
+        if (why) return showNote(why);
         await renderEmailList(body, data?.emails || data || []);
         return;
       }
       if (tab === 'drafts') {
         const data = await api.getPendingDrafts();
+        const why = emailReadProblem(data);
+        if (why) return showNote(why);
         await renderEmailList(body, data?.drafts || data || []);
         return;
       }
       const folder = tab === 'sent' ? 'sent' : tab === 'important' ? 'important' : tab === 'blocked' ? 'blocked' : 'inbox';
       const data = await api.listEmailMessages({ folder, limit: 25 });
+      const why = emailReadProblem(data);
+      if (why) return showNote(why);
       await renderEmailList(body, data?.messages || data || []);
     } catch (e) {
-      body.innerHTML = `<div style="padding:18px;color:var(--error);">Failed to load: ${String(e?.message || e)}</div>`;
+      // The browser's error text is not a sentence for a person.
+      console.error('Email panel load failed:', e);
+      showNote('The email list could not be loaded. Try again.', true);
     }
   };
 
@@ -307,6 +355,8 @@ async function initEmailAgentUI() {
     body.innerHTML = `<div class="email-panel-skeleton">Loading…</div>`;
     try {
       const msg = await api.getEmailMessage(id);
+      const why = emailReadProblem(msg);
+      if (why) { showNote(why); return; }
       body.innerHTML = `
         <div style="padding:18px;">
           <button class="email-panel-btn" id="email-back-btn" style="margin-bottom:12px;">Back</button>
@@ -318,7 +368,8 @@ async function initEmailAgentUI() {
       const back = byId('email-back-btn');
       if (back) back.addEventListener('click', () => load(activeTab));
     } catch (err) {
-      body.innerHTML = `<div style="padding:18px;color:var(--error);">Failed: ${String(err?.message || err)}</div>`;
+      console.error('Email message load failed:', err);
+      showNote('The message could not be opened. Try again.', true);
     }
   });
 }
