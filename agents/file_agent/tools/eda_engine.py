@@ -9,6 +9,12 @@ __all__ = ["Insight", "EDAResult", "run_eda"]
 
 logger = logging.getLogger(__name__)
 
+from agents.file_agent.tools.read_errors import (
+    FILE_MOVED,
+    READ_FAILED,
+    read_failure_sentence,
+)
+
 @dataclass
 class Insight:
     type: str
@@ -109,7 +115,7 @@ def run_eda(
             result.recommendations.append("Handle outliers using Robust Scaling or Clipping.")
 
     except Exception as e:
-        logger.error(f"EDA Engine Error: {e}", exc_info=True)
-        result.error = str(e)
+        logger.error("EDA engine failed (%s)", type(e).__name__)
+        result.error = read_failure_sentence(e)
 
     return result
