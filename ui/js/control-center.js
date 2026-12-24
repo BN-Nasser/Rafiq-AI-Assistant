@@ -6,13 +6,13 @@ class ControlCenter {
                 id: 'whatsapp', name: 'WhatsApp', category: 'Communication', 
                 desc: 'Send messages and reports directly to your phone.', 
                 icon: `<svg viewBox="0 0 24 24" width="32" height="32" fill="#25D366"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L0 24l6.335-1.662c1.72.94 3.659 1.437 5.634 1.437h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>`, 
-                status: 'connected' 
+                status: 'unknown' 
             },
             { 
                 id: 'telegram', name: 'Telegram', category: 'Communication', 
                 desc: 'Secure bot connection for instant AI control.', 
                 icon: `<svg viewBox="0 0 24 24" width="32" height="32" fill="#0088cc"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.11.02-1.93 1.23-5.46 3.62-.51.35-.98.52-1.4.51-.46-.01-1.35-.26-2.01-.48-.81-.27-1.46-.42-1.4-.88.03-.24.36-.48.99-.74 3.84-1.67 6.39-2.77 7.64-3.3 3.64-1.53 4.4-1.79 4.89-1.8.11 0 .35.03.5.15.13.1.17.23.18.33 0 .07.01.22 0 .33z"/></svg>`, 
-                status: 'connected' 
+                status: 'unknown' 
             },
             { 
                 id: 'gmail', name: 'Google Gmail', category: 'Communication', 
@@ -22,7 +22,7 @@ class ControlCenter {
                     <path fill="#34A853" d="M3 12l21 16l21-16v-2c0-2.2-1.8-4-4-4H7c-2.2 0-4 1.8-4 4v2z"/>
                     <path fill="#EA4335" d="M3 12l21 16l21-16l-21-6l-21 6z"/>
                 </svg>`, 
-                status: 'connected' 
+                status: 'unknown' 
             },
             { 
                 id: 'calendar', name: 'Google Calendar', category: 'Productivity', 
@@ -33,81 +33,81 @@ class ControlCenter {
                     <path fill="#4285F4" d="M34 2v6h-4V2h-12v6h-4V2h-4v6H6v4h36V8h-4V2h-4z"/>
                     <text x="50%" y="34" fill="white" font-size="20" font-weight="bold" text-anchor="middle" font-family="Arial">31</text>
                 </svg>`, 
-                status: 'limited' 
+                status: 'unknown' 
             },
             { 
                 id: 'drive', name: 'Google Drive', category: 'Storage', 
                 desc: 'Access, upload, and search your cloud files.', 
                 icon: `<svg viewBox="0 0 24 24" width="32" height="32"><path fill="#FFC107" d="M8.6 3l11.2 19.3-3.7 6.4L5 9.4z"/><path fill="#2196F3" d="M12 3L23.2 22.3h-7.5L4.5 3z"/><path fill="#4CAF50" d="M15.4 16h11.2l-3.7 6.3H4.2z"/></svg>`, 
-                status: 'connected' 
+                status: 'unknown' 
             },
             { 
                 id: 'docs', name: 'Google Docs & Sheets', category: 'Productivity', 
                 desc: 'Create and edit documents and spreadsheets.', 
                 icon: `<svg viewBox="0 0 24 24" width="32" height="32"><path fill="#4285F4" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z"/><path fill="white" d="M14 2v6h6l-6-6z"/></svg>`, 
-                status: 'connected' 
+                status: 'unknown' 
             },
             { 
                 id: 'spotify', name: 'Spotify', category: 'Entertainment', 
                 desc: 'Control playback and discover music while you work.', 
                 icon: `<svg viewBox="0 0 24 24" fill="#1DB954"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.503 17.306c-.216.354-.675.467-1.028.249-2.862-1.748-6.465-2.144-10.707-1.176-.404.092-.812-.163-.904-.567-.092-.404.163-.812.567-.904 4.647-1.064 8.623-.615 11.823 1.337.353.217.465.676.249 1.031zm1.47-3.253c-.272.441-.849.581-1.29.31-3.277-2.013-8.272-2.597-12.147-1.42-.497.151-1.024-.13-1.175-.627-.15-.497.13-1.024.627-1.175 4.433-1.346 9.939-.691 13.675 1.601.441.272.581.849.31 1.29zm.126-3.414c-3.929-2.333-10.407-2.548-14.183-1.402-.603.183-1.24-.162-1.423-.765-.183-.603.162-1.24.765-1.423 4.336-1.317 11.493-1.067 16.002 1.61.542.322.721 1.018.4 1.56-.322.542-1.018.721-1.561.4z"/></svg>`, 
-                status: 'connected' 
+                status: 'unknown' 
             },
             { 
                 id: 'mcp', name: 'MCP Gateway', category: 'Infrastructure', 
                 desc: 'Universal tools via Model Context Protocol.', 
                 icon: `<svg viewBox="0 0 24 24" fill="var(--cc-accent)"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`, 
-                status: 'connected',
+                status: 'unknown',
                 isMCP: true
             },
             { 
                 id: 'github', name: 'GitHub', category: 'Development', 
                 desc: 'Automate PRs, reviews, and code repository tasks.', 
                 icon: `<svg viewBox="0 0 24 24" fill="white"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.042-1.416-4.042-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>`, 
-                status: 'connected' 
+                status: 'unknown' 
             },
             { 
                 id: 'notion', name: 'Notion', category: 'Productivity', 
                 desc: 'Modern workspace integration via MCP.', 
                 icon: `<svg viewBox="0 0 24 24" fill="white"><path d="M4.459 4.211c.192-.16.384-.24.576-.24.096 0 .176.016.24.048L19.261 7.82c.112.032.192.08.24.144.048.064.064.128.064.192v11.663c0 .192-.096.352-.288.48-.192.128-.384.192-.576.192a.593.593 0 01-.24-.048l-13.987-3.805a.433.433 0 01-.24-.144.382.382 0 01-.064-.192V4.691c0-.192.096-.352.288-.48zM5.9 5.587v11.311l12.441 3.385V8.972L5.9 5.587zM7.221 8.12l8.805 2.396v1.31l-8.805-2.396V8.12zm0 2.581l8.805 2.396v1.31L7.221 12.01v-1.31zm0 2.581l8.805 2.396v1.31l-8.805-2.396v-1.31z"/></svg>`, 
-                status: 'connected',
+                status: 'unknown',
                 isMCP: true
             },
             { 
                 id: 'slack', name: 'Slack', category: 'Communication', 
                 desc: 'Professional team messaging and automation.', 
                 icon: `<svg viewBox="0 0 24 24" fill="#E01E5A"><path d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523 2.528 2.528 0 0 1-2.522-2.523 2.528 2.528 0 0 1 2.522-2.52h2.52v2.52zm1.263 0a2.528 2.528 0 0 1 2.523-2.52 2.528 2.528 0 0 1 2.52 2.52v6.313A2.528 2.528 0 0 1 8.828 24a2.528 2.528 0 0 1-2.523-2.522v-6.313zM8.828 5.042a2.528 2.528 0 0 1-2.523-2.52A2.528 2.528 0 0 1 8.828 0a2.528 2.528 0 0 1 2.52 2.522v2.52H8.828zm0 1.263a2.528 2.528 0 0 1 2.52 2.523 2.528 2.528 0 0 1-2.52 2.52H2.515A2.528 2.528 0 0 1 0 8.828a2.528 2.528 0 0 1 2.515-2.523h6.313zm10.13 3.86a2.528 2.528 0 0 1 2.523-2.522 2.528 2.528 0 0 1 2.522 2.522 2.528 2.528 0 0 1-2.522 2.52h-2.523v-2.52zm-1.263 0a2.528 2.528 0 0 1-2.52 2.522 2.528 2.528 0 0 1-2.523-2.522V3.85a2.528 2.528 0 0 1 2.523-2.523 2.528 2.528 0 0 1 2.52 2.523v6.313zM15.172 18.96a2.528 2.528 0 0 1 2.52 2.522A2.528 2.528 0 0 1 15.172 24a2.528 2.528 0 0 1-2.522-2.518v-2.522h2.522zm0-1.263a2.528 2.528 0 0 1-2.522-2.52 2.528 2.528 0 0 1 2.522-2.523h6.313A2.528 2.528 0 0 1 24 15.177a2.528 2.528 0 0 1-2.515 2.52H15.172z"/></svg>`, 
-                status: 'disconnected' 
+                status: 'unknown' 
             },
             { 
                 id: 'discord', name: 'Discord', category: 'Communication', 
                 desc: 'Secure community chat and bot automation.', 
                 icon: `<svg viewBox="0 0 24 24" fill="#5865F2"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 11.74 11.74 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>`, 
-                status: 'disconnected' 
+                status: 'unknown' 
             },
             { 
                 id: 'homeassistant', name: 'Home Assistant', category: 'Smart Home', 
                 desc: 'Control lights, AC, and devices via Rafiq.', 
                 icon: `<svg viewBox="0 0 24 24" fill="#03A9F4"><path d="M12 3L2 12h3v8h14v-8h3L12 3zm0 14.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`, 
-                status: 'disconnected' 
+                status: 'unknown' 
             },
             { 
                 id: 'airtable', name: 'Airtable', category: 'Productivity', 
                 desc: 'Relational database and workflow automation.', 
                 icon: `<svg viewBox="0 0 24 24" fill="#18BFFF"><path d="M12.5 12.5L20 8l-7.5-4.5L5 8l7.5 4.5zM5 11l7.5 4.5V20L5 15.5V11zm15 0l-7.5 4.5V20l7.5-4.5V11z"/></svg>`, 
-                status: 'disconnected' 
+                status: 'unknown' 
             },
             { 
                 id: 'linear', name: 'Linear', category: 'Development', 
                 desc: 'Issue tracking and project management.', 
                 icon: `<svg viewBox="0 0 24 24" fill="#5E6AD2"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"/><path d="M12 6a6 6 0 0 0-6 6h12a6 6 0 0 0-6-6z"/></svg>`, 
-                status: 'disconnected' 
+                status: 'unknown' 
             },
             { 
                 id: 'feishu', name: 'Feishu (Lark)', category: 'Productivity', 
                 desc: 'Enterprise collaboration and document suite.', 
                 icon: `<svg viewBox="0 0 24 24" fill="#3370FF"><path d="M12 2L2 19.5h20L12 2zm0 4.5L18.5 18H5.5L12 6.5z"/></svg>`, 
-                status: 'disconnected' 
+                status: 'unknown' 
             }
         ];
     }
@@ -146,22 +146,65 @@ class ControlCenter {
         if (this.activeTab === 's-gamification') this.renderGamification();
     }
 
+    // What the server said about one card: 'connected', 'disconnected', or
+    // 'unknown' when it did not answer for that card. A card is never connected
+    // by default; only a real answer makes it green.
+    connectorState(id, doc) {
+        if (!doc || typeof doc !== 'object') return 'unknown';
+        const fromBool = (v) => (v === true ? 'connected' : (v === false ? 'disconnected' : 'unknown'));
+        const google = doc.google;
+        if (id === 'gmail' || id === 'calendar' || id === 'drive' || id === 'docs') {
+            if (!google || typeof google !== 'object') return 'unknown';
+            if (id === 'gmail') return fromBool(google.connected);
+            if (id === 'calendar') {
+                if (typeof google.has_calendar === 'boolean') return fromBool(google.has_calendar);
+                return fromBool(google.connected);
+            }
+            const scopes = Array.isArray(google.scopes) ? google.scopes : null;
+            if (!scopes) return 'unknown';
+            const has = (word) => scopes.some((sc) => String(sc).includes(word));
+            if (id === 'drive') return has('drive') ? 'connected' : 'disconnected';
+            return has('documents') || has('spreadsheets') ? 'connected' : 'disconnected';
+        }
+        const entry = doc[id];
+        if (entry && typeof entry === 'object') return fromBool(entry.connected);
+        return 'unknown';
+    }
+
+    // Every button does something: the Google cards open Google's own consent
+    // page, the rest open their settings dialog, and MCP has nothing to connect.
+    connectorAction(id) {
+        if (id === 'gmail' || id === 'calendar' || id === 'drive' || id === 'docs') {
+            window.location.href = '/api/integrations/google/login';
+            return;
+        }
+        if (id === 'mcp') {
+            showToast('MCP runs inside Rafiq. There is nothing to connect.', 'info');
+            return;
+        }
+        this.openConnectionModal(id);
+    }
+
     async renderConnectors() {
         const grid = document.getElementById('connections-grid');
-        grid.innerHTML = '<div style="color:var(--cc-text-muted); padding:20px;">Fetching actual status...</div>';
-        
-        try {
-            const realStatus = await window.api.getIntegrationStatus();
-            this.connectors.forEach(c => {
-                if (realStatus[c.id]) {
-                    c.status = realStatus[c.id];
-                }
-            });
-        } catch (e) {
-            console.error('Failed to fetch connector status:', e);
-        }
+        grid.innerHTML = '<div style="color:var(--cc-text-muted); padding:20px;">Checking status...</div>';
 
-        grid.innerHTML = this.connectors.map(c => `
+        let realStatus = null;
+        try {
+            realStatus = await window.api.getIntegrationStatus();
+            if (!realStatus || typeof realStatus !== 'object') realStatus = null;
+        } catch (e) {
+            realStatus = null;
+        }
+        this.connectors.forEach(c => {
+            c.status = this.connectorState(c.id, realStatus);
+        });
+
+        const unchecked = realStatus === null
+            ? '<div style="grid-column: 1 / -1; color: var(--cc-text-muted); font-size: 0.85rem;">Status could not be checked just now.</div>'
+            : '';
+
+        grid.innerHTML = unchecked + this.connectors.map(c => `
             <div class="cc-card connector-card ${c.status === 'connected' ? 'connected' : ''}" data-id="${c.id}">
                 <div class="cc-card-header">
                     <div class="cc-card-info">
@@ -174,16 +217,16 @@ class ControlCenter {
                             <div class="cc-card-category">${c.category}</div>
                         </div>
                     </div>
-                    <div class="cc-status-pill ${c.status === 'connected' ? 'connected' : 'limited'}" 
-                         style="${c.status !== 'connected' ? 'background:rgba(255,255,255,0.05); color:var(--cc-text-muted)' : ''}">
+                    <div class="cc-status-pill ${c.status === 'connected' ? 'connected' : 'limited'}"
+                         style="${c.status === 'unknown' ? 'background:rgba(255,255,255,0.05); color:var(--cc-text-muted)' : ''}">
                         <span style="width:6px;height:6px;border-radius:50%;background:currentColor"></span>
-                        ${c.status === 'connected' ? 'Connected' : 'Disconnected'}
+                        ${c.status === 'connected' ? 'Connected' : (c.status === 'disconnected' ? 'Disconnected' : 'Not checked')}
                     </div>
                 </div>
                 <div class="cc-card-desc">${c.desc}</div>
                 <div class="cc-card-actions">
-                    <button class="cc-btn ${c.status === 'connected' ? 'cc-btn-secondary' : 'cc-btn-primary'} connector-action-btn" data-id="${c.id}" data-action="${c.status === 'connected' ? 'manage' : 'connect'}">
-                        ${c.status === 'connected' ? 'Manage' : 'Connect Now'}
+                    <button class="cc-btn ${c.status === 'disconnected' ? 'cc-btn-primary' : 'cc-btn-secondary'} connector-action-btn" data-id="${c.id}">
+                        ${c.status === 'disconnected' ? 'Connect Now' : 'Manage'}
                     </button>
                     <button class="cc-btn cc-btn-secondary" onclick="window.controlCenter.renderConnectors()">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align: middle;">
@@ -197,20 +240,8 @@ class ControlCenter {
 
         // Attach listeners
         grid.querySelectorAll('.connector-action-btn').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                const id = btn.dataset.id;
-                const action = btn.dataset.action;
-                
-                if (action === 'connect') {
-                    if (id === 'gmail' || id === 'calendar') {
-                        btn.textContent = 'Redirecting...';
-                        window.location.href = '/api/integrations/google/login';
-                    } else {
-                        this.openConnectionModal(id);
-                    }
-                } else {
-                    showToast(`Managing ${id} settings. This module is active and healthy.`, 'info');
-                }
+            btn.addEventListener('click', () => {
+                this.connectorAction(btn.dataset.id);
             });
         });
     }
@@ -428,6 +459,8 @@ class ControlCenter {
                 if (saveResp.ok) {
                     showToast('Rafiq identity updated successfully!', 'success');
                     this.renderPersonality();
+                } else {
+                    showToast('The identity was not saved. Try again.', 'error');
                 }
             });
             
