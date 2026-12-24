@@ -1,10 +1,11 @@
 import json
 import os
 import shutil
-import tempfile
 import time
 import logging
 from datetime import datetime, date
+
+from utils.atomic_json import write_json_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -105,31 +106,14 @@ class TaskTracker:
             )
             return False
 
-        directory = os.path.dirname(os.path.abspath(self._path))
-        tmp = ""
         try:
-            os.makedirs(directory, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(
-                dir=directory,
-                prefix=f".{os.path.basename(self._path)}.",
-                suffix=".tmp",
-            )
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(self._data, f, ensure_ascii=False, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp, self._path)
-            tmp = ""
+            write_json_atomic(self._path, self._data)
             return True
         except OSError as e:
-            logger.error(f"tracker: could not save {self._path} ({e})")
+            logger.error(
+                "tracker: could not save %s (%s)", self._path, type(e).__name__
+            )
             return False
-        finally:
-            if tmp and os.path.exists(tmp):
-                try:
-                    os.unlink(tmp)
-                except OSError:
-                    pass
 
     def record_step(self,
                     task_id: str,
