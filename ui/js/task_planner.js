@@ -67,11 +67,14 @@ async function saveTasksNow(filepath, tasks, indicatorEl) {
     try {
         if (!filepath) return;
         if (indicatorEl) indicatorEl.textContent = 'Saving...';
-        await fetch('/api/tasks/update', {
+        const resp = await fetch('/api/tasks/update', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ filepath, tasks })
         });
+        // "Saved" is a claim about the file on disk: only make it when the
+        // write was accepted. A rejected write used to read "Saved" too.
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
         if (indicatorEl) indicatorEl.textContent = 'Saved';
         setTimeout(() => { if (indicatorEl) indicatorEl.textContent = ''; }, 1200);
     } catch (e) {
@@ -710,6 +713,7 @@ export function showTaskInput(chatHistory) {
         try {
             // Sequentially preview and commit each project
             let filepath = null;
+            const notSaved = [];
             for (let i = 0; i < rawTasks.length; i++) {
                 const project = rawTasks[i];
                 // Ask server to preview (LLM expand) this single project
@@ -772,12 +776,20 @@ export function showTaskInput(chatHistory) {
                 let cd;
                 try { cd = await cm.json(); } catch (e) { cd = { error: 'invalid-json', text: await cm.text() }; }
                 console.log('Commit payload', cd);
-                if (cd.filepath) filepath = cd.filepath;
+                if (cm.ok && cd.filepath) filepath = cd.filepath;
+                else notSaved.push(finalProject.title || project.title || `project ${i + 1}`);
                 // proceed to next project
             }
 
             // After all committed, fetch final file to preview
-            if (filepath) {
+            if (filepath && notSaved.length) {
+                // Some projects never reached the file. Do not render a plan that
+                // claims to hold them, and do not say all of them were processed.
+                const savedCount = rawTasks.length - notSaved.length;
+                wrapper.querySelector('.tp-loading').textContent =
+                    `⚠️ Saved ${savedCount} of ${rawTasks.length} projects to ${filepath}. Not saved: ${notSaved.join(', ')}.`;
+                showToast(`${savedCount} of ${rawTasks.length} projects saved. Not saved: ${notSaved.join(', ')}`, 'error');
+            } else if (filepath) {
                 const fileResp = await fetch(`/data/tasks/${encodeURIComponent(filepath.split('/').pop())}`);
                 const fileText = await fileResp.text();
                 wrapper.innerHTML = '';
@@ -990,22 +1002,25 @@ export function renderTaskPlan(container, tasks, filepath, chatHistory) {
         // Collect current state from DOM
         collectTasksFromDOM(planDiv, tasks);
 
+        const btn = planDiv.querySelector('#tp-save-changes');
         try {
-            await fetch('/api/tasks/update', {
+            const resp = await fetch('/api/tasks/update', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ filepath, tasks })
             });
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
 
             // Re-render
             rebuildTaskCards();
 
-            // Flash success
-            const btn = planDiv.querySelector('#tp-save-changes');
+            // Flash success, only once the server took the write.
             btn.textContent = '✅ Saved!';
             setTimeout(() => { btn.innerHTML = `${ICONS.save} Save Changes`; }, 1500);
         } catch (e) {
             console.error('Save failed:', e);
+            btn.textContent = '⚠️ Save failed';
+            setTimeout(() => { btn.innerHTML = `${ICONS.save} Save Changes`; }, 2500);
         }
     });
 
@@ -1022,19 +1037,40 @@ export function renderTaskPlan(container, tasks, filepath, chatHistory) {
         // First save
         collectTasksFromDOM(planDiv, tasks);
 
+        const execBtn = planDiv.querySelector('#tp-execute-btn');
+        // A refused start used to replace the plan with "Executing Plan..." and
+        // an empty log that never filled, because data.job_id was undefined.
+        const notStarted = (msg) => {
+            showToast(msg, 'error');
+            if (execBtn) {
+                const was = execBtn.innerHTML;
+                execBtn.textContent = '⚠️ Not started';
+                setTimeout(() => { execBtn.innerHTML = was; }, 3000);
+            }
+        };
         try {
-            await fetch('/api/tasks/update', {
+            const saved = await fetch('/api/tasks/update', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ filepath, tasks })
             });
+            if (!saved.ok) {
+                notStarted('The plan could not be saved, so it was not started. Nothing is running.');
+                return;
+            }
 
             const resp = await fetch('/api/tasks/approve', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ filepath })
             });
-            const data = await resp.json();
+            let data = {};
+            try { data = await resp.json(); } catch (_) { data = {}; }
+            if (!resp.ok || !data.job_id) {
+                const why = (data && typeof data.error === 'string' && data.error) ? data.error : 'The plan could not be started.';
+                notStarted(why + ' Nothing is running.');
+                return;
+            }
 
             // Replace plan with execution view
             planDiv.innerHTML = `
@@ -1055,6 +1091,7 @@ export function renderTaskPlan(container, tasks, filepath, chatHistory) {
             }
         } catch (e) {
             console.error('Execution failed:', e);
+            notStarted('The plan could not be started. Nothing is running.');
         }
     });
 
