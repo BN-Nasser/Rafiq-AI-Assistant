@@ -73,7 +73,10 @@ async def api_meeting_upload(file: UploadFile = File(...), title: str = "Uploade
             return JSONResponse({"status": "error", "message": result.error})
 
     except Exception as e:
-        return JSONResponse({"status": "error", "message": str(e)})
+        logger.error("meeting upload failed (%s)", type(e).__name__)
+        return JSONResponse(
+            {"status": "error", "message": "The recording could not be processed."}
+        )
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -122,16 +125,22 @@ async def jitsi_bot_join(request: Request):
             "display_name": display_name,
             "message": f"✅ رفيق دخل الاجتماع: {room_url}",
         }
-    except RuntimeError as e:
-        return JSONResponse(status_code=409, content={"error": str(e)})
-    except ImportError as e:
+    except RuntimeError:
+        return JSONResponse(
+            status_code=409,
+            content={"error": "The meeting bot is already in a meeting."},
+        )
+    except ImportError:
         return JSONResponse(status_code=500, content={
-            "error": f"Playwright not installed: {e}",
+            "error": "The browser component the meeting bot needs is not installed.",
             "fix": "pip install playwright && playwright install chromium",
         })
     except Exception as e:
-        logger.error(f"[API] Jitsi bot join error: {e}")
-        return JSONResponse(status_code=500, content={"error": str(e)})
+        logger.error("[API] Jitsi bot join error (%s)", type(e).__name__)
+        return JSONResponse(
+            status_code=500,
+            content={"error": "The meeting bot could not join the meeting."},
+        )
 
 
 @router.post("/jitsi/leave")
@@ -164,8 +173,11 @@ async def jitsi_bot_leave(request: Request):
             "message": "✅ رفيق خرج من الاجتماع وجاري التحليل..." if analyze else "✅ رفيق خرج من الاجتماع",
         }
     except Exception as e:
-        logger.error(f"[API] Jitsi bot leave error: {e}")
-        return JSONResponse(status_code=500, content={"error": str(e)})
+        logger.error("[API] Jitsi bot leave error (%s)", type(e).__name__)
+        return JSONResponse(
+            status_code=500,
+            content={"error": "The meeting bot could not leave the meeting."},
+        )
 
 
 @router.get("/jitsi/status")
@@ -182,4 +194,5 @@ async def jitsi_bot_status():
     except ImportError:
         return {"state": "unavailable", "error": "Playwright not installed"}
     except Exception as e:
-        return {"state": "error", "error": str(e)}
+        logger.error("[API] Jitsi bot status error (%s)", type(e).__name__)
+        return {"state": "error", "error": "The meeting status could not be read."}
