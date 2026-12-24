@@ -710,8 +710,40 @@ class ControlCenter {
         `;
     }
 
-    renderGamification() {
+    async renderGamification() {
         const grid = document.getElementById('gamification-grid');
+        grid.innerHTML = '<div style="color:var(--cc-text-muted); padding:20px;">Checking...</div>';
+
+        let data = null;
+        try {
+            const r = await fetch('/api/gamification/status');
+            if (r.ok) data = await r.json();
+        } catch (e) { data = null; }
+
+        if (!data || typeof data !== 'object') {
+            grid.innerHTML = `
+                <div class="cc-card">
+                    <div class="cc-card-header">
+                        <div class="cc-card-title">Progress</div>
+                        <div class="cc-status-pill limited" style="background:rgba(255,255,255,0.05); color:var(--cc-text-muted)">
+                            <span style="width:6px;height:6px;border-radius:50%;background:currentColor"></span>Unknown
+                        </div>
+                    </div>
+                    <div class="cc-card-desc">Could not be checked just now.</div>
+                </div>`;
+            return;
+        }
+
+        const level = Number(data.level) || 1;
+        const into = Number(data.xp_into_level) || 0;
+        const perLevel = Number(data.xp_per_level) || 0;
+        // The bar is arithmetic on the engine's own numbers, never a stored
+        // percentage, so it cannot disagree with the level beside it.
+        const pct = perLevel > 0 ? Math.max(0, Math.min(100, Math.round((into / perLevel) * 100))) : 0;
+        const messages = Number(data.messages) || 0;
+        const achievements = (data.achievements && Number(data.achievements.count)) || 0;
+        const warning = typeof data.storage_warning === 'string' ? data.storage_warning : '';
+
         grid.innerHTML = `
             <div class="cc-card" style="background: linear-gradient(135deg, #151921 0%, #1f2530 100%);">
                 <div style="display:flex; align-items:center; gap:20px; margin-bottom:20px;">
@@ -719,29 +751,30 @@ class ControlCenter {
                         <svg viewBox="0 0 24 24" width="40" height="40" fill="#fbbf24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
                     </div>
                     <div>
-                        <div class="cc-card-title" style="font-size:1.5rem">Rafiq Level 12</div>
-                        <div class="cc-card-desc">Advanced Assistant Status</div>
+                        <div class="cc-card-title" style="font-size:1.5rem">Level ${level}</div>
+                        <div class="cc-card-desc">Earned from the messages Rafiq has answered.</div>
                     </div>
                 </div>
                 <div style="margin-bottom:20px;">
                     <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:8px; color:var(--cc-text-muted)">
-                        <span>Progress to Level 13</span>
-                        <span>850 / 1200 XP</span>
+                        <span>Progress to Level ${level + 1}</span>
+                        <span>${into} / ${perLevel} XP</span>
                     </div>
                     <div style="width:100%; height:10px; background:#1e2530; border-radius:5px; overflow:hidden;">
-                        <div style="width:70%; height:100%; background:linear-gradient(90deg, var(--cc-accent), #fbbf24); border-radius:5px;"></div>
+                        <div style="width:${pct}%; height:100%; background:linear-gradient(90deg, var(--cc-accent), #fbbf24); border-radius:5px;"></div>
                     </div>
                 </div>
                 <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:10px;">
                     <div style="background:rgba(255,255,255,0.03); padding:10px; border-radius:8px; text-align:center;">
-                        <div style="font-size:0.7rem; color:var(--cc-text-muted)">Tasks Finished</div>
-                        <div style="font-weight:700; color:white;">142</div>
+                        <div style="font-size:0.7rem; color:var(--cc-text-muted)">Messages answered</div>
+                        <div style="font-weight:700; color:white;">${messages}</div>
                     </div>
                     <div style="background:rgba(255,255,255,0.03); padding:10px; border-radius:8px; text-align:center;">
-                        <div style="font-size:0.7rem; color:var(--cc-text-muted)">Skills Mastered</div>
-                        <div style="font-weight:700; color:white;">18</div>
+                        <div style="font-size:0.7rem; color:var(--cc-text-muted)">Achievements</div>
+                        <div style="font-weight:700; color:white;">${achievements}</div>
                     </div>
                 </div>
+                ${warning ? `<div style="margin-top:14px; font-size:0.8rem; color:var(--cc-warning);">${warning}</div>` : ''}
             </div>
         `;
     }
