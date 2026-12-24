@@ -459,7 +459,7 @@ class ControlCenter {
                     <div style="margin-top:20px; display:flex; flex-direction:column; gap:15px;">
                         <div class="cc-field">
                             <label style="display:block; font-size:0.8rem; color:var(--cc-text-muted); margin-bottom:5px;">Your Nickname</label>
-                            <input type="text" id="user-nickname" class="cc-input" value="${data.nickname || 'friend'}" style="width:100%; background:rgba(0,0,0,0.2); border:1px solid var(--cc-border); padding:10px; border-radius:8px; color:white;">
+                            <input type="text" id="user-nickname" class="cc-input" value="${(data.nickname || '').replace(/"/g, '&quot;')}" placeholder="Not set" style="width:100%; background:rgba(0,0,0,0.2); border:1px solid var(--cc-border); padding:10px; border-radius:8px; color:white;">
                         </div>
                         
                         <div class="cc-field">
@@ -475,13 +475,19 @@ class ControlCenter {
             `;
             
             document.getElementById('save-personality-btn').addEventListener('click', async () => {
-                const nickname = document.getElementById('user-nickname').value;
+                const nickname = document.getElementById('user-nickname').value.trim();
                 const personality = document.getElementById('rafiq-persona').value;
-                
+
+                // Only send a nickname he actually typed: an empty field must not
+                // save a placeholder as his name.
+                const body = nickname
+                    ? `nickname=${encodeURIComponent(nickname)}&personality=${encodeURIComponent(personality)}`
+                    : `personality=${encodeURIComponent(personality)}`;
+
                 const saveResp = await fetch('/api/profile/update', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: `nickname=${encodeURIComponent(nickname)}&personality=${encodeURIComponent(personality)}`
+                    body
                 });
                 
                 if (saveResp.ok) {
@@ -493,7 +499,7 @@ class ControlCenter {
             });
             
         } catch (e) {
-            grid.innerHTML = `<div class="error-msg">Failed to load personality settings: ${e.message}</div>`;
+            grid.innerHTML = `<div class="error-msg">The identity settings could not be loaded just now. Try again.</div>`;
         }
     }
     
