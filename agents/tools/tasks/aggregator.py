@@ -67,8 +67,11 @@ class TaskAggregator:
                 f"Notion: {len(notion_tasks)} tasks"
             )
         except Exception as e:
-            errors.append(f"Notion failed: {e}")
-            logger.error(f"Notion fetch error: {e}")
+            # These reasons are shown to the user under "Could not check:", and
+            # the exception text can quote a page title or a token, so the reason
+            # names the source and the log keeps the error type only.
+            errors.append("Notion could not be read.")
+            logger.error("Notion fetch error (%s)", type(e).__name__)
 
         # Source 2: Google Calendar / Schedule
         try:
@@ -85,11 +88,19 @@ class TaskAggregator:
                 # Not being connected is a setup hint, not a failed check, so
                 # it stays out of last_errors.
                 if google_result.get("error") and google_result.get("configured"):
-                    errors.append(f"Google Calendar: {google_result['error']}")
-                    logger.warning(f"Google Calendar read problem: {google_result['error']}")
+                    if google_result.get("ok"):
+                        errors.append("Some Google calendars could not be read.")
+                    else:
+                        errors.append("Google Calendar could not be read.")
+                    logger.warning(
+                        "Google Calendar read problem: %d event(s) read",
+                        len(google_result.get("events") or []),
+                    )
             except Exception as e:
-                errors.append(f"Google Calendar failed: {e}")
-                logger.warning(f"Google Calendar direct fetch failed: {e}")
+                errors.append("Google Calendar could not be read.")
+                logger.warning(
+                    "Google Calendar direct fetch failed (%s)", type(e).__name__
+                )
 
             # 2b. Legacy Schedule DB (Fallback)
             schedule_tasks = self._fetch_schedule(config)
@@ -97,8 +108,8 @@ class TaskAggregator:
             if schedule_tasks:
                 logger.info(f"Schedule DB: {len(schedule_tasks)} tasks")
         except Exception as e:
-            errors.append(f"Calendar/Schedule failed: {e}")
-            logger.error(f"Calendar/Schedule fetch error: {e}")
+            errors.append("The schedule could not be read.")
+            logger.error("Calendar/Schedule fetch error (%s)", type(e).__name__)
 
         # Source 3: Local MD task files
         try:
@@ -108,8 +119,8 @@ class TaskAggregator:
                 f"Local MD: {len(local_tasks)} tasks"
             )
         except Exception as e:
-            errors.append(f"Local MD failed: {e}")
-            logger.error(f"Local MD fetch error: {e}")
+            errors.append("Local task files could not be read.")
+            logger.error("Local MD fetch error (%s)", type(e).__name__)
 
         # Deduplicate by title similarity
         all_tasks = self._deduplicate(all_tasks)
@@ -124,9 +135,7 @@ class TaskAggregator:
 
         self.last_errors = list(errors)
         if errors:
-            logger.warning(
-                f"Aggregator errors: {errors}"
-            )
+            logger.warning("Aggregator errors: %s", errors)
 
         return all_tasks
 
@@ -149,7 +158,7 @@ class TaskAggregator:
                     "tasks": tasks
                 }, f, ensure_ascii=False, indent=2)
         except Exception as e:
-            logger.warning(f"Cache save failed: {e}")
+            logger.warning("Cache save failed (%s)", type(e).__name__)
 
     def _fetch_notion(self, config: dict) -> list:
         from agents.tools.notion import NotionTool
@@ -271,9 +280,7 @@ class TaskAggregator:
             return tasks
 
         except Exception as e:
-            logger.error(
-                f"Schedule DB error: {e}"
-            )
+            logger.error("Schedule DB error (%s)", type(e).__name__)
             return []
 
     def _fetch_local_md(self) -> list:
@@ -323,9 +330,8 @@ class TaskAggregator:
                                 }
                             })
             except Exception as e:
-                logger.warning(
-                    f"MD parse error {fname}: {e}"
-                )
+                # The file name is usually the task title, so it stays out too.
+                logger.warning("MD parse error (%s)", type(e).__name__)
 
         return tasks
 
