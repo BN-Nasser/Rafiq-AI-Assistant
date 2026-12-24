@@ -6,6 +6,12 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+from agents.file_agent.tools.read_errors import (
+    FILE_MOVED,
+    READ_FAILED,
+    read_failure_sentence,
+)
+
 @dataclass
 class FileMeta:
     kind: str = "none"  # "csv", "excel", "pdf", "word", "none"
@@ -26,7 +32,7 @@ def detect(file_path: str) -> FileMeta:
     """Detects file type and extracts high-level metadata."""
     meta = FileMeta()
     if not os.path.exists(file_path):
-        meta.error = "File not found"
+        meta.error = FILE_MOVED
         return meta
         
     ext = file_path.lower().split('.')[-1]
@@ -68,7 +74,9 @@ def detect(file_path: str) -> FileMeta:
             meta.kind = "word"
             
     except Exception as e:
-        logger.error(f"Error in file detector: {e}", exc_info=True)
-        meta.error = str(e)
+        # The exception's text can quote a cell from the user's file, so the
+        # log keeps the type and the page gets a sentence in our words.
+        logger.error("file detector failed (%s)", type(e).__name__)
+        meta.error = read_failure_sentence(e)
         
     return meta
