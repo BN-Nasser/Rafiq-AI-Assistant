@@ -87,21 +87,26 @@ class WhatsAppManager {
         }
     }
 
+    // A read that failed is not an empty account: each loader remembers it so
+    // the tab can say "could not be checked" instead of showing zero.
     async loadGroups() {
         const r = await this._api('/whitelist');
-        this.groups = (r.data && r.data.groups) || [];
+        this.groupsFailed = !r.ok;
+        this.groups = (r.ok && r.data && r.data.groups) || [];
     }
 
     async loadContacts() {
         const seq = ++this._seq;
         const r = await this._api('/directory?q=' + encodeURIComponent(this.query));
         if (seq !== this._seq) return;
-        this.contacts = (r.data && r.data.contacts) || [];
-        this.total = (r.data && r.data.total) || 0;
+        this.contactsFailed = !r.ok;
+        this.contacts = (r.ok && r.data && r.data.contacts) || [];
+        this.total = (r.ok && r.data && r.data.total) || 0;
     }
 
     async loadSettings() {
         const r = await this._api('/settings');
+        this.settingsFailed = !r.ok;
         this.paused = !!(r.ok && r.data && r.data.paused);
     }
 
@@ -155,15 +160,16 @@ class WhatsAppManager {
                     <p>Your contacts, your groups, and who Rafiq may talk to.</p>
                 </div>
                 <div class="wx-stats">
-                    <div><b id="wx-stat-c">${this.total}</b><span>contacts</span></div>
-                    <div><b id="wx-stat-g">${this.groups.length}</b><span>groups</span></div>
+                    <div><b id="wx-stat-c">${this.contactsFailed ? '–' : this.total}</b><span>contacts</span></div>
+                    <div><b id="wx-stat-g">${this.groupsFailed ? '–' : this.groups.length}</b><span>groups</span></div>
                 </div>
                 <label class="wx-pause" title="Stops every automatic reply. Group permissions still decide who may be answered when replies are on.">
-                    <span class="wa-switch"><input type="checkbox" id="wx-pause" ${this.paused ? 'checked' : ''}><span class="wa-slider"></span></span>
-                    <span class="wx-pause-t"><b>Pause replies</b><small>${this.paused ? 'Paused: no automatic replies' : 'Off: replies follow group permissions'}</small></span>
+                    <span class="wa-switch"><input type="checkbox" id="wx-pause" ${this.paused ? 'checked' : ''} ${this.settingsFailed ? 'disabled' : ''}><span class="wa-slider"></span></span>
+                    <span class="wx-pause-t"><b>Pause replies</b><small>${this.settingsFailed ? 'Status unknown: could not be checked just now' : (this.paused ? 'Paused: no automatic replies' : 'Off: replies follow group permissions')}</small></span>
                 </label>
             </header>
-            ${this.paused ? '<div class="wx-paused-banner" role="status">Replies are paused. Rafiq is not answering anyone on WhatsApp until you switch this off.</div>' : ''}
+            ${this.paused && !this.settingsFailed ? '<div class="wx-paused-banner" role="status">Replies are paused. Rafiq is not answering anyone on WhatsApp until you switch this off.</div>' : ''}
+            ${(this.contactsFailed || this.groupsFailed || this.settingsFailed) ? '<div class="wx-hint-line" role="status">Some WhatsApp status could not be checked just now.</div>' : ''}
             <nav class="wx-tabs" role="tablist">
                 <button class="wx-tab ${this.tab === 'contacts' ? 'active' : ''}" role="tab" data-tab="contacts">${WA_ICONS.contact} Contacts</button>
                 <button class="wx-tab ${this.tab === 'groups' ? 'active' : ''}" role="tab" data-tab="groups">${WA_ICONS.group} Groups</button>
@@ -179,8 +185,8 @@ class WhatsAppManager {
     }
 
     _stats() {
-        const c = this.root.querySelector('#wx-stat-c'); if (c) c.textContent = this.total;
-        const g = this.root.querySelector('#wx-stat-g'); if (g) g.textContent = this.groups.length;
+        const c = this.root.querySelector('#wx-stat-c'); if (c) c.textContent = this.contactsFailed ? '–' : this.total;
+        const g = this.root.querySelector('#wx-stat-g'); if (g) g.textContent = this.groupsFailed ? '–' : this.groups.length;
     }
 
     _overlay() { return this.root.querySelector('#wa-modal-overlay'); }
@@ -222,11 +228,13 @@ class WhatsAppManager {
         if (!grid) return;
         this._stats();
         const count = this.root.querySelector('#wx-count');
-        if (count) count.textContent = this.query ? `${this.contacts.length} of ${this.total}` : (this.total ? `${this.total}` : '');
+        if (count) count.textContent = this.contactsFailed ? '' : (this.query ? `${this.contacts.length} of ${this.total}` : (this.total ? `${this.total}` : ''));
         if (!this.contacts.length) {
-            grid.innerHTML = this.total === 0
-                ? `<div class="wx-empty"><div class="wx-empty-icon">${WA_ICONS.contact}</div><h3>No contacts saved yet</h3><p>Sync to bring in your WhatsApp contacts, or import a .vcf file.</p><button class="wx-btn wx-btn-primary" id="wx-empty-sync">${WA_ICONS.sync} Sync contacts</button></div>`
-                : `<div class="wx-empty"><div class="wx-empty-icon">${WA_ICONS.search}</div><h3>No match</h3><p>Nothing matches "${wxEsc(this.query)}".</p></div>`;
+            grid.innerHTML = this.contactsFailed
+                ? `<div class="wx-empty"><div class="wx-empty-icon">${WA_ICONS.contact}</div><h3>Contacts could not be loaded just now</h3><p>The directory did not answer. Reopen this window to try again.</p></div>`
+                : (this.total === 0
+                    ? `<div class="wx-empty"><div class="wx-empty-icon">${WA_ICONS.contact}</div><h3>No contacts saved yet</h3><p>Sync to bring in your WhatsApp contacts, or import a .vcf file.</p><button class="wx-btn wx-btn-primary" id="wx-empty-sync">${WA_ICONS.sync} Sync contacts</button></div>`
+                    : `<div class="wx-empty"><div class="wx-empty-icon">${WA_ICONS.search}</div><h3>No match</h3><p>Nothing matches "${wxEsc(this.query)}".</p></div>`);
             const b = grid.querySelector('#wx-empty-sync'); if (b) b.onclick = () => this._showSync();
             return;
         }
@@ -346,7 +354,9 @@ class WhatsAppManager {
         body.querySelector('#wx-new').onclick = () => this._showCreate();
         const list = body.querySelector('#wx-groups');
         if (!this.groups.length) {
-            list.innerHTML = `<div class="wx-empty"><div class="wx-empty-icon">${WA_ICONS.group}</div><h3>No groups yet</h3><p>Make a group, add people from your contacts, then choose who Rafiq may reply to or send to.</p></div>`;
+            list.innerHTML = this.groupsFailed
+                ? `<div class="wx-empty"><div class="wx-empty-icon">${WA_ICONS.group}</div><h3>Groups could not be loaded just now</h3><p>The groups list did not answer. Reopen this window to try again.</p></div>`
+                : `<div class="wx-empty"><div class="wx-empty-icon">${WA_ICONS.group}</div><h3>No groups yet</h3><p>Make a group, add people from your contacts, then choose who Rafiq may reply to or send to.</p></div>`;
             return;
         }
         list.innerHTML = this.groups.map((g, i) => this._groupCard(g, i)).join('');
