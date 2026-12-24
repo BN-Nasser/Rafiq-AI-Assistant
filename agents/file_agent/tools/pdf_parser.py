@@ -13,6 +13,12 @@ __all__ = ["PDFContent", "parse_pdf", "extract_tables"]
 
 logger = logging.getLogger(__name__)
 
+from agents.file_agent.tools.read_errors import (
+    FILE_MOVED,
+    READ_FAILED,
+    read_failure_sentence,
+)
+
 @dataclass
 class PDFContent:
     text: str = ""
@@ -81,7 +87,7 @@ def parse_pdf(file_path: str) -> PDFContent:
             
         content.tables = extract_tables(file_path)
     except Exception as e:
-        logger.error(f"Error parsing PDF: {e}")
-        content.error = str(e)
+        logger.error("PDF parsing failed (%s)", type(e).__name__)
+        content.error = read_failure_sentence(e)
         
     return content
