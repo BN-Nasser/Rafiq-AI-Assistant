@@ -41,6 +41,7 @@ const ICONS = {
 export class InterestsManager {
     constructor() {
         this.selected = [];
+        this.loadFailed = false;
         this.allInterests = TRENDING_TOPICS.map(t => t.name);
         
         // DOM Elements
@@ -94,17 +95,34 @@ export class InterestsManager {
     }
 
     async load() {
+        this.loadFailed = false;
         try {
             const data = await api.getInterests();
-            this.selected = data.interests || [];
+            // api.js returns the parsed body whatever the status was, so a
+            // failed read arrives as an object without an interests list. It
+            // used to render as "No interests selected", which is a claim about
+            // what the user saved.
+            if (!data || typeof data !== 'object' || !Array.isArray(data.interests)) {
+                this.loadFailed = true;
+                if (data && (data.error || data.detail)) console.error('Interests read problem:', data.error || data.detail);
+                this.selected = [];
+                this.renderSelected();
+                this.updateBadge();
+                return;
+            }
+            this.selected = data.interests;
             this.topicsCountSlider.value = data.max_topics || 20;
             this.topicsCountValue.textContent = this.topicsCountSlider.value;
-            
+
             this.renderSelected();
             this.updateBadge();
             this.updateTopicCards();
         } catch (err) {
             console.error("Failed to load interests", err);
+            this.loadFailed = true;
+            this.selected = [];
+            this.renderSelected();
+            this.updateBadge();
         }
     }
 
@@ -112,19 +130,34 @@ export class InterestsManager {
         try {
             this.saveBtn.disabled = true;
             this.saveBtn.textContent = 'Saving...';
-            
-            await api.saveInterests(this.selected, parseInt(this.topicsCountSlider.value));
-            
+
+            const res = await api.saveInterests(this.selected, parseInt(this.topicsCountSlider.value));
+            // The route answers 500 with a sentence when the file was not
+            // written. api.js hands that body back instead of throwing, so the
+            // panel used to say "Saved!" and close on a failed write.
+            const saved = !!res && res.status === 'success' && !res.error;
+            if (!saved) {
+                if (res && (res.error || res.detail)) console.error('Interests save refused:', res.error || res.detail);
+                showToast(
+                    (res && typeof res.error === 'string' && res.error) ? res.error : 'Your interests were not saved. Try again.',
+                    'error'
+                );
+                this.saveBtn.disabled = false;
+                this.saveBtn.textContent = 'Save Interests';
+                return;
+            }
+
             this.saveBtn.textContent = 'Saved! ✓';
             setTimeout(() => {
                 this.saveBtn.disabled = false;
                 this.saveBtn.textContent = 'Save Interests';
                 this.close();
             }, 800);
-            
+
             this.updateBadge();
         } catch (err) {
-            showToast("Error saving interests", 'error');
+            console.error('Interests save failed:', err);
+            showToast("Your interests were not saved. Try again.", 'error');
             this.saveBtn.disabled = false;
             this.saveBtn.textContent = 'Save Interests';
         }
@@ -199,6 +232,10 @@ export class InterestsManager {
     }
 
     renderSelected() {
+        if (this.loadFailed) {
+            this.tagsContainer.innerHTML = '<div class="empty-tags">Your interests could not be checked just now.</div>';
+            return;
+        }
         if (this.selected.length === 0) {
             this.tagsContainer.innerHTML = '<div class="empty-tags">No interests selected. Defaulting to AI.</div>';
             return;
@@ -248,6 +285,7 @@ export class InterestsManager {
     }
 
     updateBadge() {
+        if (this.loadFailed) { this.badge.classList.add('hidden'); return; }
         const count = this.selected.length;
         if (count > 0) {
             this.badge.textContent = count;
