@@ -9,7 +9,8 @@ import {
   updatePipelineTotalTime,
   removePipelineTracker,
   renderCodeExecutionResult,
-  parseMarkdown
+  parseMarkdown,
+  escapeHtml
 } from './components.js';
 import { renderBriefingDashboard } from './dashboards/briefing.js';
 import { renderScoutDashboard } from './dashboards/scout.js';
@@ -268,12 +269,14 @@ async function renderEmailList(container, items) {
     <div style="display:flex;flex-direction:column;gap:10px;">
       ${items
         .map((m) => {
-          const from = (m.from || m.sender || '').toString();
-          const subject = (m.subject || '').toString() || '(no subject)';
-          const snippet = (m.snippet || '').toString();
-          const date = (m.date || '').toString();
+          // Everything here is written by whoever sent the mail, so it goes in
+          // as text: this page shares an origin with the local API.
+          const from = escapeHtml((m.from || m.sender || '').toString());
+          const subject = escapeHtml((m.subject || '').toString()) || '(no subject)';
+          const snippet = escapeHtml((m.snippet || '').toString());
+          const date = escapeHtml((m.date || '').toString());
           const unread = m.is_unread ? '• ' : '';
-          const id = (m.id || m.message_id || '').toString();
+          const id = escapeHtml((m.id || m.message_id || '').toString());
           return `
             <button class="email-item" data-id="${id}"
               style="text-align:left;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:12px 14px;cursor:pointer;color:white;">
@@ -410,9 +413,9 @@ async function initEmailAgentUI() {
       body.innerHTML = `
         <div style="padding:18px;">
           <button class="email-panel-btn" id="email-back-btn" style="margin-bottom:12px;">Back</button>
-          <div style="font-weight:800;font-size:1.1rem;margin-bottom:6px;color:white;">${msg?.subject || '(no subject)'}</div>
-          <div style="color:var(--text-muted);margin-bottom:14px;">${msg?.from || msg?.sender || ''}</div>
-          <div style="white-space:pre-wrap;line-height:1.6;color:rgba(255,255,255,0.85);">${msg?.body || msg?.snippet || ''}</div>
+          <div style="font-weight:800;font-size:1.1rem;margin-bottom:6px;color:white;">${escapeHtml(msg?.subject) || '(no subject)'}</div>
+          <div style="color:var(--text-muted);margin-bottom:14px;">${escapeHtml(msg?.from || msg?.sender || '')}</div>
+          <div style="white-space:pre-wrap;line-height:1.6;color:rgba(255,255,255,0.85);">${escapeHtml(msg?.body || msg?.snippet || '')}</div>
         </div>
       `;
       const back = byId('email-back-btn');
