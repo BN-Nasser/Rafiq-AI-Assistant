@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 — 2026-12-25
+- LangGraph updated to 1.3.6 (checkpoint 4.4.2) in bounded
+  requirements and all lock files, with an offline durability test:
+  a checkpointed run pauses for human approval and resumes cleanly
+  after the graph is rebuilt.
 - Repo root decluttered from 25 files to 12: requirements and Conda
   environment moved to `requirements/`, setup/style/project docs to
   `docs/`, launchers to `scripts/` (`scripts/run`, `scripts/task`
