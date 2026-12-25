@@ -684,7 +684,26 @@ export function renderDownloads(container, wordPath, pdfPath) {
     if (!wordPath && !pdfPath) {
         grid.innerHTML = '<p>No generated documents available yet.</p>';
     }
-    
+
+    // The path in the run's state only says a file was written once. A restart
+    // clears the job table and a cleanup can remove the file, and the card used
+    // to keep offering a download that answered with a 404 page of JSON. Ask the
+    // server now and say so on the card instead.
+    grid.querySelectorAll('a.download-btn-block').forEach((link) => {
+        const href = link.getAttribute('href');
+        if (!href) return;
+        const markMissing = () => {
+            link.removeAttribute('href');
+            link.textContent = 'File is no longer on the server';
+            link.style.opacity = '0.6';
+            link.style.cursor = 'default';
+            link.title = 'The server no longer has this file. Ask again to make a new one.';
+        };
+        fetch(href, { method: 'HEAD' })
+            .then((r) => { if (!r.ok) markMissing(); })
+            .catch(markMissing);
+    });
+
     container.appendChild(grid);
 }
 
