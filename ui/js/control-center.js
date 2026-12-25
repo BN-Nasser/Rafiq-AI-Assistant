@@ -1,3 +1,22 @@
+/**
+ * What to tell the user after POST /api/integrations/save-config.
+ *
+ * The route answers 200 {status: 'error', message: 'The configuration was not
+ * saved.'} when the credentials file cannot be written, and api.js hands that
+ * body back instead of throwing, so the form used to announce
+ * "<platform> connected successfully!" for a configuration that was never saved.
+ */
+function integrationSaveOutcome(res) {
+    if (res && res.status === 'success') {
+        const message = (typeof res.message === 'string' && res.message) ? res.message : 'Configuration saved.';
+        return { ok: true, message };
+    }
+    const why = (res && typeof res.message === 'string' && res.message)
+        ? res.message
+        : 'The configuration was not saved. Try again.';
+    return { ok: false, message: why };
+}
+
 class ControlCenter {
     constructor() {
         this.activeTab = 's-connections';
@@ -340,17 +359,22 @@ class ControlCenter {
             }
             
             saveBtn.textContent = 'Saving...';
+            let res = null;
             try {
-                await window.api.saveIntegrationConfig(platform, config);
-                modal.classList.add('hidden');
-                showToast(`${platform} connected successfully!`, 'success');
-                this.renderConnectors();
+                res = await window.api.saveIntegrationConfig(platform, config);
             } catch (e) {
-                showToast('Save failed: ' + e.message, 'error');
-            } finally {
-                saveBtn.textContent = 'Save & Connect';
-                saveBtn.removeEventListener('click', saveHandler);
+                console.error('Integration config request failed:', e);
             }
+            const outcome = integrationSaveOutcome(res);
+            if (!outcome.ok) {
+                showToast(outcome.message, 'error');
+                saveBtn.textContent = 'Save & Connect';
+                return; // keep the form open so it can be retried
+            }
+            modal.classList.add('hidden');
+            showToast(outcome.message, 'success');
+            this.renderConnectors();
+            saveBtn.textContent = 'Save & Connect';
         };
 
         saveBtn.onclick = saveHandler;
