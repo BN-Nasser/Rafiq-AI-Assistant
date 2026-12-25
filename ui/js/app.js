@@ -569,11 +569,11 @@ function renderSidebarHistory() {
       const s = sessions[id] || {};
       const active = id === sessionId ? 'active' : '';
       return `
-        <div class="history-item ${active}" data-id="${id}">
+        <div class="history-item ${active}" data-id="${escapeHtml(id)}">
           <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:80%;pointer-events:none;">
-            ${s.title || 'Chat'}
+            ${escapeHtml(s.title) || 'Chat'}
           </span>
-          <button class="delete-history-btn" data-id="${id}" title="Delete">
+          <button class="delete-history-btn" data-id="${escapeHtml(id)}" title="Delete">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" style="pointer-events:none;">
               <polyline points="3 6 5 6 21 6"></polyline>
               <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -706,7 +706,7 @@ function renderFilePreview() {
       return `
         <div class="file-preview-card" style="position:relative; display:inline-flex; align-items:center; gap:8px; padding:8px 12px; background:rgba(99, 102, 241, 0.15); border:1px solid rgba(99, 102, 241, 0.3); border-radius:10px; margin-right:12px; animation: scaleIn 0.3s ease;">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--primary-blue)" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
-          <span style="font-size:0.85rem; color:white; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${f.name}</span>
+          <span style="font-size:0.85rem; color:white; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(f.name)}</span>
           <button data-rm="${i}" style="margin-left:4px; color:rgba(255,255,255,0.5); background:none; border:none; cursor:pointer; font-size:14px;">×</button>
         </div>
       `;
@@ -1916,8 +1916,8 @@ function renderPresentationBuilder(container, payload) {
                     <h4 style="margin:0">Slide ${idx + 1}</h4>
                     <button class="del-slide-btn" data-idx="${idx}" style="background:none; border:none; color:red; cursor:pointer">✕</button>
                 </div>
-                <input type="text" class="slide-title-input" data-idx="${idx}" value="${slide.title.replace(/"/g, '&quot;')}" style="width:100%; padding:8px; background:var(--bg-secondary); border:1px solid var(--border-color); border-radius:4px; color:var(--text-primary)">
-                <textarea class="slide-content-input" data-idx="${idx}" rows="3" style="width:100%; padding:8px; background:var(--bg-secondary); border:1px solid var(--border-color); border-radius:4px; color:var(--text-primary); resize:vertical">${slide.content.join('\n')}</textarea>
+                <input type="text" class="slide-title-input" data-idx="${idx}" value="${escapeHtml(slide.title)}" style="width:100%; padding:8px; background:var(--bg-secondary); border:1px solid var(--border-color); border-radius:4px; color:var(--text-primary)">
+                <textarea class="slide-content-input" data-idx="${idx}" rows="3" style="width:100%; padding:8px; background:var(--bg-secondary); border:1px solid var(--border-color); border-radius:4px; color:var(--text-primary); resize:vertical">${escapeHtml((slide.content || []).join('\n'))}</textarea>
             `;
             slidesList.appendChild(card);
         });
