@@ -505,20 +505,30 @@ function formatPct(v) {
 }
 
 async function refreshContextUsage() {
+  // api.js hands back the error body instead of throwing, so a failed read used
+  // to draw 0% used and 100% free - a claim about the context window rather
+  // than an admission that it was not read.
+  const unknown = () => {
+    for (const id of ['context-usage-badge', 'ctx-system', 'ctx-facts', 'ctx-events', 'ctx-prefs', 'ctx-buffer', 'ctx-free']) {
+      setText(id, '—');
+    }
+  };
   try {
     const st = await api.getMemoryStats();
-    const usage = st?.context_usage || st?.usage || {};
-    const total = Number(usage.total_pct ?? st?.total_context_pct ?? 0);
+    const usage = st?.context_usage || st?.usage || null;
+    if (!usage && st?.total_context_pct == null) { unknown(); return; }
+    const total = Number(usage?.total_pct ?? st?.total_context_pct ?? 0);
     setText('context-usage-badge', formatPct(total));
-    setText('ctx-system', formatPct(usage.system_prompt_pct ?? usage.system ?? 0));
-    setText('ctx-facts', formatPct(usage.facts_memory_pct ?? usage.facts ?? 0));
-    setText('ctx-events', formatPct(usage.events_memory_pct ?? usage.events ?? 0));
-    setText('ctx-prefs', formatPct(usage.preferences_pct ?? usage.preferences ?? 0));
-    setText('ctx-buffer', formatPct(usage.conversation_buffer_pct ?? usage.buffer ?? 0));
+    setText('ctx-system', formatPct(usage?.system_prompt_pct ?? usage?.system ?? 0));
+    setText('ctx-facts', formatPct(usage?.facts_memory_pct ?? usage?.facts ?? 0));
+    setText('ctx-events', formatPct(usage?.events_memory_pct ?? usage?.events ?? 0));
+    setText('ctx-prefs', formatPct(usage?.preferences_pct ?? usage?.preferences ?? 0));
+    setText('ctx-buffer', formatPct(usage?.conversation_buffer_pct ?? usage?.buffer ?? 0));
     const free = Math.max(0, 100 - Math.round(total || 0));
     setText('ctx-free', `${free}%`);
-  } catch {
-    setText('context-usage-badge', '0%');
+  } catch (e) {
+    console.error('Context usage could not be read:', e);
+    unknown();
   }
 }
 
