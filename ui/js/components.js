@@ -1,5 +1,25 @@
 import { createElement, parseMarkdownLegacy } from './utils.js';
 
+/**
+ * Text that came from outside must never become markup.
+ *
+ * An email subject or an article title is written by whoever sent or published
+ * it, and this page shares an origin with the local API, so a subject holding
+ * markup would run with the app's own access. Everything below that renders
+ * mail or scraped pages goes through here.
+ */
+export function escapeHtml(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+}
+
+/** A link target worth putting in an href: http and https only. */
+export function safeHref(url) {
+    const raw = String(url == null ? '' : url).trim();
+    return /^https?:\/\//i.test(raw) ? raw : '';
+}
+
 export function renderCodeExecutionResult(resultObj) {
     const container = createElement('div', 'code-execution-container');
     container.style.marginTop = '12px';
@@ -607,18 +627,24 @@ export function renderNewsArticles(container, articles) {
     grid.style.paddingRight = '10px';
     articles.forEach(article => {
         const card = createElement('div', 'analysis-card fade-in');
-        
+
         let importanceClass = 'beginner'; // green
         if (article.importance === 'medium') importanceClass = 'intermediate'; // yellow
         if (article.importance === 'high') importanceClass = 'advanced'; // red
-        
+
+        const title = escapeHtml(article.title);
+        const href = safeHref(article.url);
+        const heading = href
+            ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary-blue);text-decoration:none;">${title}</a>`
+            : `<span>${title}</span>`;
+
         card.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 10px;">
-                <span class="badge ${importanceClass}">${article.importance}</span>
-                <span style="font-size: 0.8rem; color: var(--text-muted);">${article.source}</span>
+                <span class="badge ${importanceClass}">${escapeHtml(article.importance)}</span>
+                <span style="font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(article.source)}</span>
             </div>
-            <h3><a href="${article.url}" target="_blank" style="color:var(--primary-blue);text-decoration:none;">${article.title}</a></h3>
-            <p style="font-size: 0.9rem; margin-bottom: 15px;">${article.summary}</p>
+            <h3>${heading}</h3>
+            <p style="font-size: 0.9rem; margin-bottom: 15px;">${escapeHtml(article.summary)}</p>
         `;
         grid.appendChild(card);
     });
@@ -664,19 +690,19 @@ export function renderDownloads(container, wordPath, pdfPath) {
 
 export function renderBriefingEmails(container, emails) {
     let html = '<div class="news-grid" style="max-height: 500px; overflow-y: auto; padding-right: 10px;">';
-    emails.forEach(em => {
+    (Array.isArray(emails) ? emails : []).forEach(em => {
         let badge = em.is_unread ? '<span style="background: var(--primary-color); color: white; padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; margin-left: 8px;">Unread</span>' : '';
         html += `
             <div class="news-card" style="padding: 15px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.05); margin-bottom: 10px;">
                 <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 5px; display: flex; justify-content: space-between;">
-                    <span>${em.sender}</span>
-                    <span>${em.date}</span>
+                    <span>${escapeHtml(em.sender)}</span>
+                    <span>${escapeHtml(em.date)}</span>
                 </div>
                 <div style="font-size: 1rem; font-weight: 600; color: white; margin-bottom: 8px;">
-                    ${em.subject} ${badge}
+                    ${escapeHtml(em.subject)} ${badge}
                 </div>
                 <div style="font-size: 0.9rem; color: rgba(255,255,255,0.7); line-height: 1.4;">
-                    ${em.snippet}
+                    ${escapeHtml(em.snippet)}
                 </div>
             </div>
         `;
