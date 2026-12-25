@@ -78,3 +78,13 @@ def test_core_requirements_include_the_startup_path():
     core = dists("requirements/base.txt")
     for pkg in ("sqlalchemy", "pandas", "redis", "docker", "celery", "langchain-core"):
         assert pkg in core, f"{pkg} missing from requirements/base.txt"
+
+
+def test_docker_lock_carries_pytorch_cpu_index():
+    # torch==...+cpu exists only on the PyTorch CPU index. The lock's own
+    # --index-url line makes pip ignore the Dockerfile's --extra-index-url,
+    # so the extra index must live inside the lock file itself; without it
+    # the Docker build fails resolving torch (v1.1.1 publish).
+    lines = (ROOT / "requirements/docker.lock.txt").read_text(encoding="utf-8").splitlines()
+    assert "--extra-index-url https://download.pytorch.org/whl/cpu" in lines
+    assert any(line.startswith("torch==") and line.endswith("+cpu") for line in lines)
