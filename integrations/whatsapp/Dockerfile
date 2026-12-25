@@ -29,7 +29,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-fund --no-audit \
     && npm cache clean --force
 
-COPY server.js handler.js sender.js cleanup.js ./
+COPY server.js cleanup.js ./
 
 RUN mkdir -p .wwebjs_auth .wwebjs_cache data \
     && chown -R node:node /app
