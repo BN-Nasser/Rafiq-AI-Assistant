@@ -800,6 +800,35 @@ function stopGeneration() {
   }
 }
 
+/**
+ * Close the thought-process pill and say how it ended.
+ *
+ * The success path used to collapse the pill with a green tick; a run that threw
+ * left it spinning with an active step and no verdict, so a failed answer looked
+ * like one still in progress.
+ */
+function markPipelineFinished(tracker, ok, seconds) {
+  if (!tracker || !tracker.wrapper) return;
+  const dropdown = tracker.wrapper.querySelector('.pipeline-dropdown');
+  const arrow = tracker.wrapper.querySelector('.header-toggle-btn svg');
+  if (dropdown) dropdown.style.maxHeight = '0px';
+  if (arrow) arrow.style.transform = 'rotate(0deg)';
+  tracker.wrapper.classList.remove('expanded');
+
+  const statusIcon = tracker.wrapper.querySelector('.pill-status-icon');
+  const statusText = tracker.wrapper.querySelector('.pill-status-text');
+  if (statusIcon) {
+    statusIcon.innerHTML = ok
+      ? `<svg viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`
+      : `<svg viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>`;
+  }
+  if (statusText) {
+    statusText.textContent = ok
+      ? `Rafiq thought process (${Number(seconds || 0).toFixed(1)}s)`
+      : 'Rafiq thought process (stopped)';
+  }
+}
+
 async function sendMessage() {
   if (state.isGenerating) {
     stopGeneration();
@@ -835,6 +864,11 @@ async function sendMessage() {
   try {
     const res = await api.sendMessage(fd);
     let finalPayload = res || {};
+    if (!res || (!res.job_id && !res.reply && !res.chat_reply)) {
+      // No run started and nothing came back: say so instead of drawing an empty
+      // answer with a green tick under it.
+      throw new Error('no_run_started');
+    }
 
     if (res?.job_id) {
       state.isGenerating = true;
@@ -924,19 +958,7 @@ async function sendMessage() {
     
     // Automatically collapse pipeline after finishing
     setTimeout(() => {
-        const dropdown = tracker.wrapper.querySelector('.pipeline-dropdown');
-        const arrow = tracker.wrapper.querySelector('.header-toggle-btn svg');
-        if (dropdown) dropdown.style.maxHeight = "0px";
-        if (arrow) arrow.style.transform = "rotate(0deg)";
-        tracker.wrapper.classList.remove('expanded');
-        
-        const statusIcon = tracker.wrapper.querySelector('.pill-status-icon');
-        const statusText = tracker.wrapper.querySelector('.pill-status-text');
-        if (statusIcon) {
-            statusIcon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
-        }
-        const totalTime = (Date.now() - startedAt) / 1000;
-        if (statusText) statusText.textContent = `Rafiq thought process (${totalTime.toFixed(1)}s)`;
+        markPipelineFinished(tracker, true, (Date.now() - startedAt) / 1000);
     }, 2000);
 
     const st = finalPayload.state || {};
@@ -995,7 +1017,15 @@ async function sendMessage() {
     updateSendButtonState(false);
     
     removeTypingIndicator();
-    const errTxt = `Error: ${e.message || 'failed to send message'}`;
+    markPipelineFinished(tracker, false, (Date.now() - startedAt) / 1000);
+    // The browser's own error text is not a sentence for a person; the stream's
+    // one sentence about a lost connection is.
+    const known = e && e.message === 'Connection to server lost while waiting for response.';
+    const noRun = e && e.message === 'no_run_started';
+    const errTxt = known
+        ? e.message
+        : (noRun ? 'Rafiq did not start a run. Try again.' : 'Rafiq could not answer that. Check the connection and try again.');
+    if (!known && !noRun) console.error('Chat send failed:', e);
     if (aiMsg) {
         const contentDiv = aiMsg.querySelector('.message-content');
         if (contentDiv) contentDiv.textContent = errTxt;
