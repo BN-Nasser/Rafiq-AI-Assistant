@@ -1,4 +1,4 @@
-import { renderNewsArticles, renderDownloads, renderBriefingEmails, renderTasksSuite } from '../components.js';
+import { renderNewsArticles, renderDownloads, renderBriefingEmails, renderTasksSuite, escapeHtml } from '../components.js';
 import { parseMarkdownLegacy as parseMarkdown } from '../utils.js';
 
 export function renderBriefingDashboard(state, jobId, showDashboard) {
@@ -24,11 +24,17 @@ export function renderBriefingDashboard(state, jobId, showDashboard) {
         const interests = state.interests || [];
         const count = state.articles_count || state.news_count || (state.briefing_news ? state.briefing_news.length : 0);
 
+        // Interests are typed by the user, so they are escaped; and when none are
+        // set the header says so instead of naming an interest he never picked.
+        const interestPills = interests.length > 0
+            ? interests.map(i => `<span class="interest-pill-sm">${escapeHtml(String(i))}</span>`).join('')
+            : '<span class="interest-pill-sm">None set yet</span>';
+
         summary.innerHTML = `
             <div class="summary-item">
                 <span class="summary-label">Interests:</span>
                 <div class="interests-pills">
-                    ${interests.length > 0 ? interests.map(i => `<span class="interest-pill-sm">${i}</span>`).join('') : '<span class="interest-pill-sm">General AI</span>'}
+                    ${interestPills}
                 </div>
             </div>
             <div class="summary-item">
