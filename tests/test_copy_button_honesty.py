@@ -32,13 +32,20 @@ def test_the_copy_helper_exists_and_both_buttons_say_when_it_failed():
     src = COMPONENTS.read_text(encoding="utf-8")
     assert "export async function copyToClipboard(text) {" in src
 
-    block = src[src.index("copyBtn.onclick = async () => {"):src.index("const runBtn")]
+    block = src[src.index("copyBtn.onclick = async () => {"):src.index("// Header layout:")]
     assert "await copyToClipboard(code)" in block
     assert "Copy failed" in block, "a code-block copy that failed says nothing"
 
     message = src[src.index("copyBtn.addEventListener('click', async (e) => {"):src.index("regenBtn.addEventListener")]
     assert "await copyToClipboard(contentContainer.innerText.trim())" in message
     assert "Could not copy" in message, "a message copy that failed looks like a copy that worked"
+
+
+def test_the_dead_run_button_is_gone():
+    """Run dispatched a 'run-code' event that nothing in the repo listens for."""
+    src = COMPONENTS.read_text(encoding="utf-8")
+    assert "run-code" not in src, "a Run button is back but nothing listens for it"
+    assert "code-run-btn" not in src
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed here")
