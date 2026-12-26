@@ -166,22 +166,8 @@ export function renderCodeBlock(code, lang) {
         copyBtn.textContent = copied ? 'Copied' : 'Copy failed';
         setTimeout(() => { copyBtn.innerHTML = original; }, copied ? 1500 : 2500);
     };
-    
-    const runBtn = createElement('button', 'code-run-btn');
-    runBtn.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg> Run`;
-    runBtn.style.background = 'rgba(255,255,255,0.05)';
-    runBtn.style.border = '1px solid rgba(255,255,255,0.1)';
-    runBtn.style.color = '#fff';
-    runBtn.style.padding = '4px 12px';
-    runBtn.style.borderRadius = '20px';
-    runBtn.style.fontSize = '0.8rem';
-    runBtn.style.cursor = 'pointer';
-    runBtn.style.display = 'flex';
-    runBtn.style.alignItems = 'center';
-    runBtn.style.gap = '6px';
-    runBtn.onclick = () => window.dispatchEvent(new CustomEvent('run-code', { detail: { code, lang } }));
 
-    // Header layout: language label on the left, Copy / Run buttons on the right.
+    // Header layout: language label on the left, the Copy button on the right.
     // (leftSide / rightSide were used but never created, which threw a ReferenceError
     // for every fenced code block in a chat reply.)
     const leftSide = createElement('div', 'code-cell-left');
@@ -191,7 +177,6 @@ export function renderCodeBlock(code, lang) {
     rightSide.style.alignItems = 'center';
     rightSide.style.gap = '12px';
     rightSide.appendChild(copyBtn);
-    rightSide.appendChild(runBtn);
     
     header.appendChild(leftSide);
     header.appendChild(rightSide);
