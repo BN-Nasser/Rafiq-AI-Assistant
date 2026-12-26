@@ -14,6 +14,45 @@ export function escapeHtml(value) {
     }[c]));
 }
 
+/**
+ * Copy text to the clipboard, and say whether it worked.
+ *
+ * The code-block Copy button called copyToClipboard, which was never defined:
+ * every click threw a ReferenceError and nothing happened at all. This does the
+ * copy, falls back to a hidden textarea when the async clipboard is unavailable
+ * (plain http, older engines), and returns false so the caller can say the copy
+ * failed instead of leaving the click silent.
+ */
+export async function copyToClipboard(text) {
+    const value = String(text == null ? '' : text);
+    try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard
+            && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(value);
+            return true;
+        }
+    } catch (_) { /* fall through to the textarea path */ }
+    let area = null;
+    try {
+        area = document.createElement('textarea');
+        area.value = value;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.top = '-1000px';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        return document.execCommand('copy') === true;
+    } catch (_) {
+        return false;
+    } finally {
+        // Leave no stray field behind, even when execCommand throws.
+        if (area && area.parentNode !== null) {
+            try { document.body.removeChild(area); } catch (_) { /* already gone */ }
+        }
+    }
+}
+
 /** A link target worth putting in an href: http and https only. */
 export function safeHref(url) {
     const raw = String(url == null ? '' : url).trim();
@@ -121,7 +160,12 @@ export function renderCodeBlock(code, lang) {
     copyBtn.style.display = 'flex';
     copyBtn.style.alignItems = 'center';
     copyBtn.style.gap = '6px';
-    copyBtn.onclick = () => copyToClipboard(code, copyBtn);
+    copyBtn.onclick = async () => {
+        const original = copyBtn.innerHTML;
+        const copied = await copyToClipboard(code);
+        copyBtn.textContent = copied ? 'Copied' : 'Copy failed';
+        setTimeout(() => { copyBtn.innerHTML = original; }, copied ? 1500 : 2500);
+    };
     
     const runBtn = createElement('button', 'code-run-btn');
     runBtn.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg> Run`;
@@ -344,17 +388,21 @@ export function addChatMessage(container, role, text, agentName = 'Rafiq', files
 
         copyBtn.addEventListener('click', async (e) => {
             e.stopPropagation();
-            try {
-                await navigator.clipboard.writeText(contentContainer.innerText.trim());
+            const original = copyBtn.innerHTML;
+            const copied = await copyToClipboard(contentContainer.innerText.trim());
+            // A copy that did not happen must not look like one that did.
+            copyTip.textContent = copied ? 'Copied' : 'Could not copy';
+            if (copied) {
                 copyBtn.classList.add('copied');
                 copyBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg>';
-                actions.classList.add('show-tip');
-                setTimeout(() => {
-                    copyBtn.classList.remove('copied');
-                    copyBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
-                    actions.classList.remove('show-tip');
-                }, 1500);
-            } catch (err) { /* clipboard unavailable */ }
+            }
+            actions.classList.add('show-tip');
+            setTimeout(() => {
+                copyBtn.classList.remove('copied');
+                copyBtn.innerHTML = original;
+                copyTip.textContent = 'Copied';
+                actions.classList.remove('show-tip');
+            }, copied ? 1500 : 2500);
         });
         regenBtn.addEventListener('click', (e) => {
             e.stopPropagation();
