@@ -12,6 +12,7 @@ import {
   parseMarkdown,
   escapeHtml
 } from './components.js';
+import { trimLastExchange } from './utils.js';
 import { renderBriefingDashboard } from './dashboards/briefing.js';
 import { renderScoutDashboard } from './dashboards/scout.js';
 import { renderReportDashboard } from './dashboards/report.js';
@@ -33,14 +34,28 @@ const state = {
   activeJobId: null
 };
 window.__rafiqComponents = { addChatMessage };
+/**
+ * Regenerate the last answer.
+ *
+ * The old version copied the last question into the box and sent it again, so
+ * the question appeared twice in the chat and the answer being replaced stayed
+ * above the new one. It also dropped any files attached to that question. Now
+ * the question and its answer come off the conversation, the chat is redrawn
+ * from what is left, and the question goes back once with its files.
+ */
 window.__rafiqRegenerate = () => {
-  const messages = byId('chat-messages');
   const input = byId('chat-input');
-  if (!messages || !input) return;
-  const users = messages.querySelectorAll('.chat-message.user .message-content');
-  if (!users.length) return;
-  input.value = users[users.length - 1].innerText.trim();
-  input.dispatchEvent(new Event('input'));
+  if (!input || state.isGenerating) return;
+  const s = sessions[sessionId];
+  if (!s) return;
+  const { keep, ask } = trimLastExchange(s.messages);
+  if (!ask) return;
+  s.messages = keep;
+  saveSessions();
+  loadSession(sessionId, { silent: true });
+  state.files = Array.isArray(ask.files) ? ask.files.slice() : [];
+  renderFilePreview();
+  input.value = ask.text || '';
   sendMessage();
 };
 const HEADER_ICONS = {
