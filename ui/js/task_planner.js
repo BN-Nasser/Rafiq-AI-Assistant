@@ -143,9 +143,9 @@ export function showTaskInput(chatHistory) {
             if (f instanceof File) {
                 (async () => {
                     const result = await uploadFileToServer(f, node);
+                    const idx = list.findIndex((x) => x.key === meta.key);
                     if (result && result.stored_path) {
                         // Find and merge by key
-                        const idx = list.findIndex((x) => x.key === meta.key);
                         if (idx > -1) {
                             list[idx] = Object.assign({}, list[idx], {
                                 stored_path: result.stored_path,
@@ -155,7 +155,15 @@ export function showTaskInput(chatHistory) {
                             // trigger a UI update for attachments
                             renderTree();
                         }
+                        return;
                     }
+                    // The chip was drawn before the upload finished. Say the file
+                    // never reached the server instead of showing it as attached.
+                    if (idx > -1) {
+                        list[idx] = Object.assign({}, list[idx], { upload_failed: true });
+                        renderTree();
+                    }
+                    showToast(`"${f.name}" could not be attached. Try again.`, 'error');
                 })();
             }
         });
@@ -180,8 +188,7 @@ export function showTaskInput(chatHistory) {
 
         hostEl.style.display = 'flex';
         hostEl.innerHTML = list.map((att, idx) => {
-            const kind = (att.type || '').startsWith('image/') ? 'Image' : 'File';
-            const safeName = escHtml(att.name || 'attachment');
+            const { kind, name: safeName } = attachmentChipLabel(att);
             const ownerTag = node.id ? `Task ${node.path || node.id}` : 'Task';
             return `
                 <span class="tp-attach-chip" title="${ownerTag}: ${safeName}">
@@ -813,6 +820,18 @@ window.renderTaskPlan = renderTaskPlan;
  * Renders the full interactive plan view with edit/add/delete controls.
  * Exported for use in app.js
  */
+/**
+ * How an attachment chip reads.
+ *
+ * The chip is drawn as soon as the file is picked, before the upload finishes,
+ * so a failed upload left a file looking attached while the server had nothing.
+ */
+export function attachmentChipLabel(att) {
+    const kind = (att && att.type || '').startsWith('image/') ? 'Image' : 'File';
+    const name = escHtml((att && att.name) || 'attachment') + (att && att.upload_failed ? ' (not uploaded)' : '');
+    return { kind, name };
+}
+
 export function renderTaskPlan(container, tasks, filepath, chatHistory) {
     if (!chatHistory) chatHistory = document.getElementById('chat-messages');
     const planDiv = document.createElement('div');
