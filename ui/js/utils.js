@@ -58,3 +58,21 @@ export function createElement(tag, className, innerHTML = '') {
     if (innerHTML) el.innerHTML = innerHTML;
     return el;
 }
+
+/**
+ * Split a conversation for a regenerate.
+ *
+ * Regenerating means replacing the answer to the last question, so the question
+ * and the answer it already got both come off the stored conversation: the
+ * resend puts the question back once, and the old answer does not stay above
+ * the new one. Returns the messages to keep and the question to ask again.
+ */
+export function trimLastExchange(messages) {
+    const list = Array.isArray(messages) ? messages : [];
+    let lastUser = -1;
+    for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i] && list[i].role === 'user') { lastUser = i; break; }
+    }
+    if (lastUser < 0) return { keep: list.slice(), ask: null };
+    return { keep: list.slice(0, lastUser), ask: list[lastUser] };
+}
