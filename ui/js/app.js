@@ -2009,6 +2009,10 @@ function renderPresentationBuilder(container, payload) {
             btns.forEach(b => b.disabled = true);
             e.target.closest('.export-btn').textContent = 'Exporting...';
 
+            const sayExportFailed = (sentence) => {
+                if (typeof showToast === 'function') showToast(sentence, 'error');
+            };
+
             fetch('/api/presentation/render', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -2017,22 +2021,54 @@ function renderPresentationBuilder(container, payload) {
                     template: selectedTemplate,
                     export_format: format
                 })
-            }).then(res => res.json()).then(data => {
-                if (data.download_url) {
-                    const a = document.createElement('a');
-                    a.href = data.download_url;
-                    a.download = '';
-                    document.body.appendChild(a);
-                    a.click();
-                    document.body.removeChild(a);
+            }).then(async (res) => {
+                let data = null;
+                try { data = await res.json(); } catch (_) { data = null; }
+                // Without this the button re-enabled and nothing else happened:
+                // a failed export looked like a click that did nothing.
+                const problem = presentationExportProblem(res.ok, data);
+                if (problem) {
+                    if (data && (data.error || data.detail)) console.error('Presentation export failed:', data.error || data.detail);
+                    sayExportFailed(problem);
+                    return;
                 }
-            }).catch(err => console.error(err))
+                const a = document.createElement('a');
+                a.href = data.download_url;
+                a.download = '';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }).catch((err) => {
+                // The browser's network text is not a sentence for a person.
+                console.error('Presentation export failed:', err);
+                sayExportFailed(presentationExportProblem(false, null));
+            })
             .finally(() => {
                 btns.forEach(b => b.disabled = false);
                 e.target.closest('.export-btn').textContent = `Export ${format.toUpperCase()}`;
             });
         }
     });
+}
+
+/**
+ * Why a presentation export did not produce a file, or '' when it did.
+ *
+ * The route answers 500 with a sentence when it could not render, and can also
+ * answer 200 without a download_url. The export button used to re-enable itself
+ * and do nothing at all in both cases.
+ */
+export function presentationExportProblem(ok, data) {
+  if (ok && data && data.download_url) return '';
+  const generic = 'The file could not be made. Try again.';
+  const raw = data && (data.error || data.detail);
+  const sentence = (typeof raw === 'string') ? raw.trim() : '';
+  if (!sentence) return generic;
+  // A status phrase or a stack trace is not a sentence for a person.
+  const technical = /^(internal server error|not found|bad request|unauthorized|forbidden|service unavailable|bad gateway|gateway time-?out|method not allowed)$/i.test(sentence)
+    || sentence.length > 200
+    || sentence.includes('\n');
+  return technical ? generic : sentence;
 }
 
 function buildRevealHTML(slidesJson, template) {
